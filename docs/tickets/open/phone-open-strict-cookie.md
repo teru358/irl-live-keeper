@@ -1,7 +1,7 @@
 ---
 id: phone-open-strict-cookie
 title: スマホで開くの URL を外のアプリから開くと、ログインの画面になる（SameSite=Strict）
-status: 設計待ち
+status: 実装中
 priority: 高
 kind: 不具合
 opened: 2026-11-29
@@ -10,7 +10,7 @@ related: []
 ---
 # [phone-open-strict-cookie] スマホで開くの URL を外のアプリから開くと、ログインの画面になる（SameSite=Strict）
 
-**状態**: 設計待ち / **優先**: 高 / **種別**: 不具合
+**状態**: 実装中 / **優先**: 高 / **種別**: 不具合
 
 ## 現象
 
@@ -27,3 +27,4 @@ S2-102 のあと。案1（推し）: /auth/once は Cookie を付けたあと、
 ## 経緯
 
 - 2026-11-29: 起票。
+- 2026-11-29: 状態: 実装中 — S2-104（8655c0a）で直した。/auth/once は同じオリジンの HTML（meta refresh とリンク）から / へ移り、ログインの画面はログイン済みなら入る。chromium で再現の手順（別のサイトのページからリンク）が直ったことを確かめた。Android の実機は S2-106 で確かめてから閉じる
