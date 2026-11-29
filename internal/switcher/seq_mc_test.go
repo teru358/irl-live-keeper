@@ -344,10 +344,10 @@ func TestMCSeq07(t *testing.T) {
 		q.finish(b, 2100)
 		q.scene(oldO)
 		q.owner(OwnerNone, "")
-		b = q.batch(cmd(3000, CmdStandbyOn), 3, son, oldS, oldO)
-		q.finish(b, 3100)
-		q.owner(OwnerManual, oldO)
-		b = q.batch(cmd(4000, CmdStandbyOff), 4, sfo, oldO, "")
+		// S2-101a: none で今が監視対象でない（古い OBS の地図。カメラなし）ON は本体でも断る。manual/Opening は直接の状態で作る。
+		q.cmdErr(cmd(3000, CmdStandbyOn), invalid)
+		q.m.st.Scene, q.m.st.StandbyOwner, q.m.st.ReturnScene = oldS, OwnerManual, oldO
+		b = q.batch(cmd(4000, CmdStandbyOff), 3, sfo, oldO, "")
 		for _, a := range b.Actions {
 			if _, ok := a.(RestartMedia); ok {
 				t.Fatalf("再起動なし")
@@ -435,17 +435,19 @@ func TestMCSeqCC4Resend(t *testing.T) {
 	q.batchIn(tick(11000), 3, af, standby, camera, nil, camMain)
 }
 
-// MC-MAP-X / MC-ITEM-X の続き: BatchDone と期待の解消のあと、Tick で F(T) になる。
+// MC-MAP-X / MC-ITEM-X の続き: BatchDone と期待の解消のあと、Tick で F(A) になる。
+// S2-101a: none で管理外（カメラなし）の ON は本体が断るので、監視対象の A（地図の更新で映る入力が m だけになる）で ON を送る形に変えた。
 func TestMCSeqMapXThenTick(t *testing.T) {
-	q := newSeq(t).multi(talk, true, [3]scenemap.CameraState{DOWN, OK, OK})
-	b := q.batch(cmd(100, CmdStandbyOn), 1, son, standby, talk)
-	q.none(smcMap(200, mm(itemsOf(talk, itm(1, inMain))))) // 切替中: 地図は更新するが、バッチは出さない
-	q.health(talk, DOWN, camMain)
+	q := newSeq(t).multi(camera, true, [3]scenemap.CameraState{OK, OK, OK})
+	b := q.batch(cmd(100, CmdStandbyOn), 1, son, standby, camera)
+	q.none(cc(150, DOWN, OK, OK))                            // 切替中は判断しない
+	q.none(smcMap(200, mm(itemsOf(camera, itm(1, inMain))))) // 切替中: 地図は更新するが、バッチは出さない
+	q.health(camera, DOWN, camMain)
 	q.approve(1, b.Actions[0], 300, Proceed{ReqID: 1})
 	q.none(tick(400))
 	q.none(srd(500, 1, RequestError)) // 期待は消える
 	q.none(tick(600))                 // BatchDone がまだ: 未完了の StandbyOn が止める
 	// /0c: 未完了の StandbyOn が解消した BatchDone でその場で判断する（BD-J-1 の置き換え）。
-	q.batchIn(BatchDone{At: at(700), BatchID: 1, Result: BatchFailed, Err: errors.New("x")}, 2, af, standby, talk, nil, camMain)
+	q.batchIn(BatchDone{At: at(700), BatchID: 1, Result: BatchFailed, Err: errors.New("x")}, 2, af, standby, camera, nil, camMain)
 	q.none(tick(800))
 }

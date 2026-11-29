@@ -234,7 +234,7 @@ func TestRows0aCommands(t *testing.T) {
 	rows := []evRow{
 		{name: "CMD-SON-9/0a/ok", ev: son, out: PurposeStandbyOn},
 		{name: "CMD-SON-9/0a/bad", setup: cam2(DOWN), ev: son, out: PurposeStandbyOn},
-		{name: "CMD-SON-10/0a", setup: all(scn(talk), cam2(LOW)), ev: son, out: PurposeStandbyOn, ret: talk},
+		{name: "CMD-SON-10/0a", setup: all(scn(talk), cam2(LOW)), ev: son, err: invalid, reason: ReasonOnUnmonitored}, // S2-101a: 画像 ON は本体でも断る
 		{name: "CMD-SON-11/0a", setup: all(autoOff, cam2(LOW)), ev: son, out: PurposeStandbyOn},
 		{name: "CMD-SON-12/0a/stop_stream", setup: p(1, PurposeStopStream, ""), ev: son, out: PurposeStandbyOn},
 		{name: "CMD-SON-12/0a/standby_off_monitored", setup: p(1, PurposeStandbyOffMonitored, ""), ev: son, out: PurposeStandbyOn},

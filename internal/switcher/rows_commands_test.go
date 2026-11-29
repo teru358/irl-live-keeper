@@ -43,7 +43,8 @@ func TestRowsCommandStandbyOn(t *testing.T) {
 		{name: "CMD-SON-2", setup: notStreaming, ev: ev, err: invalid, reason: ReasonNotStreaming},
 		// 待機で auto の ON は特例（FB-ON-04、裁定 9）: 切替なしで manual、戻り先は最下段、スタックは空。
 		{name: "CMD-SON-3/FB-ON-04", setup: own(OwnerAuto, camera), ev: ev, change: func(s *state) { s.StandbyOwner = OwnerManual; s.Stack = nil }},
-		{name: "CMD-SON-4", setup: own(OwnerNone, ""), ev: ev, err: invalid, reason: ReasonAlreadyStandby},
+		// S2-101a: none の待機は ReasonAlreadyStandby ではなく ReasonOnUnmonitored（spec 0c v0.7 第4節）。
+		{name: "CMD-SON-4", setup: own(OwnerNone, ""), ev: ev, err: invalid, reason: ReasonOnUnmonitored},
 		{name: "CMD-SON-5", setup: own(OwnerManual, camera), ev: ev, err: invalid, reason: ReasonAlreadyStandby},
 		{name: "CMD-SON-6/start_scene", setup: all(startAt(opening), p(1, PurposeStartScene, "")), ev: ev, err: invalid, reason: ReasonSwitchInProcess},
 		{name: "CMD-SON-6/auto_fail", setup: all(link(LOW), p(1, PurposeAutoFail, camera)), ev: ev, err: invalid, reason: ReasonSwitchInProcess},
@@ -55,7 +56,8 @@ func TestRowsCommandStandbyOn(t *testing.T) {
 		{name: "CMD-SON-8", setup: p(1, PurposeStandbyOn, camera), ev: ev, err: invalid, reason: ReasonSamePending},
 		{name: "CMD-SON-9/ok", ev: ev, out: PurposeStandbyOn},
 		{name: "CMD-SON-9/bad", setup: link(DOWN), ev: ev, out: PurposeStandbyOn},
-		{name: "CMD-SON-10", setup: all(scn(talk), link(LOW)), ev: ev, out: PurposeStandbyOn, ret: talk},
+		// S2-101a: none で今が監視対象でない（カメラなし）ON は本体でも断る（旧: 画像 ON を許し ret=talk）。
+		{name: "CMD-SON-10", setup: all(scn(talk), link(LOW)), ev: ev, err: invalid, reason: ReasonOnUnmonitored},
 		{name: "CMD-SON-11", setup: all(autoOff, link(LOW)), ev: ev, out: PurposeStandbyOn},
 		{name: "CMD-SON-12/stop_stream", setup: p(1, PurposeStopStream, ""), ev: ev, out: PurposeStandbyOn},
 		{name: "CMD-SON-12/standby_off_monitored", setup: p(1, PurposeStandbyOffMonitored, ""), ev: ev, out: PurposeStandbyOn},
@@ -65,7 +67,11 @@ func TestRowsCommandStandbyOn(t *testing.T) {
 
 func TestRowsCommandStandbyOff(t *testing.T) {
 	ev := cmd(1000, CmdStandbyOff)
-	toAuto := toAutoOwner
+	// OFF の Immediate（R の健康が悪く、切替なしで auto にする）: 到着の記録 L に R を引き継ぎ、last_error で知らせる（FB-OFF-03、C-1）。
+	toAuto := func(s *state) {
+		toAutoOwner(s)
+		s.Last = &lastScene{R: camera}
+	}
 	timedOutTo := func(scene string, pp Purpose) setupFn {
 		return func(s *state) {
 			s.Expectations = []Expectation{answered(waiting(s, 1, scene, pp, ""), RequestTimeout, 0, 60000)}
@@ -79,8 +85,8 @@ func TestRowsCommandStandbyOff(t *testing.T) {
 		{name: "CMD-SOFF-3/standby", setup: own(OwnerNone, ""), ev: ev, err: invalid, reason: ReasonNotManual},
 		{name: "CMD-SOFF-4", setup: own(OwnerAuto, camera), ev: ev, err: invalid, reason: ReasonNotManual},
 		{name: "CMD-SOFF-5", setup: own(OwnerManual, camera), ev: ev, out: PurposeStandbyOffMonitored},
-		{name: "CMD-SOFF-6/LOW", setup: all(own(OwnerManual, camera), link(LOW)), ev: ev, change: toAuto},
-		{name: "CMD-SOFF-6/DOWN", setup: all(own(OwnerManual, camera), link(DOWN)), ev: ev, change: toAuto},
+		{name: "CMD-SOFF-6/LOW", setup: all(own(OwnerManual, camera), link(LOW)), ev: ev, change: toAuto, recErr: true},
+		{name: "CMD-SOFF-6/DOWN", setup: all(own(OwnerManual, camera), link(DOWN)), ev: ev, change: toAuto, recErr: true},
 		{name: "CMD-SOFF-7/bad", setup: all(own(OwnerManual, talk), link(LOW)), ev: ev, out: PurposeStandbyOffOther},
 		{name: "CMD-SOFF-7/ok", setup: own(OwnerManual, talk), ev: ev, out: PurposeStandbyOffOther},
 		{name: "CMD-SOFF-8/bad", setup: all(autoOff, own(OwnerManual, camera), link(LOW)), ev: ev, out: PurposeStandbyOffMonitored},

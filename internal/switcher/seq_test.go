@@ -284,13 +284,10 @@ func TestSeqStandbyOn(t *testing.T) {
 		q.owner(OwnerManual, camera)
 	})
 	t.Run("SQ-07b", func(t *testing.T) {
+		// S2-101a: none で今が監視対象でない（カメラなし）ON は本体でも断る（旧: ON(T) を送り manual/T にした）。
 		q := newSeq(t).P(talk, true, LOW)
-		q.batch(cmd(1000, CmdStandbyOn), 1, son, standby, talk)
-		q.approve(1, set(standby), 1000, Proceed{ReqID: 1})
-		q.none(srd(1100, 1, RequestOK))
-		q.none(bd(1100, 1, BatchCompleted))
-		q.none(sc(1400, standby))
-		q.owner(OwnerManual, talk)
+		q.cmdErr(cmd(1000, CmdStandbyOn), invalid)
+		q.owner(OwnerNone, "")
 		q.none(lc(2000, OK))
 	})
 }
@@ -959,7 +956,7 @@ func TestSeqStandbyOnAcceptance(t *testing.T) {
 		q.none(bd(1300, 1, BatchCompleted))
 		q.cmdErr(cmd(1400, CmdStandbyOn), invalid)
 		q.none(sc(1600, opening))
-		q.batch(cmd(1700, CmdStandbyOn), 2, son, standby, opening)
+		q.cmdErr(cmd(1700, CmdStandbyOn), invalid) // S2-101a: 開始時の切替先の画像シーン（none）の ON は本体が断る（旧: ON(opening) を送る）
 	})
 	t.Run("SQ-18g", func(t *testing.T) {
 		q := newSeq(t).P(camera, true, OK)
@@ -1057,7 +1054,7 @@ func TestSeqMultipleExpectations(t *testing.T) {
 		q.none(sc(7000, talk))
 		q.owner(OwnerNone, "")
 		q.exps()
-		q.batch(cmd(7100, CmdStandbyOn), 4, son, standby, talk)
+		q.cmdErr(cmd(7100, CmdStandbyOn), invalid) // S2-101a: none で管理外（カメラなし）の ON は本体が断る（旧: ON(T) を送る）
 	})
 }
 
@@ -1321,7 +1318,7 @@ func TestSeqSkip(t *testing.T) {
 		q.owner(OwnerNone, "")
 		q.approve(3, restart, 7200, Reject{})
 		q.none(bd(7200, 3, BatchRejected))
-		q.errAt(7200)
+		q.errAt(7200) // 遅着以外の原因で manual が解かれた OFF の却下は知らせる（FB-BD-07 は遅着だけ）
 	})
 }
 

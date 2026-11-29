@@ -25,7 +25,7 @@ var fbAD = hbFB(fbRow(camera, deskScene))
 // sceneC は表の C（別の監視シーン。m が映る）。地図に足して使う。
 const sceneC = "uuid-c"
 
-func init() { hbSceneNames[sceneC] = "C" }
+func init() { hbSceneNames[sceneC] = "C"; sceneNames[sceneC] = "C" }
 
 func addSceneC(m *scenemap.Map) {
 	m.Scenes[sceneC] = scenemapContainer("C", scenemapItem(1, inMain, true))

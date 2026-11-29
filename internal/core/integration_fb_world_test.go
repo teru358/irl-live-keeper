@@ -67,8 +67,14 @@ type fbWorld struct {
 	consumed    int // スタックが増えた回数（適用の数を超えない: FB-INV-05）
 	lastSwitch  time.Time
 	cmdCount    int64
-	prev        fbPrev
-	keyAt       map[string]time.Time
+	// onHist は最後に受け付けた ON で確定した休止履歴 H（シーン名、下→上）。ON の直前のスタックを、ON 後の R（戻り先）より下で切ったもの
+	// （待機でない auto と none では R が今のシーンなのでスタック全体）。独立の計算で、status の値ではない。
+	// onValid は、その ON のあと地図の変更・つなぎ直し・設定の変更がなく、H を正確に照らし合わせてよいこと。
+	onHist            []string
+	onValid           bool
+	onMapGen, onConnG int
+	prev              fbPrev
+	keyAt             map[string]time.Time
 
 	cov map[string]int
 

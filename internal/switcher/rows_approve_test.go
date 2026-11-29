@@ -92,8 +92,9 @@ func TestRowsApproveStandbyOn(t *testing.T) {
 	runApRows(t, []apRow{
 		{name: "AP-SON-1/ok", setup: on, action: set(standby), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SON-1/bad", setup: all(on, link(DOWN)), action: set(standby), atMs: 1000, res: Proceed{}, register: true},
+		// S2-101a: none で今が監視対象でない（カメラなし）ON は、承認でも再確認して却下する（FB-AP-08。旧: Proceed）。
 		{name: "AP-SON-1/other", setup: all(scn(talk), p(1, PurposeStandbyOn, talk), link(LOW)), action: set(standby), atMs: 1000,
-			res: Proceed{}, register: true},
+			res: Reject{}},
 		{name: "AP-SON-2", setup: all(on, scn(standby)), action: set(standby), atMs: 1000, res: Reject{}},
 		{name: "AP-SON-3", setup: all(on, func(s *state) { ownerIs(s, OwnerManual, talk) }), action: set(standby),
 			atMs: 1000, res: Reject{}},
@@ -125,6 +126,9 @@ func TestRowsApproveStandbyOffOther(t *testing.T) {
 		{name: "AP-SOFFO-2", setup: all(off, scn(talk), clearOwner), action: set(talk), atMs: 1000, res: Skip{}},
 		{name: "AP-SOFFO-3/not_manual", setup: all(off, toAutoOwner), action: set(talk), atMs: 1000, res: Reject{}},
 		{name: "AP-SOFFO-3/elsewhere", setup: all(off, scn(camera2), clearOwner), action: set(talk), atMs: 1000, res: Reject{}},
+		// 遅着で解かれた OFF だけ、印を付けて却下を知らせない（FB-BD-07）。
+		{name: "AP-SOFFO-3/late_release", setup: all(off, scn(camera2), clearOwner, func(s *state) { s.LateRelease = true }), action: set(talk), atMs: 1000,
+			res: Reject{}, change: markManualRejected},
 	})
 }
 

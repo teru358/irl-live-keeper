@@ -17,6 +17,7 @@ import (
 //   FB-INV-01  スタックに同じ UUID が2回ない。今のシーンと待機シーンを含まない。
 //   FB-INV-02  manual / none ではスタックは空。配信していない間は持ち主 none でスタックは空。
 //   FB-INV-03  接続中の auto ではスタックは非空、return_scene は底、全要素は地図にある。
+//   FB-INV-11  休止履歴 H（S2-101a）: manual のときだけ持つ。R・待機を含まず、重複がない。直前の実到着の記録 L は、持ち主 auto で今が待機のときだけ持つ。
 //   FB-INV-04  履歴は、期待どおりの SceneChanged・Command・地図/接続/配信の Event だけで変わる。
 //              CamerasChanged / Tick / SceneRequestDone / BatchDone / ItemRequestDone / 承認 / 同値の設定では変わらない。
 //   FB-INV-06  scene_fallbacks の変更（行き先の変更・並べ替え）だけでは、履歴も持ち主も変わらない。
@@ -178,6 +179,30 @@ func (f *pfake) fbCheck() {
 			f.fail("FB-INV-02: 配信していないのに持ち主 %v・スタック %v が残っている", st.Owner, st.Stack)
 		}
 	}
+	// FB-INV-11: 休止履歴 H と直前の実到着の記録 L（Machine の内部の状態。公開の値にはない）。
+	if in := &f.m.st; ms.Connected {
+		hs := map[string]bool{}
+		for _, u := range in.Rest {
+			switch {
+			case in.StandbyOwner != OwnerManual:
+				f.fail("FB-INV-11: manual でないのに休止履歴 H を持つ: owner %v H %v", in.StandbyOwner, in.Rest)
+			case hs[u]:
+				f.fail("FB-INV-11: H %v に同じ UUID %s が2回ある", in.Rest, u)
+			case u == in.ReturnScene || u == standby:
+				f.fail("FB-INV-11: H %v に R（%s）か待機シーンがある", in.Rest, in.ReturnScene)
+			}
+			hs[u] = true
+		}
+		if in.Last != nil && !(in.StandbyOwner == OwnerAuto && in.Scene == standby) {
+			f.fail("FB-INV-11: 直前の実到着の記録 L を、auto で待機にいないのに持つ: owner %v scene %s", in.StandbyOwner, in.Scene)
+		}
+		if len(in.Rest) > 0 {
+			fbReach["manual+H>=1"]++
+		}
+		if in.Last != nil {
+			fbReach["L あり"]++
+		}
+	}
 	fbReach[fmt.Sprintf("owner=%v", st.Owner)]++
 	if len(st.Stack) >= 1 {
 		fbReach["stack>=1"]++
@@ -256,7 +281,7 @@ func TestFB性質_履歴の不変条件(t *testing.T) {
 	}
 	if runs >= 1000 && !testing.Short() {
 		t.Logf("到達: %v", fbReach)
-		for _, k := range []string{"stack>=1", "stack>=2", "owner=manual", "hidden記録あり"} {
+		for _, k := range []string{"stack>=1", "stack>=2", "owner=manual", "hidden記録あり", "manual+H>=1", "L あり"} {
 			if fbReach[k] == 0 {
 				t.Errorf("乱数の列が %q に一度も届いていない", k)
 			}

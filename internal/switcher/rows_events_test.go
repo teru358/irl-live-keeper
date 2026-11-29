@@ -266,6 +266,11 @@ func oldExp(req int, scene string, pp Purpose, ret string) setupFn {
 	}
 }
 
+// lastOf は S2-101a の直前の実到着の記録 L（最後に実際にいた待機でないシーン r、区切りなし）。待機へ一致到着した有効な AutoFail のあとに持つ。
+func lastOf(r string) func(s *state) {
+	return func(s *state) { s.Last = &lastScene{R: r} }
+}
+
 func TestRowsSceneChangedExpected(t *testing.T) {
 	var fromStart Expectation
 	{
@@ -274,9 +279,9 @@ func TestRowsSceneChangedExpected(t *testing.T) {
 	}
 	rows := []evRow{
 		{name: "SCE-1", setup: all(link(LOW), x(1, standby, PurposeAutoFail, camera)), ev: sc(1000, standby),
-			change: chain(arrived(standby), setOwner(OwnerAuto, camera))},
+			change: chain(arrived(standby), setOwner(OwnerAuto, camera), lastOf(camera))},
 		{name: "SCE-2", setup: x(1, standby, PurposeAutoFail, camera), ev: sc(1000, standby),
-			change: chain(arrived(standby), setOwner(OwnerAuto, camera)), out: PurposeAutoRecover},
+			change: chain(arrived(standby), setOwner(OwnerAuto, camera), lastOf(camera)), out: PurposeAutoRecover},
 		{name: "SCE-3/monitored_bad", setup: all(link(LOW), x(1, standby, PurposeStandbyOn, camera)), ev: sc(1000, standby),
 			change: chain(arrived(standby), setOwner(OwnerManual, camera))},
 		{name: "SCE-3/other_ok", setup: all(scn(talk), x(1, standby, PurposeStandbyOn, talk)), ev: sc(1000, standby),
@@ -317,16 +322,16 @@ func TestRowsSceneChangedExpected(t *testing.T) {
 		{name: "SCE-14/standby_off_other", setup: all(own(OwnerManual, talk), oldExp(1, talk, PurposeStandbyOffOther, "")),
 			ev: sc(1000, talk), change: chain(arrived(talk), clearOwner)},
 		{name: "SCE-15", setup: all(startAt(opening), link(LOW), x(1, opening, PurposeStartScene, ""), x(2, standby, PurposeAutoFail, camera)),
-			ev: sc(1000, standby), change: chain(arrived(standby), setOwner(OwnerAuto, camera))},
+			ev: sc(1000, standby), change: chain(arrived(standby), setOwner(OwnerAuto, camera), lastOf(camera))},
 		{name: "SCE-16", setup: all(startAt(opening), link(LOW), x(1, standby, PurposeAutoFail, camera), func(s *state) {
 			s.Expectations = append(s.Expectations, fromStart)
-		}), ev: sc(1000, standby), change: chain(arrived(standby, fromStart), setOwner(OwnerAuto, camera))},
+		}), ev: sc(1000, standby), change: chain(arrived(standby, fromStart), setOwner(OwnerAuto, camera), lastOf(camera))},
 		{name: "SCE-17", setup: all(own(OwnerManual, talk), x(1, talk, PurposeStandbyOffOther, ""), x(2, talk, PurposeStandbyOffOther, "")),
 			ev: sc(1000, talk), change: chain(arrived(talk), clearOwner)},
 		{name: "SCE-17/later_other_scene_kept", setup: all(link(LOW), x(1, standby, PurposeAutoFail, camera), x(3, standby, PurposeAutoFail, camera), func(s *state) {
 			e := s.Expectations
 			s.Expectations = []Expectation{e[0], fromStart, e[1]}
-		}), ev: sc(1000, standby), change: chain(arrived(standby, fromStart), setOwner(OwnerAuto, camera))},
+		}), ev: sc(1000, standby), change: chain(arrived(standby, fromStart), setOwner(OwnerAuto, camera), lastOf(camera))},
 		{name: "SCE-18/standby_on", setup: all(autoOff, link(LOW), x(1, standby, PurposeStandbyOn, camera)), ev: sc(1000, standby),
 			change: chain(arrived(standby), setOwner(OwnerManual, camera))},
 		{name: "SCE-18/standby_off_monitored", setup: all(autoOff, own(OwnerManual, camera), link(LOW), x(1, camera, PurposeStandbyOffMonitored, "")),

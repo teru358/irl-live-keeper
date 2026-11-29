@@ -516,18 +516,37 @@ type ArrivalPlan struct {
 	EffectsDisabled bool
 	// DisabledByOn は、待機で auto の ON の特例が無効にした印（古い設定の世代の期待にも付く）。待機名の変更などによる無効化と分け、FB-SC-11 の通知はこの印で判断する。
 	DisabledByOn bool
+	// Rest は休止履歴 H の写し。ON では確定する H（R へ戻ったあとに残す道。承認で受付と同じ規則から計算し直して比べる）、
+	// OFF では生成時の H（承認の比べ合わせのためだけ。到着では今の H に作用を当てる）。
+	Rest []string
+	// OffNote は OFF が戻り先 R に入れず別の候補へ出るときの、到着で出す知らせの種類（OFF だけ）。
+	OffNote OffNote
 }
+
+// OffNote は手動の OFF が R に入れないときの知らせの種類（C-1）。
+type OffNote int
+
+const (
+	// OffNoteNone は知らせなし（R へ戻る）。
+	OffNoteNone OffNote = iota
+	// OffNoteBad は R の回線（健康）が悪くて入れない。
+	OffNoteBad
+	// OffNoteWait は健康以外（表示待ち・実表示0・逆向きの待ち）で入れない。不調と断定しない。
+	OffNoteWait
+)
 
 // clone は計画の写し（Append を共有しない）。
 func (a ArrivalPlan) clone() ArrivalPlan {
 	a.Plan.Append = slices.Clone(a.Plan.Append)
+	a.Rest = slices.Clone(a.Rest)
 	return a
 }
 
-// samePlan は2つの計画の意味が同じか（承認で最新の探索結果と比べる）。EffectsDisabled は比べない。
+// samePlan は2つの計画の意味が同じか（承認で最新の探索結果と比べる）。EffectsDisabled と知らせの種類は比べない。
+// 休止履歴 H の写しは比べる（ON は確定する H、OFF は生成時の H）。
 func samePlan(a, b ArrivalPlan) bool {
 	return a.Plan.Kind == b.Plan.Kind && a.Plan.Target == b.Plan.Target &&
-		slices.Equal(a.Plan.Append, b.Plan.Append)
+		slices.Equal(a.Plan.Append, b.Plan.Append) && slices.Equal(a.Rest, b.Rest)
 }
 
 // BatchItem は項目のバッチの対象の項目と、固定した入力の UUID。
@@ -637,6 +656,10 @@ const (
 	ReasonStopping = "終了中"
 	// ReasonOffNoTarget は手動の待機の OFF で、切替先の名前が OBS の地図でどれも引けないこと（C-01）。
 	ReasonOffNoTarget = "切替先が OBS にないため、待機のままです"
+	// ReasonOnUnmonitored は手動の待機の ON で、持ち主が none なのに今のシーンが監視対象でない（待機・カメラなし・分からない）こと。
+	ReasonOnUnmonitored = "今のシーンが監視対象でない"
+	// ReasonOnNoReturnTarget は待機で auto の ON で、直前に実際にいたシーンの記録も稼働中のスタックもなく、戻り先を選べないこと。
+	ReasonOnNoReturnTarget = "戻り先がない"
 )
 
 // ErrorInfo は記録したエラー（時刻と文）。status の last_error になる。
@@ -691,6 +714,12 @@ type PendingBatch struct {
 	ManualRejected bool // StartScene を手動の切替のために却下した。却下を記録しない
 }
 
+// lastScene は直前に実際にいた待機でないシーン R と、そこまで戻ったときに残る履歴の区切り Cut（R より下の並び）。
+type lastScene struct {
+	R   string
+	Cut []string
+}
+
 // state は Machine の状態。シーンとカメラの設定（Standby から ConfigEpoch まで）も含む。
 // ConfigEpoch が 0 の間は、設定をまだ受けていない。
 // 分類と健康は保存せず、Map と CameraStates から必要なときに計算する。
@@ -724,7 +753,17 @@ type state struct {
 	// ReturnScene は manual の単独の戻り先、auto なら Stack[0]（派生値。auto で none なら空）。UUID。
 	ReturnScene string
 	// Stack は auto の未復帰の退避履歴（下→上）。現在の退避先を含めない。auto 以外は空。プロセス内だけ（0c）。
-	Stack        []string
+	Stack []string
+	// Rest は manual の間だけ持つ休止履歴 H（下→上）。R と待機を含まず、重複がない。R へ戻ったあとに稼働中のスタックへ移す。
+	// auto・none では空。プロセス内だけ。
+	Rest []string
+	// Last は「自動の切替で最後に実際にいた待機でないシーン」の記録 L。持ち主が auto で今が待機のときだけ持つ。
+	// 新しい有効な自動退避が待機へ一致到着したときだけ更新する。
+	Last *lastScene
+	// LateRelease は、最後に manual を解いた原因が、待機 ON が無効にした自動切替の遅着か。生成後に manual が解かれて却下する OFF は、
+	// この印があるときだけ `switch.rejected` を書かず、遅着の知らせを上書きしない（それ以外の解除は、却下を利用者に知らせる）。
+	// OFF の生成と manual の確定で消す。
+	LateRelease  bool
 	Expectations []Expectation
 	Pending      map[int]PendingBatch
 	// LastAutoSent は目的別の最後の自動切替の送出時刻（診断用。再送の判断には使わない）。
@@ -915,6 +954,10 @@ func (e ErrInvalidState) Message() i18n.Msg {
 		reason = i18n.New("api.reason_stopping")
 	case ReasonOffNoTarget:
 		reason = i18n.New("api.reason_off_no_target")
+	case ReasonOnUnmonitored:
+		reason = i18n.New("api.reason_on_unmonitored")
+	case ReasonOnNoReturnTarget:
+		reason = i18n.New("api.reason_on_no_return_target")
 	case "未知の操作":
 		reason = i18n.New("api.reason_unknown")
 	default:

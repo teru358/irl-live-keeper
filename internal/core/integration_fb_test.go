@@ -399,8 +399,11 @@ func (r *runner) fbCamMulti() {
 func (r *runner) fbCommand() {
 	kind := switcher.CmdStandbyOff
 	onPct := 40
-	if r.fbSnap().OBS.Standby.Owner == "manual" {
+	switch sn := r.fbSnap(); {
+	case sn.OBS.Standby.Owner == "manual":
 		onPct = 10
+	case sn.OBS.Standby.Owner == "auto" && sn.OBS.Scene != standby:
+		onPct = 80 // 途中の逃がし先の auto の ON（R=今のシーン、H=スタックの写し。S2-101a）をよく通す
 	}
 	if r.rng.Intn(100) < onPct {
 		kind = switcher.CmdStandbyOn
@@ -446,6 +449,19 @@ func (r *runner) fbCommandKind(kind switcher.CommandKind) (pre Snapshot, err err
 	}
 	w.mu.Unlock()
 	r.settle()
+	if kind == switcher.CmdStandbyOn && err == nil {
+		post := r.fbSnap()
+		w.mu.Lock()
+		w.fb.onValid = false
+		if post.OBS.Standby.Owner == "manual" && post.OBS.Standby.ReturnScene != nil {
+			h := slices.Clone(pre.OBS.Standby.Stack)
+			if i := slices.Index(h, *post.OBS.Standby.ReturnScene); i >= 0 {
+				h = h[:i]
+			}
+			w.fb.onHist, w.fb.onValid, w.fb.onMapGen, w.fb.onConnG = h, true, w.fb.mapGen, w.fb.connGen
+		}
+		w.mu.Unlock()
+	}
 	if kind == switcher.CmdStandbyOff && err == nil && pre.OBS.Standby.Owner == "manual" && pre.OBS.Standby.ReturnScene != nil {
 		r.fbCheckOff(pre, cfg0)
 	}
@@ -506,8 +522,9 @@ func (r *runner) fbOnDuringReturn() {
 	}
 }
 
-// fbCheckOff は FB-INV-07: manual の戻り先は単独で、OFF が ON 前の中間の履歴を復元しない。
-// OFF のあとのスタックは、none（空）か、[戻り先, …戻り先の逃がし先の列の飛ばした監視対象] だけ。
+// fbCheckOff は FB-INV-07（S2-101a で置換）: manual は戻り先 R と休止履歴 H を持ち、OFF のあとの auto のスタックは、
+// 今の H（ON の直前のスタックの部分集合）に、R と R の逃がし先の列の飛ばした監視対象を足したもの（R へ戻れば H だけ、H 内へ戻れば H の下だけ）。
+// 旧規則（スタックの底は R）は、R へ戻ったあとに H だけが残る形と食い違うので置き換えた。
 func (r *runner) fbCheckOff(pre Snapshot, cfg0 int) {
 	w := r.w
 	w.mu.Lock()
@@ -517,24 +534,39 @@ func (r *runner) fbCheckOff(pre Snapshot, cfg0 int) {
 	if len(w.violations) > 0 || w.fb.cfgGen != cfg0 || u == "" || !w.fbQuietLocked() {
 		return
 	}
+	if !w.fb.onValid || w.fb.mapGen != w.fb.onMapGen || w.fb.connGen != w.fb.onConnG {
+		return // 地図の変更・つなぎ直しで H の要素が変わりうる。正確な照合はしない
+	}
 	post := r.fbSnap()
-	if post.OBS.Standby.Owner != "auto" {
-		return
-	}
 	st := post.OBS.Standby.Stack
-	allowed := map[string]bool{ret: true}
-	for _, c := range w.chainLocked(u) {
-		allowed[w.sceneNameLocked(c)] = true
+	h := w.fb.onHist
+	want := func(msg string) {
+		w.violate("FB-INV-07: %s（R=%s、ON で確定した H=%v、OFF のあと: owner=%s scene=%s stack=%v）", msg, ret, h, post.OBS.Standby.Owner, post.OBS.Scene, st)
 	}
-	if len(st) == 0 || st[0] != ret {
-		w.violate("FB-INV-07: OFF のあとの auto のスタックの底が、manual の戻り先 %s でない: %v", ret, st)
-		return
-	}
-	for _, n := range st {
-		if !allowed[n] {
-			w.violate("FB-INV-07: OFF のあとのスタック %v に、戻り先 %s の逃がし先の列にない %s がある（ON 前の中間の履歴の復元）", st, ret, n)
+	switch i := slices.Index(h, post.OBS.Scene); {
+	case post.OBS.Scene == ret:
+		// R へ戻った: 稼働中のスタックは H そのまま（空なら none）。H の要素の追加・削除・順の入れ替えがない。
+		if !slices.Equal(st, h) {
+			want("R へ着いたのにスタックが H と違う")
+		}
+	case i >= 0:
+		// H 内へ戻った: その要素自身と上を捨てる。
+		if !slices.Equal(st, h[:i]) {
+			want("H の要素へ着いたのにスタックが H のその下と違う")
+		}
+	default:
+		// 別の候補へ出た: H の下から順に、R、飛ばした監視対象。
+		if len(st) <= len(h) || !slices.Equal(st[:len(h)], h) || st[len(h)] != ret {
+			want("別の候補へ出たのにスタックが [H, R, …] でない")
 		}
 	}
+	if len(st) > 0 && post.OBS.Standby.Owner != "auto" || len(st) == 0 && post.OBS.Standby.Owner != "none" {
+		want("持ち主とスタックが合わない")
+	}
+	if len(h) > 0 {
+		w.fb.count("OFF のあと H を照合した（H あり）")
+	}
+	w.fb.count("OFF のあと R・H を照合した")
 }
 
 // ---- 判定（status と世界の事実） ----

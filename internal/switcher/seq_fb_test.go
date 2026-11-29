@@ -441,21 +441,24 @@ func TestFBSQ10(t *testing.T) {
 	h.outP(h.settle(f[0], 1100), "")
 	h.wantScene(talk)
 	h.wantStack("A")
-	// t=1: ON → ON(A): 戻り先は T ではなく A。
+	// t=1: ON → ON(T;[A])（S2-101a。旧: 戻り先は最下段の A）: 戻り先 R は今いる T、休止履歴 H は [A]。
 	on := h.mustCmd(h.cmdOn(2000))
-	if len(on) != 1 || on[0].Purpose != PurposeStandbyOn || on[0].ReturnScene != camera {
-		t.Fatalf("ON(A) でない: %+v", on)
+	if len(on) != 1 || on[0].Purpose != PurposeStandbyOn || on[0].ReturnScene != talk || letters(on[0].Plan.Rest) != "A" {
+		t.Fatalf("ON(T;[A]) でない: %+v", on)
 	}
 	h.settle(on[0], 2100)
-	h.wantOwner(OwnerManual, camera)
-	h.wantStack("")
-	// t=2: OFF、A 不可/T 可 → OFF(T;[A]): T で止める、D まで探索しない。
+	h.wantManual(talk, "A")
+	// t=2: OFF、R=T は存在（画像）→ StandbyOffOther[SetScene(T)]: 再起動なし。T の列は進めない。
 	off := h.mustCmd(h.cmdOff(3000))
-	h.out(off, "M(T)")
+	if len(off) != 1 || off[0].Purpose != PurposeStandbyOffOther || len(off[0].Actions) != 1 || off[0].Actions[0] != (SetScene{SceneUUID: talk}) {
+		t.Fatalf("OFF(T) でない: %s", pdescs(off))
+	}
 	h.settle(off[0], 3100)
 	h.wantScene(talk)
-	h.wantStack("A") // ON 前の履歴を合成しない（auto/[A]）
+	h.wantStack("A") // 休止履歴 H=[A] を稼働中のスタックへ移す（auto/[A]）。L なし
 	h.wantOwner(OwnerAuto, camera)
+	h.wantRest("")
+	h.wantLast("", "")
 	// t=3: A 回復、準備完了 → R(A)。T からも復帰。
 	r := h.cams(9000, OK, OK)
 	h.outP(r, "R(A)")

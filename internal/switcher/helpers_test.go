@@ -323,6 +323,10 @@ func cloneState(s state) state {
 	}
 	c.LastCandidateSent = cloneMap(s.LastCandidateSent)
 	c.Stack = slices.Clone(s.Stack)
+	c.Rest = slices.Clone(s.Rest)
+	if s.Last != nil {
+		c.Last = &lastScene{R: s.Last.R, Cut: slices.Clone(s.Last.Cut)}
+	}
 	c.Fallbacks = slices.Clone(s.Fallbacks)
 	// 0b の状態も深く複製する（浅いと before / want / m.st が同じ map を共有して、行が中身を見ずに通る）。
 	c.Hidden = cloneEntries(s.Hidden)
@@ -378,6 +382,12 @@ func normState(s state) state {
 	}
 	if len(c.Stack) == 0 {
 		c.Stack = nil
+	}
+	if len(c.Rest) == 0 {
+		c.Rest = nil
+	}
+	if c.Last != nil && len(c.Last.Cut) == 0 {
+		c.Last.Cut = nil
 	}
 	if len(c.Fallbacks) == 0 {
 		c.Fallbacks = nil
@@ -871,8 +881,17 @@ func (q *seq) PM(ret string, link scenemap.CameraState, mods ...cfgMod) *seq {
 }
 
 // standbyOnFrom は t=0.1 に StandbyOn#1 を受け付けて通し、t=0.5 に待機シーンへ届ける。
+// S2-101a: none で今が監視対象でない（カメラなしの talk）ON は本体が断る。manual/T は、auto の途中の画像終端から押した ON の結果に当たる
+// 直接の状態として作る（ON の経路は FB-SQ-10）。バッチ・要求の番号は ON を通したあとと同じ（次は2）。
 func (q *seq) standbyOnFrom(ret string) {
 	q.t.Helper()
+	if ret == talk {
+		q.m.st.Scene = standby
+		q.m.st.StandbyOwner = OwnerManual
+		q.m.st.ReturnScene = ret
+		q.m.st.NextBatchID, q.m.st.NextReqID = 2, 2
+		return
+	}
 	q.batch(cmd(100, CmdStandbyOn), 1, PurposeStandbyOn, standby, ret)
 	q.approve(1, set(standby), 100, Proceed{ReqID: 1})
 	q.none(srd(100, 1, RequestOK))
