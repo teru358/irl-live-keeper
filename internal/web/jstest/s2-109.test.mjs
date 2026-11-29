@@ -76,8 +76,8 @@ test('the switching page is drawn by settings.js: its own heading, no group butt
  assert.match(src,/<nav \?hidden=\$\{page!=='settings'\} id=/);
  assert.match(src,/const pageTitle=\{cameras:'settings_cameras',switching:'settings_switching',settings:'settings'\}\[page\]/);
  assert.match(src,/group:page==='cameras'\?'common':page==='switching'\?'switching':'admin'/);
- // the scene fields keep the way they are drawn on the settings page: a select while OBS gives the list, the typed name only when it does not
- assert.match(src,/\$\{listed\?sceneSelect:''\}\$\{listed\?'':html`<span class=/);
+ // the scene fields (S2-110): a select while OBS is connected, an empty disabled one with a note while it is not (no typed name)
+ assert.match(src,/\$\{offline\?sceneOffline:listed\?sceneSelect:''\}\$\{scene\?'':html`<span class=/);
  // the three pages are the same in what they keep: the draft mark, the save bar, the confirmation window, beforeunload
  assert.match(src,/new CustomEvent\('keeper-draft',\{detail:\{page,dirty:dirty\(s\)\}\}\)/);
  assert.match(src,/title:page\+'-confirm-title'/);

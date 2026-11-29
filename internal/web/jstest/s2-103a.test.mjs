@@ -228,8 +228,8 @@ test('notice: when the stream ends, the errors before it are not shown (the key 
 });
 test('notice: the place is the bottom of the operations (under the stream button), and last_error has its own close button',()=>{
  const main=read('app/main.js');
- const stream=main.indexOf('class="stream-zone"'),warning=main.indexOf('id="warning-panel"'),display=main.indexOf('id="display-panel"'),manual=main.indexOf("id=\"manual-button\"");
- assert.ok(manual>0&&display>manual&&stream>display&&warning>stream,'manual standby, display, stream, then the notices');
+ const stream=main.indexOf('class="stream-zone"'),warning=main.indexOf('id="warning-panel"'),manual=main.indexOf("id=\"manual-button\"");
+ assert.ok(manual>0&&stream>manual&&warning>stream,'manual standby, the stream, then the notices (S2-110: show all left the operations)');
  assert.ok(main.includes('notice-close'));
  assert.ok(main.includes('dismissError'));
  assert.ok(!main.includes('data.last_error?.message'),'last_error is not one of the plain warnings');

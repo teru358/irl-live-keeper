@@ -153,7 +153,7 @@ test('OBS not connected: the status says only that, and the scene list says what
  assert.equal(ui.ja.state_not_connected,'未接続');
  assert.equal(ui.ja.scenes_disconnected,'OBS につながると、シーンがここに並びます。');
  assert.equal(ui.ja.scenes_open_settings,'OBS の設定を開く');
- assert.equal(ui.ja.settings_disconnected,'OBS につながると、シーンを選べます。名前を直接入力することもできます。');
+ assert.ok(!('settings_disconnected' in ui.ja)&&ui.ja.settings_scene_offline==='OBS につなぐと選べます');
 });
 
 // ---- the phone window (C-8): the words only ----

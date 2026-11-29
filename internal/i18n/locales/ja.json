@@ -425,7 +425,8 @@
     "settings_add": "追加",
     "settings_remove": "削除する",
     "settings_direct": "直接入力",
-    "settings_disconnected": "OBS につながると、シーンを選べます。名前を直接入力することもできます。",
+    "settings_scene_offline": "OBS につなぐと選べます",
+    "settings_scene_offline_value": "OBS につなぐと選べます（今の値: {value}）",
     "settings_regenerate_admin": "管理パスワードを作り直す",
     "credentials_reset": "設定が読めなかったため、パスワードを作り直しました。配信アプリと OBS の設定を直してください。",
     "publish_reset_warning": "MediaMTX が起動し直すので、全カメラの受信が一度切れます。",
@@ -434,7 +435,7 @@
     "setting_option_auto": "自動",
     "setting_option_ja": "日本語",
     "setting_option_en": "英語",
-    "setting_option_hide": "隠す",
+    "setting_option_hide": "非表示",
     "setting_option_standby": "待機",
     "setting_option_ignore": "何もしない",
     "setting_option_minimize": "最小化",
@@ -484,7 +485,7 @@
     "setting_read_pass_help": "OBS が映像を読み取るときのパスワードです。",
     "setting_obs_read_host_help": "OBS が映像を読み取る MediaMTX のアドレスです。",
     "setting_name_help": "管理ページに表示するカメラの名前です。",
-    "setting_on_bad_help": "回線が悪くなったときに、カメラを隠すか、待機シーンへ切り替えます。",
+    "setting_on_bad_help": "回線が悪くなったときに、待機シーンへ切り替えるかカメラのソースを非表示にします。",
     "setting_host_help": "つなぐ OBS のアドレスです。",
     "setting_standby_scene_help": "回線が悪いときに切り替える、共通の待機シーンです。",
     "setting_scene_fallbacks_help": "回線が悪いときの切り替え先を、シーンごとに決めることができます。",
@@ -630,6 +631,6 @@
     "settings_unsaved_bar": "保存していない変更があります",
     "settings_regenerate_restart_mode": "作り直すと、本体が再起動します。",
     "settings_regenerate_immediate": "作り直すと、すぐに反映します。",
-    "camera_display": "カメラの表示"
+    "obs_guide": "OBS につながっていません。OBS の［ツール］→［WebSocket サーバー設定］で WebSocket を有効にし、そのパスワードを設定の「OBS」に入れてください。"
   }
 }

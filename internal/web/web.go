@@ -271,6 +271,15 @@ func statusValue(b Backend, value any) any {
 	_ = json.Unmarshal(raw, &out)
 	if extra, ok := b.(interface{ DisplayStatus() map[string]any }); ok {
 		for k, v := range extra.DisplayStatus() {
+			// 同じ名前の入れ物（obs）は、中身を足す（本体の値を消さない）。
+			if add, ok := v.(map[string]any); ok {
+				if base, ok := out[k].(map[string]any); ok {
+					for name, value := range add {
+						base[name] = value
+					}
+					continue
+				}
+			}
 			out[k] = v
 		}
 	}

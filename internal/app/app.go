@@ -829,10 +829,13 @@ func (b *pageBackend) DisplayStatus() map[string]any {
 	defer b.app.mu.Unlock()
 	v := b.app.apply
 	closeAction := b.closeAction
+	obsPassword := b.senderConfig != nil && b.senderConfig.OBS.Password != ""
 	if b.app.liveConfig != nil {
 		closeAction = b.app.liveConfig.GUI.CloseAction
+		obsPassword = b.app.liveConfig.OBS.Password != ""
 	}
-	return map[string]any{"apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "version": version.Version, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
+	// obs.password_set: OBS の接続の案内を出すかどうかを決める真偽（パスワードそのものは出さない）。
+	return map[string]any{"obs": map[string]any{"password_set": obsPassword}, "apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "version": version.Version, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
 }
 func (b *pageBackend) PageLanguage() string                  { return b.language }
 func (b *pageBackend) SourceFilesStore() *sources.FilesStore { return b.app.SourceFilesStore() }
