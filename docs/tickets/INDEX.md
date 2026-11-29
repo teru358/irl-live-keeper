@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 11 件。完了分は closed/。
+未完了: 12 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,7 +11,13 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (10)
+## 設計待ち (11)
+
+### 不具合 (1)
+
+| id | 優先 | 起票 | 概要 |
+|---|---|---|---|
+| [phone-open-strict-cookie](open/phone-open-strict-cookie.md) | 高 | 2026-11-29 | スマホで開くの URL を外のアプリから開くと、ログインの画面になる（SameSite=Strict） |
 
 ### 機能 (9)
 
