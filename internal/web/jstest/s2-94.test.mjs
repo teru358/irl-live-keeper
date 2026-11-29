@@ -177,8 +177,8 @@ test('the heading 「注意」 is only there when there is something to say; the
 test('the error of an operation is shown by the operation; the others stay at the top',()=>{
  const main=read('app/main.js');
  assert.match(main,/notice=\(e,place=''\)=>update\(s=>\{setNotice\(s,e\);s\.noticePlace=place;\}\)/);
- assert.match(main,/const noticePlaceOf=path=>path==='standby\/off'\?'scenes':'ops';/);
- assert.match(main,/catch\(e\)\{notice\(e,noticePlaceOf\(path\)\);\}/);
+ assert.ok(!main.includes('noticePlaceOf'));
+ assert.match(main,/else notice\(e,'ops'\);/);
  assert.match(main,/\['app-error',s=>html`\$\{s\.noticePlace\?'':s\.notice\}`\]/);
  // the 注意 part shows an error of the operations; the scene list shows an error of the scenes, at the top of its part
  assert.match(main,/opsNotice=s\.noticePlace==='ops'&&!!s\.notice/);
@@ -272,7 +272,6 @@ test('a number field has no role of its own, and its min and max go together',()
 });
 test('no attribute is given an empty id',()=>{
  for(const file of ['app/main.js','app/settings.js','app/shell.js','app/sources.js','app/phone.js'])assert.ok(!/id=\$\{[^}]*\|\|''\}/.test(read(file)),file);
- assert.match(read('app/main.js'),/\[path\]\|\|nothing\}/);
 });
 
 // ---- the words of the windows ----
