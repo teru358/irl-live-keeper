@@ -377,7 +377,7 @@ func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, 
 			out[uuid] = obs.Scene{UUID: uuid, Name: sc.Name, Kind: "none", Cameras: ids, FallbackOf: []string{}}
 		}
 		for uuid, sc := range out {
-			target := sc.Name == standby
+			target := standby != "" && sc.Name == standby
 			for _, row := range rows {
 				if strings.TrimSpace(row.Fallback) == sc.Name {
 					target = true
@@ -396,7 +396,7 @@ func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, 
 						break
 					}
 				}
-				if explicit == sc.Name || (explicit == "" && sc.Name == standby && parent.Name != standby && len(parent.Cameras) > 0) {
+				if (explicit != "" && explicit == sc.Name) || (explicit == "" && standby != "" && sc.Name == standby && parent.Name != standby && len(parent.Cameras) > 0) {
 					sc.FallbackOf = append(sc.FallbackOf, parent.Name)
 				}
 			}

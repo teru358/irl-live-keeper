@@ -171,6 +171,7 @@ type App struct {
 	updateOBSInput         bool
 	obsInputURLs           map[string]string   // camera id -> OBS URL。プロセス寿命の書き換え印
 	obsInputOldURLs        map[string]string   // camera id -> 保存前の OBS URL
+	obsInputOld            *obsOldMatch        // 保存前の設定の照合の条件（保存前の資格情報・path・ポート）。書き換えの対象を決める
 	obsInputUUIDs          map[string][]string // 保存前の地図で対応した入力 UUID。カメラ ID 変更用
 	obsInputWarning        msgBox              // core の中核ループが読むので App.mu ではなく専用の lock で守る
 	windowLang             i18n.Lang

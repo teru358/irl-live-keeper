@@ -293,3 +293,31 @@ func TestMatchCameraCredentials(t *testing.T) {
 		t.Errorf("空の資格情報どうし: %q %v", id, ok)
 	}
 }
+
+// 資格情報の符号化の境界: ユーザー名・パスワードの中の `:`、ユーザー名だけで空のパスワード。
+func TestMatchCameraCredentialEdges(t *testing.T) {
+	cams := []CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	f := boolPtr(false)
+	tests := []struct {
+		name string
+		raw  string
+		cred Credentials
+		want bool
+	}{
+		{"パスワードの中の : （符号化）", "rtsp://reader:a%3Ab@h:8554/live/cam1", Credentials{"reader", "a:b"}, true},
+		{"パスワードの中の : （符号化なし）", "rtsp://reader:a:b@h:8554/live/cam1", Credentials{"reader", "a:b"}, true},
+		{"ユーザー名の中の : （符号化）", "rtsp://us%3Aer:pw@h:8554/live/cam1", Credentials{"us:er", "pw"}, true},
+		{"ユーザー名の中の : を符号化しないとパスワードに食われる", "rtsp://us:er:pw@h:8554/live/cam1", Credentials{"us:er", "pw"}, false},
+		{"ユーザー名だけで空のパスワード", "rtsp://reader:@h:8554/live/cam1", Credentials{"reader", ""}, true},
+		{"ユーザー名だけ（: なし）も空のパスワード", "rtsp://reader@h:8554/live/cam1", Credentials{"reader", ""}, true},
+		{"空のパスワードの設定にパスワードつき", "rtsp://reader:x@h:8554/live/cam1", Credentials{"reader", ""}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, ok := MatchCamera(tt.raw, f, 8554, cams, tt.cred)
+			if ok != tt.want {
+				t.Errorf("MatchCamera = %v, want %v", ok, tt.want)
+			}
+		})
+	}
+}

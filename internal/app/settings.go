@@ -33,6 +33,7 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	for id, url := range a.obsInputOldURLs {
 		oldURLs[id] = url
 	}
+	oldMatch := a.obsInputOld
 	pinned := make(map[string][]string, len(a.obsInputUUIDs))
 	for id, uuids := range a.obsInputUUIDs {
 		pinned[id] = append([]string(nil), uuids...)
@@ -64,14 +65,29 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 		}
 		if len(uuids) == 0 {
 			for uuid, in := range connected.Map.Inputs {
-				// path で探す。資格情報が今の設定と違う（古いパスワードの）メディアソースも、書き換えの対象
-				if in.CameraID == id || in.StaleCameraID == id {
+				// 今の設定でそのカメラのソースと認められた入力だけ（資格情報が違うものは対象にしない）
+				if in.CameraID == id {
 					uuids = append(uuids, uuid)
 				}
 			}
 		}
 		sort.Strings(uuids)
 		if len(uuids) == 0 {
+			if byMatch, ok := client.(interface {
+				SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) (bool, error)
+			}); ok && oldMatch != nil {
+				found, err := byMatch.SetMediaInputURLByOldMatch(id, oldMatch.Paths, oldMatch.Port, oldMatch.Cred, targets[id])
+				if err != nil {
+					a.windowLogMessage("obs media input update failed", "camera", id)
+					failed = true
+					continue
+				}
+				if found {
+					a.windowLogMessage("obs media input updated", "camera", id, "count", 1)
+					a.dropOBSInputMarker(id)
+					continue
+				}
+			}
 			if oldURL := oldURLs[id]; oldURL != "" {
 				if lookup, ok := client.(interface {
 					SetMediaInputURLByOldURL(string, string) (bool, bool, error)
@@ -127,6 +143,7 @@ func (a *App) dropOBSInputMarker(id string) {
 	delete(a.obsInputUUIDs, id)
 	if len(a.obsInputURLs) == 0 {
 		a.updateOBSInput = false
+		a.obsInputOld = nil
 	}
 }
 
@@ -207,6 +224,7 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 	if !updateOBSInput {
 		b.app.obsInputURLs = nil
 		b.app.obsInputOldURLs = nil
+		b.app.obsInputOld = nil
 		b.app.obsInputUUIDs = nil
 		b.app.obsInputWarning.Store(i18n.Msg{})
 	} else {
@@ -215,6 +233,7 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 		b.app.obsInputURLs = make(map[string]string, len(urls))
 		b.app.obsInputOldURLs = make(map[string]string)
 		b.app.obsInputUUIDs = nil
+		b.app.obsInputOld = newOBSOldMatch(old)
 		oldURLs := make(map[string]string)
 		if old != nil {
 			for _, u := range buildCameraURLs(old, "") {
@@ -235,6 +254,25 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 
 		b.app.obsInputWarning.Store(i18n.New("app.obs_url_pending"))
 	}
+}
+
+// obsOldMatch は、保存の前の設定でメディアソースの URL を照合する条件（path・RTSP のポート・読み取りの資格情報）。
+// 書き換えの対象は、これでそのカメラのソースと認められた入力だけ。
+type obsOldMatch struct {
+	Paths []scenemap.CameraPath
+	Port  int
+	Cred  scenemap.Credentials
+}
+
+func newOBSOldMatch(c *config.Config) *obsOldMatch {
+	if c == nil {
+		return nil
+	}
+	m := &obsOldMatch{Port: c.MediaMTX.RTSPPort, Cred: scenemap.Credentials{User: c.Stream.ReadUser, Pass: c.Stream.ReadPass}}
+	for _, cam := range c.Cameras {
+		m.Paths = append(m.Paths, scenemap.CameraPath{ID: cam.ID, Path: c.CameraPath(cam.ID)})
+	}
+	return m
 }
 
 type savedSettings struct {

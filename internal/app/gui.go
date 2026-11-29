@@ -127,6 +127,7 @@ func (a *App) RestoreBackup() error {
 			a.obsInputURLs = make(map[string]string)
 			a.obsInputOldURLs = make(map[string]string)
 			a.obsInputUUIDs = nil
+			a.obsInputOld = newOBSOldMatch(backupConfig)
 			for _, u := range buildCameraURLs(cfg, "") {
 				a.obsInputURLs[u.ID] = u.OBSRead
 			}

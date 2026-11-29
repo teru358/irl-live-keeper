@@ -49,20 +49,66 @@ func TestOBSInputURLRewriteUsesCameraMapAndClearsMarkerAfterSuccess(t *testing.T
 	}
 }
 
-// 読み取りのパスワードを作り直した（regenerate read）あと、OBS のメディアソースは古いパスワードのまま
-// 地図ではソースと数えない（StaleCameraID）。書き換えは path で探すので、その入力も書き換えの対象になる。
-func TestOBSInputURLRewriteFindsStaleCredentialInputByPath(t *testing.T) {
-	const newURL = "rtsp://reader:new@host/live/cam1"
-	a := &App{obsInputURLs: map[string]string{"cam1": newURL}, updateOBSInput: true}
+// 資格情報が今の設定と違う入力（StaleCameraID）は、そのカメラのソースではないので、地図からの探索では書き換えない。
+func TestOBSInputURLRewriteDoesNotTouchStaleInputs(t *testing.T) {
+	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://reader:new@host/live/cam1"}, updateOBSInput: true}
 	f := &fakeMediaURLWriter{}
 	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
-		"uuid-stale": {Name: "メイン", StaleCameraID: "cam1"}, "uuid-other": {StaleCameraID: "cam2"},
+		"uuid-stale": {Name: "メイン", StaleCameraID: "cam1"},
 	}}})
-	if len(f.calls) != 1 || f.calls[0] != [2]string{"uuid-stale", newURL} {
+	if len(f.calls) != 0 {
+		t.Fatalf("stale の入力を書き換えた: %v", f.calls)
+	}
+}
+
+type fakeOldMatchWriter struct {
+	fakeMediaURLWriter
+	inputs map[string]string // uuid -> URL
+}
+
+func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) (bool, error) {
+	found := false
+	local := false
+	for uuid, u := range f.inputs {
+		if got, ok := scenemap.MatchCamera(u, &local, port, paths, cred); ok && got == id {
+			f.calls = append(f.calls, [2]string{uuid, newURL})
+			found = true
+		}
+	}
+	return found, nil
+}
+
+// OBS 未接続で保存し（UUID の控えなし）、読み取りのパスワードを old から new に作り直したとき、
+// 保存の前の資格情報で一致した入力だけを書き換える。同じ path でも別の資格情報の入力は書き換えない。
+func TestOBSInputURLRewriteByOldCredentialsOnly(t *testing.T) {
+	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
+	a := &App{obsInputURLs: map[string]string{"cam1": newURL}, updateOBSInput: true,
+		obsInputOld: &obsOldMatch{Paths: []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}, Port: 8554, Cred: scenemap.Credentials{User: "reader", Pass: "old"}}}
+	f := &fakeOldMatchWriter{inputs: map[string]string{
+		"uuid-own":     "rtsp://reader:old@relay:8554/live/cam1",
+		"uuid-foreign": "rtsp://other:foreign@elsewhere:8554/live/cam1",
+		"uuid-nocred":  "rtsp://relay:8554/live/cam1",
+	}}
+	// 地図では、新しい資格情報にどれも一致しない（stale）
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
+		"uuid-own": {StaleCameraID: "cam1"}, "uuid-foreign": {StaleCameraID: "cam1"}, "uuid-nocred": {StaleCameraID: "cam1"},
+	}}})
+	if len(f.calls) != 1 || f.calls[0] != [2]string{"uuid-own", newURL} {
 		t.Fatalf("writes = %v", f.calls)
 	}
-	if a.updateOBSInput || a.obsInputWarning.Load().Code != "" {
-		t.Fatalf("marker/warning remains: %+v", a.obsInputWarning.Load())
+	if a.updateOBSInput || a.obsInputOld != nil {
+		t.Fatalf("marker remains: %+v", a)
+	}
+}
+
+// 保存の前から資格情報が違う入力は、path・ポートの変更でも書き換わらない（意図した変化）。
+func TestOBSInputURLRewriteStaleBeforeSaveStaysWhenPortChanges(t *testing.T) {
+	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://reader:pass@relay:9554/live/cam1"}, updateOBSInput: true,
+		obsInputOld: &obsOldMatch{Paths: []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}, Port: 8554, Cred: scenemap.Credentials{User: "reader", Pass: "pass"}}}
+	f := &fakeOldMatchWriter{inputs: map[string]string{"uuid-stale": "rtsp://reader:older@relay:8554/live/cam1"}}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"uuid-stale": {StaleCameraID: "cam1"}}}})
+	if len(f.calls) != 0 {
+		t.Fatalf("書き換えた: %v", f.calls)
 	}
 }
 
