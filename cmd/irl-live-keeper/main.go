@@ -14,6 +14,7 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/app"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"github.com/teru358/irl-live-keeper/internal/settings"
+	"github.com/teru358/irl-live-keeper/internal/version"
 )
 
 func main() {
@@ -29,6 +30,9 @@ func runMain() int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if args.version {
+		return printVersion(versionOutput())
 	}
 	mode, err := prepareMode(args.cli)
 	if err != nil {
@@ -105,6 +109,12 @@ func runMain() int {
 		waitEnterLanguage(os.Stdin, os.Stderr, i18n.OSLang())
 	}
 	return code
+}
+
+// printVersion は --version の1行を出して 0 を返す。
+func printVersion(w io.Writer) int {
+	fmt.Fprintln(w, version.Line())
+	return 0
 }
 
 // baseDir は実行ファイルのあるディレクトリ（シンボリックリンクは辿る）。

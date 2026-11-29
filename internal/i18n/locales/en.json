@@ -158,7 +158,7 @@
     "api.deadline": "Timed out. Try again.",
     "api.canceled": "The operation was canceled. Try again.",
     "api.invalid": "Cannot accept: {reason}",
-    "banner.title": "== irl-live-keeper ==",
+    "banner.title": "== irl-live-keeper {version} ==",
     "banner.publish": "Publish URLs (set these in your streaming app)",
     "banner.host_missing": "LAN IPv4 address not found. Using 127.0.0.1 (set stream.publish_host to choose one)",
     "banner.outdoor": "For outdoor streaming, set host to your port forwarding or tunnel address (use stream.publish_host)",

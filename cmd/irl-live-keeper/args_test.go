@@ -39,3 +39,17 @@ func TestRestoreBackupArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	a, err := parseArgs([]string{"--version"})
+	if err != nil || !a.version {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if a, err = parseArgs(nil); err != nil || a.version {
+		t.Fatalf("default: %+v %v", a, err)
+	}
+	var out bytes.Buffer
+	if code := printVersion(&out); code != 0 || out.String() != "irl-live-keeper dev\n" {
+		t.Fatalf("%d %q", code, out.String())
+	}
+}

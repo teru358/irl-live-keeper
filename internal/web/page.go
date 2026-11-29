@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"github.com/teru358/irl-live-keeper/internal/sources"
+	"github.com/teru358/irl-live-keeper/internal/version"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -38,7 +39,7 @@ func servePage(w http.ResponseWriter, b Backend, login bool, setup ...bool) {
 	if v, ok := b.(interface{ PageLanguage() string }); ok {
 		language = v.PageLanguage()
 	}
-	data, _ := json.Marshal(map[string]any{"local": len(setup) > 1 && setup[1], "language": language, "login": login, "setup": len(setup) > 0 && setup[0], "catalogs": map[string]any{"ja": i18n.UI(i18n.JA), "en": i18n.UI(i18n.EN)}})
+	data, _ := json.Marshal(map[string]any{"local": len(setup) > 1 && setup[1], "language": language, "version": version.Version, "login": login, "setup": len(setup) > 0 && setup[0], "catalogs": map[string]any{"ja": i18n.UI(i18n.JA), "en": i18n.UI(i18n.EN)}})
 	page, _ := assets.ReadFile("assets/page.html")
 	html := string(page)
 	fmt.Fprint(w, strings.Replace(html, "BOOTSTRAP", string(data), 1))

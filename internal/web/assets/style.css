@@ -485,3 +485,6 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 /* S2-103b: 足したカードへ送る（貼り付いたヘッダーとスマホの下の札に隠れない）。送信用のポートの置き字（「RTMP ポートと同じ（1935）」）が切れない幅。 */
 .camera-card { scroll-margin-top: calc(var(--top-h) + var(--s4)); scroll-margin-bottom: calc(var(--h-tabbar) + var(--s8)); }
 .settings-field.port-inherit>span:not(.password-control)>input[type=number] { max-width: min(100%, 20em); }
+
+.app-version{margin:var(--s6) var(--s4) var(--s4);font-size:var(--fs-1);color:var(--muted);text-align:right;user-select:text}
+@media(max-width:899px){.app-version{margin-bottom:calc(var(--s8) * 2)}}

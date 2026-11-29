@@ -7,6 +7,7 @@ import (
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/teru358/irl-live-keeper/internal/app"
+	"github.com/teru358/irl-live-keeper/internal/version"
 	"github.com/teru358/irl-live-keeper/internal/winproc"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -63,7 +64,7 @@ func Run(ctx context.Context, stop context.CancelFunc, class string, a *app.App,
 	}
 	brush, _, _ := gdi.NewProc("CreateSolidBrush").Call(rgb(bg))
 	defer gdi.NewProc("DeleteObject").Call(brush)
-	wnd := ui.NewMain(ui.OptsMain().Title("irl-live-keeper").ClassName(class).Size(ui.Dpi(520, 380)).Center(true))
+	wnd := ui.NewMain(ui.OptsMain().Title(version.Line()).ClassName(class).Size(ui.Dpi(520, 380)).Center(true))
 	buttons := make([]*ui.Button, 5)
 	for i := range buttons {
 		buttons[i] = ui.NewButton(wnd, ui.OptsButton().CtrlId(uint16(100+i)).Text("").Position(ui.Dpi(12, 12)).Width(ui.DpiX(480)))

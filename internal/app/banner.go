@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"github.com/teru358/irl-live-keeper/internal/version"
 	"net/url"
 	"strings"
 )
@@ -31,7 +32,7 @@ func startupBanner(b bannerInfo) string {
 	}
 	render := func(code string, values ...string) string { return i18n.Render(lang, i18n.New(code, values...)) }
 	var s strings.Builder
-	fmt.Fprintf(&s, "%s\n", render("banner.title"))
+	fmt.Fprintf(&s, "%s\n", render("banner.title", "version", version.Version))
 	fmt.Fprintf(&s, "%s\n", render("banner.publish"))
 	for _, c := range b.Cameras {
 		fmt.Fprintf(&s, "  %s\n", c.label(lang))
