@@ -243,9 +243,12 @@ func TestSettingsBackupOnlyCurrentGeneration(t *testing.T) {
 	if err = callBackup(); err != nil {
 		t.Fatal(err)
 	}
-	bak, _ := os.ReadFile(path + ".bak")
+	bak, _ := os.ReadFile(settings.BackupPath(path))
 	if string(bak) != string(raw) {
 		t.Fatal("current generation was not backed up")
+	}
+	if _, statErr := os.Stat(path + ".bak"); !os.IsNotExist(statErr) {
+		t.Fatal("the backup must be in state/, not next to config.yaml")
 	}
 	external := append(append([]byte(nil), raw...), []byte("# external edit\n")...)
 	if err = os.WriteFile(path, external, 0600); err != nil {
@@ -254,7 +257,7 @@ func TestSettingsBackupOnlyCurrentGeneration(t *testing.T) {
 	if err = callBackup(); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := os.ReadFile(path + ".bak")
+	after, _ := os.ReadFile(settings.BackupPath(path))
 	if string(after) != string(bak) {
 		t.Fatal("external edit replaced backup")
 	}
@@ -277,7 +280,7 @@ func TestRestoreBackupSwapsFilesAndSchedulesRevert(t *testing.T) {
 	if err = os.WriteFile(path, nextRaw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path+".bak", oldRaw, 0600); err != nil {
+	if err = putBackup(t, path, oldRaw); err != nil {
 		t.Fatal(err)
 	}
 	a := &App{opts: Options{BaseDir: dir}, apply: Apply{State: ApplyFailed, Kind: ApplyRestart}, restarts: make(chan struct{}, 1)}
@@ -285,7 +288,7 @@ func TestRestoreBackupSwapsFilesAndSchedulesRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
-	rotated, _ := os.ReadFile(path + ".bak")
+	rotated, _ := os.ReadFile(settings.BackupPath(path))
 	restored, parseErr := config.Parse(got)
 	if parseErr != nil || restored.Log.KeepDays != old.Log.KeepDays || restored.Cameras[0].PublishPass != old.Cameras[0].PublishPass || string(rotated) != string(nextRaw) || a.apply.State != ApplyApplying || a.apply.Kind != ApplyRevert || len(a.restarts) != 1 {
 		t.Fatal("backup was not swapped and restart scheduled")
@@ -459,7 +462,7 @@ func TestWindowRestoreUnreadableConfigRegeneratesCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path+".bak", raw, 0600); err != nil {
+	if err = putBackup(t, path, raw); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(path, []byte("invalid: ["), 0600); err != nil {

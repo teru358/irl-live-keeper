@@ -118,8 +118,6 @@ export function cameraUsageLines(ids,usage,t,saved={}){
 }
 // A save that adds or removes a camera restarts everything that receives video.
 const cameraListChanged=preview=>(preview.fields||[]).some(f=>['added','removed'].includes(f.kind)&&/^cameras\[(cam[1-8])\]$/.test(f.path));
-// A save that touches a camera rewrites the cameras section of config.yaml, and its comments are lost (said here, not on the page).
-const cameraFieldChanged=preview=>(preview.fields||[]).some(f=>/^cameras\[/.test(f.path));
 // How the change is applied: a save says 「保存すると…」, creating a password again says 「作り直すと…」, a plain restart changes no setting.
 const modeKey=(action,preview)=>action==='restart'?'settings_restart_only':action==='regenerate'?(preview.apply==='restart'?'settings_regenerate_restart_mode':'settings_regenerate_immediate'):preview.apply==='restart'?'settings_restart_mode':'settings_immediate';
 // The lines under the title of the confirmation window: what happens.
@@ -142,7 +140,6 @@ export function confirmationLines(action,payload,preview,streaming,t,saved={},us
   else lines.push((camera?cameraHeading(camera,t)+' — ':'')+(f.kind?t('settings_'+f.kind):settingText(t,f.path,key)));
  }
  lines.push(...cameraUsageLines(removedCameraIDs(preview),usage,t,saved));
- if(action==='save'&&cameraFieldChanged(preview))lines.push(t('settings_camera_comments'));
  if(preview.admin_lan_will_close)lines.push(t('settings_lan_close'));
  return lines;
 }

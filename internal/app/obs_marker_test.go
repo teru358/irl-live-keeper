@@ -163,7 +163,7 @@ func TestRestoreBackupClearsPendingOBSMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(path)
-	if err = os.WriteFile(path+".bak", raw, 0600); err != nil {
+	if err = putBackup(t, path, raw); err != nil {
 		t.Fatal(err)
 	}
 	a := &App{opts: Options{BaseDir: dir}, apply: Apply{State: ApplyFailed, Kind: ApplyRestart}, restarts: make(chan struct{}, 1),

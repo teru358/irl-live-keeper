@@ -17,7 +17,7 @@ func TestRestoreBackupCredentials(t *testing.T) {
 				t.Fatal(err)
 			}
 			old.Admin.Password = "originalAdmin"
-			if err = os.WriteFile(path+".bak", mustConfig(t, old), 0600); err != nil {
+			if err = putBackup(t, path, mustConfig(t, old)); err != nil {
 				t.Fatal(err)
 			}
 			current := *old

@@ -269,10 +269,8 @@ func TestGenerateのカメラと受付(t *testing.T) {
 		"id: cam1",
 		"name: カメラ1",
 		"on_bad: standby",
-		"省略可。書いた項目だけ共通の switch を上書きする",
 		"rtmp_enabled: true",
 		"srt_enabled: true",
-		"使わないなら false にできる",
 	} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("ひな形に %q がない", want)
@@ -302,7 +300,7 @@ func TestGenerateの最初のカメラの名前は本体の言語(t *testing.T) 
 			t.Errorf("%s: 名前 %q, want %q", c.lang, cfg.Cameras[0].Name, c.want)
 		}
 		raw, _ := os.ReadFile(path)
-		if !strings.Contains(string(raw), "name: "+c.want+" ") || strings.Contains(string(raw), "メインカメラ") || strings.Contains(string(raw), "__CAM1_NAME__") {
+		if !strings.Contains(string(raw), "name: "+c.want+"\n") || strings.Contains(string(raw), "メインカメラ") || strings.Contains(string(raw), "__CAM1_NAME__") {
 			t.Errorf("%s: 雛形が合わない", c.lang)
 		}
 	}

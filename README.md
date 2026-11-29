@@ -240,7 +240,9 @@ cameras:
 
 屋外配信では Studio Mode を勧めません。屋外からは OBS を操作できず、Studio Mode の間は隠す動きが効かないか（`standby`・`ignore`）、「シーンを複製」の設定しだいになる（`hide`）ためです。なお OBS は Studio Mode を切るとき、program を一瞬 preview のシーンにしてから元へ戻します。本体はこの一瞬の切替を人の切替とは受け取らず、無視します（待機の持ち主や戻り先が消えないようにするため）。
 
-全項目は、初回に作られる `config.yaml` のコメントを見てください。
+ここにない項目の説明は、管理ページの「設定」を見てください。初回に作られる `config.yaml` にはコメントを書きません（手で書いたコメントは、保存しても残ります）。
+
+保存の前の版は、`state/config.yaml.bak`（`config.yaml` と同じフォルダの下の `state/`）に1つ残ります。起動に失敗したときの「元に戻して再起動」と `irl-live-keeper --cli restore-backup` は、この控えを使います。前の版が `config.yaml` の隣に作った `config.yaml.bak` は、起動のときに `state/` へ移ります。
 
 ## 言語
 

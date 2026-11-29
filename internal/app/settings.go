@@ -271,13 +271,12 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 	if a.liveConfig != nil {
 		current = a.liveConfig
 	}
-	bakPath := path + ".bak"
 	fn(&web.SettingsStore{Raw: raw, Current: current, Applying: a.apply.State == ApplyApplying,
 		Owned: ownedSettingsPorts(current), Backup: func() error {
 			if sha256.Sum256(raw) != a.hash {
 				return nil
 			}
-			return settings.WriteFile(bakPath, raw)
+			return settings.WriteBackup(path, raw)
 		},
 		Write: func(out []byte) error { return settings.WriteFile(path, out) }, MarkHash: func(raw []byte) { a.hash = sha256.Sum256(raw) },
 		ApplySaved: b.ApplySaved, StartApply: func() { a.settingsReady <- struct{}{} }})

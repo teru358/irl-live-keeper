@@ -64,7 +64,7 @@ func (a *App) WindowState() WindowState {
 	}
 	a.mu.Unlock()
 	if s.Apply.State == ApplyFailed {
-		bak, e1 := os.ReadFile(filepath.Join(a.opts.BaseDir, configName+".bak"))
+		bak, e1 := os.ReadFile(settings.BackupPath(filepath.Join(a.opts.BaseDir, configName)))
 		raw, e2 := os.ReadFile(filepath.Join(a.opts.BaseDir, configName))
 		if e1 == nil && e2 == nil && settings.Hash(bak) != settings.Hash(raw) {
 			if _, e1 = config.Parse(bak); e1 == nil {
@@ -114,7 +114,7 @@ func (a *App) RestoreBackup() error {
 		return ErrNotRunning
 	}
 	path := filepath.Join(a.opts.BaseDir, configName)
-	backupRaw, _ := os.ReadFile(path + ".bak")
+	backupRaw, _ := os.ReadFile(settings.BackupPath(path))
 	backupConfig, _ := config.Parse(backupRaw)
 	cfg, regenerated, err := settings.RestoreBackup(path)
 	if err != nil {

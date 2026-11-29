@@ -418,7 +418,6 @@
     "settings_applied": "保存して反映しました。",
     "settings_failed": "反映に失敗しました。ログを確認してください。",
     "settings_reverted": "反映できなかったので、前の設定に戻しました。",
-    "settings_camera_comments": "カメラの設定を変えて保存すると、config.yaml の cameras 区分の中のコメントは残りません。",
     "settings_camera": "カメラ",
     "settings_camera_limit": "カメラは8台までです。",
     "settings_camera_no_id": "この下書きで使える番号がありません。保存するか、設定を読み直してください。",
