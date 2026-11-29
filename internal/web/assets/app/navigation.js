@@ -1,8 +1,8 @@
-// How the admin page moves (S2-93): the page in the URL (#status, #cameras, #sources, #settings), the focus after a move, and the phone menu as a window.
+// How the admin page moves (S2-93): the page in the URL (#status, #cameras, #switching, #sources, #settings), the focus after a move, and the phone menu as a window.
 // No DOM of its own and no lit-html: window, document and the elements are handed in, so Node can run it with fakes.
 
-export const pages=['status','cameras','sources','settings'];
-export const panelSelector={status:'#status',cameras:'#cameras-panel',sources:'#sources-panel',settings:'#settings-panel'};
+export const pages=['status','cameras','switching','sources','settings'];
+export const panelSelector={status:'#status',cameras:'#cameras-panel',switching:'#switching-panel',sources:'#sources-panel',settings:'#settings-panel'};
 
 // An empty or unknown hash is the status page.
 export const pageFromHash=hash=>{const name=String(hash||'').replace(/^#/,'');return pages.includes(name)?name:'status';};

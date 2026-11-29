@@ -15,6 +15,23 @@ type FieldLocation struct {
 	Group string `json:"group"`
 }
 
+// PageConfigFile is the "page" of a value that no page of the admin screen shows: it is changed in config.yaml only (spec v0.52). The value keeps working,
+// and a save from a page leaves it as it is (no page projects it, and PageOwnsValues refuses it).
+const PageConfigFile = "config"
+
+// AdminPages are the pages of the admin screen that save settings (the names of the URLs #cameras, #switching and #settings).
+var AdminPages = []string{"cameras", "switching", "settings"}
+
+// IsAdminPage reports whether page is one of AdminPages.
+func IsAdminPage(page string) bool {
+	for _, p := range AdminPages {
+		if p == page {
+			return true
+		}
+	}
+	return false
+}
+
 var fieldLocations = map[string]FieldLocation{
 	"language":                       {"settings", "other"},
 	"admin.port":                     {"settings", "admin"},
@@ -25,15 +42,15 @@ var fieldLocations = map[string]FieldLocation{
 	"mediamtx.srt_port":              {"settings", "mediamtx"},
 	"mediamtx.rtsp_port":             {"settings", "mediamtx"},
 	"mediamtx.api_port":              {"settings", "mediamtx"},
-	"mediamtx.rtmp_enabled":          {"cameras", "common"},
-	"mediamtx.srt_enabled":           {"cameras", "common"},
-	"stream.app":                     {"cameras", "common"},
+	"mediamtx.rtmp_enabled":          {"settings", "mediamtx"},
+	"mediamtx.srt_enabled":           {"settings", "mediamtx"},
+	"stream.app":                     {"settings", "mediamtx"},
 	"stream.read_user":               {"settings", "obs"},
 	"stream.read_pass":               {"settings", "obs"},
 	"stream.obs_read_host":           {"settings", "obs"},
-	"stream.publish_rtmp_port":       {"cameras", "common"},
-	"stream.publish_srt_port":        {"cameras", "common"},
-	"stream.publish_host":            {"cameras", "common"},
+	"stream.publish_rtmp_port":       {PageConfigFile, "config"},
+	"stream.publish_srt_port":        {PageConfigFile, "config"},
+	"stream.publish_host":            {PageConfigFile, "config"},
 	"cameras[].publish_pass":         {"cameras", "camera"},
 	"cameras[].id":                   {"cameras", "camera"},
 	"cameras[].name":                 {"cameras", "camera"},
@@ -46,13 +63,13 @@ var fieldLocations = map[string]FieldLocation{
 	"obs.host":                       {"settings", "obs"},
 	"obs.port":                       {"settings", "obs"},
 	"obs.password":                   {"settings", "obs"},
-	"obs.standby_scene":              {"settings", "standby"},
-	"obs.scene_fallbacks[].scene":    {"settings", "standby"},
-	"obs.scene_fallbacks[].fallback": {"settings", "standby"},
-	"obs.studio_mode_hide":           {"settings", "standby"},
-	"on_stream_start.enabled":        {"settings", "standby"},
-	"on_stream_start.scene":          {"settings", "standby"},
-	"switch.auto_enabled":            {"cameras", "common"},
+	"obs.standby_scene":              {"switching", "switching"},
+	"obs.scene_fallbacks[].scene":    {"switching", "switching"},
+	"obs.scene_fallbacks[].fallback": {"switching", "switching"},
+	"obs.studio_mode_hide":           {"switching", "switching"},
+	"on_stream_start.enabled":        {"switching", "switching"},
+	"on_stream_start.scene":          {"switching", "switching"},
+	"switch.auto_enabled":            {"switching", "switching"},
 	"switch.fail_kbps":               {"cameras", "common"},
 	"switch.low_sec":                 {"cameras", "common"},
 	"switch.recover_kbps":            {"cameras", "common"},
@@ -127,7 +144,7 @@ func pageValue(v reflect.Value, parts []string) any {
 
 // PageOwnsValues rejects unknown leaves, including empty foreign containers.
 func PageOwnsValues(page string, values map[string]any) bool {
-	if page != "cameras" && page != "settings" {
+	if !IsAdminPage(page) {
 		return false
 	}
 	var walk func(string, any) bool

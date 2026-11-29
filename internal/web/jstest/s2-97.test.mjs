@@ -132,8 +132,9 @@ test('the notice of a reload does not keep the bar stuck; the notice of a save, 
  const f=fakeHTML();
  const out=f.text(saveBar(f.html,{page:'cameras',dirty:false,busy:false,notice:'読み直しました。',quietNotice:'読み直しました。',t:tja,onSave(){},onReload(){}}));
  assert.ok(!out.includes('sticky'));
- // the notice is still above the buttons
- assert.ok(out.indexOf('読み直しました。')<out.indexOf('>保存する<'));
+ // the notice is still above the buttons (with a draft; with no draft there are no buttons, S2-109)
+ const withDraft=f.text(saveBar(f.html,{page:'cameras',dirty:true,busy:false,notice:'読み直しました。',quietNotice:'読み直しました。',t:tja,onSave(){},onReload(){}}));
+ assert.ok(withDraft.indexOf('読み直しました。')<withDraft.indexOf('>保存する<'));
  const settings=read('app/settings.js');
  assert.match(settings,/x\.notice=t\(hadDraft\?'settings_discarded':'settings_reloaded'\);x\.quietNotice=x\.notice;/);
  assert.match(settings,/quietNotice:s\.quietNotice/);

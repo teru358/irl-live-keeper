@@ -1,4 +1,3 @@
-import {canonStream} from './ports.js';
 // What the camera page folds (spec v0.38, S2-100): the common settings, each camera card, and the switch of each card (DOM-free, so Node can run it).
 // The open state is kept in the draft store (s.fold), so it stays while the pages are changed; a reload starts again from the beginning.
 // The destination of a card is drawn by main.js; its open state stays in its own element (main.js opens it when 「送信先 ›」 brings the user here).
@@ -30,7 +29,7 @@ export function openCard(s,id,{switchToo=false}={}){
  if(switchToo)f.sw[id]=true;
 }
 const cameraPath=/^cameras\[(cam[1-8])\](\..*)?$/;
-const commonPath=/^(switch|mediamtx|stream)\./;
+const commonPath=/^switch\./;
 // The folds that hold the wrong fields open (the focus moves into them next).
 export function openFieldFolds(s,errors){
  for(const path of Object.keys(errors||{})){
@@ -40,13 +39,10 @@ export function openFieldFolds(s,errors){
  }
 }
 const baselineOf=s=>{try{return JSON.parse(s.baseline||'null')||{};}catch(_){return {};}};
-// 「未保存」 of the common settings: a value of the groups that the common settings hold differs from the saved one.
-// A publish port that shows the receiving port is not a change (ports.js).
+// 「未保存」 of the common settings: the thresholds of the line (the block switch of the page) differ from the saved ones (spec v0.52: nothing else is in them).
 export function commonUnsaved(s){
  if(!s.data)return false;
- const base=baselineOf(s),receiving=s.data.values?.mediamtx;
- const of=(values,k)=>k==='stream'?canonStream(values?.[k],receiving):values?.[k];
- return ['switch','mediamtx','stream'].some(k=>JSON.stringify(of(s.values,k))!==JSON.stringify(of(base,k)));
+ return JSON.stringify(s.values?.switch)!==JSON.stringify(baselineOf(s).switch);
 }
 // 「未保存」 of one card: a new card, or one whose row differs from the saved row.
 export function cameraUnsaved(s,id){
@@ -91,7 +87,7 @@ export function focusAddedCard(doc,id){
  card.scrollIntoView({block:'start'});
  return true;
 }
-// The folded 「共通の設定」: one fold with its mark, and three parts under small headings.
+// The folded 「共通の設定」: one fold with its mark, and its parts (a part has a small heading only when it has a title; with one part there is none).
 export function commonView(html,{open,onToggle,unsaved,parts,t}){
- return html`<details class="common-fold" ?open=${open} @toggle=${onToggle}><summary><span class="sum-row"><h3 class="card-title">${t('settings_common')}</h3>${mark(html,unsaved,t)}</span></summary><div class="common-body">${parts.map(p=>html`<div class="common-part" data-part=${p.key}><h4>${p.title}</h4>${p.body}</div>`)}</div></details>`;
+ return html`<details class="common-fold" ?open=${open} @toggle=${onToggle}><summary><span class="sum-row"><h3 class="card-title">${t('settings_common')}</h3>${mark(html,unsaved,t)}</span></summary><div class="common-body">${parts.map(p=>html`<div class="common-part" data-part=${p.key}>${p.title?html`<h4>${p.title}</h4>`:''}${p.body}</div>`)}</div></details>`;
 }

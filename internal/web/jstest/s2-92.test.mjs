@@ -76,7 +76,7 @@ test('the words of the page: 本体, 確認, 捨てる, 切替, アドレス, OB
   assert.ok(!/(?<!配信)アプリ(?!名)/.test(text),key+': '+text);
   assert.ok(!/ホスト(?!名)/.test(text),key+': '+text);
  }
- assert.deepEqual(['setting_host','setting_publish_host','setting_obs_read_host','sender_address','sender_endpoint'].map(tja),['アドレス','送信先のアドレスの指定','OBS 用アドレス','送信先のアドレス（この PC）','アドレス']);
+ assert.deepEqual(['setting_host','setting_obs_read_host','sender_address','sender_endpoint'].map(tja),['アドレス','OBS 用アドレス','送信先のアドレス（この PC）','アドレス']);
  assert.deepEqual(['setting_publish_user','setting_read_user','sender_user'].map(tja),['送信用ユーザー名','読み取りユーザー名','ユーザー名']);
 });
 test('English calls the program 「the app」 and reads naturally (D-1 to D-20)',()=>{
@@ -86,7 +86,7 @@ test('English calls the program 「the app」 and reads naturally (D-1 to D-20)'
   settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',src_line:'Connection',settings_saved:'Saving…'};
  for(const [key,text] of Object.entries(want))assert.equal(ui.en[key],text,key);
  // the groups of the settings are named by their own words (spec v0.50: OBS, standby, admin page, MediaMTX, other)
- assert.deepEqual(['obs','standby','admin','mediamtx','other'].map(g=>ui.en['settings_group_'+g]),['OBS','Standby','Admin page','MediaMTX','Other']);
+ assert.deepEqual(['admin','obs','mediamtx','other'].map(g=>ui.en['settings_group_'+g]),['Admin page','OBS','MediaMTX','Other']);
  assert.ok(!/ $/.test(ui.en.settings_lan_notice)&&!/ $/.test(ui.ja.settings_lan_notice));
 });
 
@@ -181,8 +181,10 @@ test('the URL name of a source says which characters can be used and that it can
 // ---- the menu: a page with an unsaved draft is read with that (C-14) ----
 test('the menu button of a page with a draft is read 「カメラ（保存していない変更あり）」',()=>{
  const shell=read('shell.js');
- assert.equal((shell.match(/aria-label=\$\{s\.drafts\.cameras\?t\("settings_unsaved_aria"\)/g)||[]).length,2);
- assert.equal((shell.match(/aria-label=\$\{s\.drafts\.settings\?t\("settings_unsaved_aria"\)/g)||[]).length,2);
+ // one helper (navItems) draws the rows of both menus; the pages that keep a draft (cameras, switching, settings) go through it
+ assert.equal((shell.match(/aria-label=\$\{s\.drafts\[page\]\?t\("settings_unsaved_aria"\)/g)||[]).length,1);
+ assert.equal((shell.match(/\$\{navItems\(s\)\}/g)||[]).length,2,'the sheet and the wide menu');
+ for(const page of ['cameras','switching','settings'])assert.ok(shell.includes('draftPage("'+page+'"'),page);
  assert.equal(ui.ja.settings_unsaved_aria.replace('{page}','カメラ'),'カメラ（保存していない変更あり）');
 });
 

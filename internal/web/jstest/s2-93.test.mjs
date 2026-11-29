@@ -44,7 +44,7 @@ function app(hash='',{dirty=false}={}){
 }
 
 test('the page comes from the hash: an empty or unknown hash is the status page',()=>{
- assert.deepEqual(pages,['status','cameras','sources','settings']);
+ assert.deepEqual(pages,['status','cameras','switching','sources','settings']);
  for(const page of pages)assert.equal(pageFromHash('#'+page),page);
  for(const hash of ['','#','#nothing','#Cameras','#cameras/x',undefined,null])assert.equal(pageFromHash(hash),'status',String(hash));
  assert.equal(hashOf('cameras'),'#cameras');
@@ -204,7 +204,8 @@ test('the shell draws the menu as a dialog with a name, marks the open page in b
  assert.ok(!/<div id="sheet"/.test(shell)&&!/role="dialog"/.test(shell.replace(/<dialog[^>]*>/g,'')));
  assert.match(shell,/\$\{menuLabel\(t,s\.menu\)\}<\/button>/);
  // every row of both menus has the mark of the page that is open (the CSS takes it from aria-current)
- assert.equal((shell.match(/aria-current=\$\{s\.page==="(status|cameras|sources|settings)"\?"page":nothing\}/g)||[]).length,8);
+ assert.equal((shell.match(/aria-current=\$\{s\.page(===page|==="(status|sources)")\?"page":nothing\}/g)||[]).length,3,'status, sources and the pages with a draft, in the one helper of both menus');
+ assert.equal((shell.match(/\$\{navItems\(s\)\}/g)||[]).length,2);
  // Escape, focus and the page behind are the menu's; the state follows the window when it closes by itself (and when the screen gets wide)
  assert.match(shell,/createMenu\(\{sheet:/);
  assert.match(shell,/phoneMenu\(\)\.sync\(s\.menu&&!s\.desktop\)/);

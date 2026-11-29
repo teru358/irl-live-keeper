@@ -2,7 +2,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {shownPort,canonStream,canonValues,PUBLISH_PORTS} from '../assets/app/ports.js';
 import {dirty,groups,fieldGroup,leafGroup,restartMarked} from '../assets/app/settings-state.js';
 import {commonUnsaved} from '../assets/app/camera-fold.js';
 import {barSticky,saveBar} from '../assets/app/save-bar.js';
@@ -18,15 +17,15 @@ function fakeHTML(){
  const text=v=>Array.isArray(v)?v.map(text).join(''):v&&typeof v==='object'?v.parts.map((p,i)=>p+(i<v.values.length?text(v.values[i]):'')).join(''):typeof v==='function'?'<fn>':v===undefined||v===null||v===false?'':String(v);
  return {html:(parts,...values)=>({parts:[...parts],values}),text};
 }
-// The field locations as the server sends them (internal/settings/pages.go).
+// The field locations as the server sends them (internal/settings/pages.go, after S2-109).
 const locations={
  'language':{page:'settings',group:'other'},'admin.port':{page:'settings',group:'admin'},'admin.lan':{page:'settings',group:'admin'},'admin.password':{page:'settings',group:'admin'},
  'mediamtx.binary':{page:'settings',group:'mediamtx'},'mediamtx.rtmp_port':{page:'settings',group:'mediamtx'},'mediamtx.srt_port':{page:'settings',group:'mediamtx'},
- 'mediamtx.rtmp_enabled':{page:'cameras',group:'common'},'stream.publish_host':{page:'cameras',group:'common'},'stream.publish_rtmp_port':{page:'cameras',group:'common'},
+ 'mediamtx.rtmp_enabled':{page:'settings',group:'mediamtx'},'stream.app':{page:'settings',group:'mediamtx'},'stream.publish_host':{page:'config',group:'config'},'stream.publish_rtmp_port':{page:'config',group:'config'},
  'stream.read_user':{page:'settings',group:'obs'},'stream.read_pass':{page:'settings',group:'obs'},'stream.obs_read_host':{page:'settings',group:'obs'},
  'obs.host':{page:'settings',group:'obs'},'obs.port':{page:'settings',group:'obs'},'obs.password':{page:'settings',group:'obs'},
- 'obs.standby_scene':{page:'settings',group:'standby'},'obs.scene_fallbacks[].scene':{page:'settings',group:'standby'},'obs.scene_fallbacks[].fallback':{page:'settings',group:'standby'},
- 'obs.studio_mode_hide':{page:'settings',group:'standby'},'on_stream_start.enabled':{page:'settings',group:'standby'},'on_stream_start.scene':{page:'settings',group:'standby'},
+ 'obs.standby_scene':{page:'switching',group:'switching'},'obs.scene_fallbacks[].scene':{page:'switching',group:'switching'},'obs.scene_fallbacks[].fallback':{page:'switching',group:'switching'},
+ 'obs.studio_mode_hide':{page:'switching',group:'switching'},'on_stream_start.enabled':{page:'switching',group:'switching'},'on_stream_start.scene':{page:'switching',group:'switching'},
  'log.dir':{page:'settings',group:'other'},'gui.close_action':{page:'settings',group:'other'},
 };
 
@@ -36,8 +35,8 @@ test('the words of the review: 送信先, フォルダ, no LAN/Tailscale letters
   assert.ok(!text.includes('送り先'),lang+' '+key);
   assert.ok(!text.includes('フォルダー'),lang+' '+key);
  }
- assert.deepEqual(['sender_link','sender_link_of','camera_destination','settings_common_publish'].map(tja),['送信先','{camera}の送信先','送信先','送信先']);
- assert.deepEqual(['sender_link','camera_destination','settings_common_publish'].map(ten),['Destination','Destination','Destination']);
+ assert.deepEqual(['sender_link','sender_link_of','camera_destination'].map(tja),['送信先','{camera}の送信先','送信先']);
+ assert.deepEqual(['sender_link','camera_destination'].map(ten),['Destination','Destination']);
  assert.equal(tja('sender_obs'),'OBS 用 URL');assert.equal(ten('sender_obs'),'OBS URL');
  assert.equal(tja('settings_default_binary'),'本体と同じフォルダ');assert.equal(tja('setting_dir_help'),'ログファイルを書き込むフォルダです。');
  for(const lang of ['ja','en']){
@@ -47,14 +46,15 @@ test('the words of the review: 送信先, フォルダ, no LAN/Tailscale letters
  // the same keys on both sides
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
 });
-test('the destination address and publish_host say what they are: the address of this PC that the streaming app sends to, and how they are tied',()=>{
- for(const key of ['sender_address_help','setting_publish_host_help']){
+test('the destination address says what it is; publish_host is a config.yaml value that is named there (it is not on the screen)',()=>{
+ {
+  const key='sender_address_help';
   assert.ok(ui.ja[key].includes('配信アプリ（スマホなど）が映像を送る先の、この PC のアドレス'),key);
   assert.ok(/phone/.test(ui.en[key])&&/address of this PC/.test(ui.en[key]),key);
  }
- // the tie: writing publish_host puts it first in the list at the top of the camera page
- assert.ok(ui.ja.setting_publish_host_help.includes('先頭に並べて'));assert.ok(/listed first/.test(ui.en.setting_publish_host_help));
- assert.ok(ui.ja.sender_address_help.includes(tja('setting_publish_host')));assert.ok(ui.en.sender_address_help.includes(ten('setting_publish_host')));
+ assert.ok(ui.ja.sender_address_help.includes('stream.publish_host')&&ui.ja.sender_address_help.includes('先頭に並びます'));
+ assert.ok(ui.en.sender_address_help.includes('stream.publish_host')&&/listed first/.test(ui.en.sender_address_help));
+ for(const lang of ['ja','en'])for(const key of ['setting_publish_host','setting_publish_host_help','setting_publish_rtmp_port','setting_publish_srt_port','settings_default_publish_host'])assert.ok(!(key in ui[lang]),lang+' '+key);
  // the select shows addresses only
  const main=read('app/main.js'),phone=read('app/phone.js');
  assert.match(main,/<option value=\$\{a\.address\} \?selected=\$\{s\.host===a\.address\}>\$\{a\.address\}<\/option>/);
@@ -69,83 +69,50 @@ test('the LAN notice and the phone menu: no 「（Tailscale など）」; the ph
  assert.match(icons,/^ phone:svg`<rect [^`]*`,$/m);
 });
 
-// ---- 2. the ports show the real value; showing it is not a change ----
-test('the publish ports show the receiving port while they follow (0), and an empty field shows nothing',()=>{
- assert.deepEqual(Object.entries(PUBLISH_PORTS),[['publish_rtmp_port','rtmp_port'],['publish_srt_port','srt_port']]);
- assert.equal(shownPort(0,1935),'1935');assert.equal(shownPort(1936,1935),'1936');assert.equal(shownPort(null,1935),'');assert.equal(shownPort(0,undefined),'');
- const settings=read('app/settings.js');
- assert.match(settings,/\.value=\$\{live\(bool\?'':inheritedPort\?shownPort\(value,s\.data\.values\.mediamtx\?\.\[inheritedPort\]\):String\(value\?\?''\)\)\}/);
- assert.ok(!settings.includes('settings_same_port'));
- // an emptied field is a pending value (null), not 0: the number does not come back while the user is typing a new one
- assert.match(settings,/e\.target\.value===''\?\(path\.includes\('\.switch\.'\)\|\|inheritedPort\?null:0\)/);
-});
-test('the ports: empty, 0 and the receiving port all mean 「従う」 (0); only another number is written',()=>{
- const mm={rtmp_port:1935,srt_port:8890};
- assert.deepEqual(canonStream({publish_rtmp_port:0,publish_srt_port:0,app:'live'},mm),{publish_rtmp_port:0,publish_srt_port:0,app:'live'});
- assert.deepEqual(canonStream({publish_rtmp_port:1935,publish_srt_port:8890},mm),{publish_rtmp_port:0,publish_srt_port:0});
- assert.deepEqual(canonStream({publish_rtmp_port:null,publish_srt_port:8891},mm),{publish_rtmp_port:0,publish_srt_port:8891});
- // the srt number is not the rtmp number
- assert.deepEqual(canonStream({publish_rtmp_port:8890,publish_srt_port:1935},mm),{publish_rtmp_port:8890,publish_srt_port:1935});
- assert.deepEqual(canonValues({stream:{publish_rtmp_port:1935}},mm),{stream:{publish_rtmp_port:0}});
- assert.deepEqual(canonValues({switch:{}},mm),{switch:{}});
-});
-test('the draft: showing a port, typing the receiving port, and emptying the field are not unsaved; another port is, and so is going back',()=>{
- const values={switch:{fail_kbps:800},mediamtx:{rtmp_enabled:true,srt_enabled:true},stream:{app:'live',publish_host:'',publish_rtmp_port:0,publish_srt_port:0}};
- const s={data:{values:{mediamtx:{rtmp_port:1935,srt_port:8890,rtmp_enabled:true,srt_enabled:true}}},values:structuredClone(values),baseline:JSON.stringify(values)};
+// ---- 2. the ports: one place (the settings page, MediaMTX); the draft is a plain comparison ----
+test('the draft is a plain comparison of the values with the saved ones (the publish ports are not on a page)',()=>{
+ const values={switch:{fail_kbps:800}};
+ const s={data:{values:{}},values:structuredClone(values),baseline:JSON.stringify(values)};
  assert.equal(dirty(s),false);assert.equal(commonUnsaved(s),false);
- for(const typed of [1935,null,0]){s.values.stream.publish_rtmp_port=typed;assert.equal(dirty(s),false,String(typed));assert.equal(commonUnsaved(s),false,String(typed));}
- s.values.stream.publish_rtmp_port=1936;assert.equal(dirty(s),true);assert.equal(commonUnsaved(s),true);
- s.values.stream.publish_rtmp_port=0;assert.equal(dirty(s),false);
- // another field is still a change
- s.values.stream.app='x';assert.equal(dirty(s),true);assert.equal(commonUnsaved(s),true);
- // a saved port that is the same number as the receiving port is not a change either (the file may have been written by hand)
- const hand={...values,stream:{...values.stream,publish_srt_port:8890}};
- const t={data:s.data,values:structuredClone(values),baseline:JSON.stringify(hand)};
- assert.equal(dirty(t),false);
- // the page that has no stream block, and a page that is not read yet
- assert.equal(dirty({data:{values:{}},values:{log:{keep_days:14}},baseline:JSON.stringify({log:{keep_days:14}})}),false);
+ s.values.switch.fail_kbps=900;assert.equal(dirty(s),true);assert.equal(commonUnsaved(s),true);
  assert.equal(dirty({data:null,values:null,baseline:''}),false);
 });
-test('what is sent: the ports are reduced to their meaning (the receiving port is not written)',()=>{
- const settings=read('app/settings.js');
- assert.match(settings,/payload=payload\|\|\{values:canonValues\(structuredClone\(s\.values\),s\.data\.values\?\.mediamtx\),page,hash:s\.data\.page_hashes\[page\]\};/);
-});
 
-// ---- 3. the five groups ----
-test('the settings page has five groups; each field is in the group of the table of the server (spec chapter 7)',()=>{
- assert.deepEqual(Object.keys(groups),['obs','standby','admin','mediamtx','other']);
+// ---- 3. the groups of the settings page (four since v0.52) ----
+test('the settings page has four groups; each field is in the group of the table of the server (spec chapter 7)',()=>{
+ assert.deepEqual(Object.keys(groups),['admin','obs','mediamtx','other']);
  const where={'obs.host':'obs','obs.port':'obs','obs.password':'obs','stream.read_user':'obs','stream.read_pass':'obs','stream.obs_read_host':'obs',
-  'obs.standby_scene':'standby','obs.scene_fallbacks':'standby','obs.studio_mode_hide':'standby','on_stream_start.enabled':'standby','on_stream_start.scene':'standby',
-  'admin.port':'admin','admin.lan':'admin','admin.password':'admin','mediamtx.binary':'mediamtx','mediamtx.rtmp_port':'mediamtx','language':'other','log.dir':'other','gui.close_action':'other'};
+  'obs.standby_scene':'switching','obs.scene_fallbacks':'switching','obs.studio_mode_hide':'switching','on_stream_start.enabled':'switching','on_stream_start.scene':'switching',
+  'admin.port':'admin','admin.lan':'admin','admin.password':'admin','mediamtx.binary':'mediamtx','mediamtx.rtmp_port':'mediamtx','mediamtx.rtmp_enabled':'mediamtx','stream.app':'mediamtx',
+  'language':'other','log.dir':'other','gui.close_action':'other'};
  for(const [path,group] of Object.entries(where)){
   assert.equal(leafGroup(path,locations),group,path);
   // without the table of the server (an old reply) the same answer
   assert.equal(fieldGroup(path,{}),group,path+' (no table)');
  }
  // a row of the fallbacks and the errors of 422
- assert.equal(fieldGroup('obs.scene_fallbacks[0].fallback',locations),'standby');
- assert.equal(fieldGroup('obs.scene_fallbacks[2].scene',{}),'standby');
- assert.equal(fieldGroup('mediamtx.rtmp_enabled',locations),'common');
+ assert.equal(fieldGroup('obs.scene_fallbacks[0].fallback',locations),'switching');
+ assert.equal(fieldGroup('obs.scene_fallbacks[2].scene',{}),'switching');
+ assert.equal(fieldGroup('stream.publish_host',locations),'config');
  for(const g of Object.keys(groups)){assert.ok(ui.ja['settings_group_'+g],g);assert.ok(ui.en['settings_group_'+g],g);}
- assert.deepEqual(Object.keys(groups).map(g=>tja('settings_group_'+g)),['OBS','待機','管理ページ','MediaMTX','その他']);
+ assert.deepEqual(Object.keys(groups).map(g=>tja('settings_group_'+g)),['管理ページ','OBS','MediaMTX','その他']);
 });
-test('the group that opens: the state 「OBS の設定を開く」 goes to 「OBS」, a wrong field goes to its group, and the buttons are five',()=>{
+test('the group that opens: the state 「OBS の設定を開く」 goes to 「OBS」, a wrong field goes to its group, and the buttons are four',()=>{
  const main=read('app/main.js'),settings=read('app/settings.js');
  assert.match(main,/new CustomEvent\('keeper-settings-group',\{detail:'obs'\}\)/);
  assert.match(settings,/Object\.hasOwn\(groups,e\.detail\)/);
  assert.match(settings,/Object\.keys\(groups\)\.map\(g=>html`<button type="button" aria-pressed/);
  const css=read('style.css');
- // five buttons two in a row on the phone: the last one has the row to itself
- assert.match(css.replace(/\s+/g,''),/#settings-groupsbutton\{flex:1045%\}/);
+  assert.match(css.replace(/\s+/g,''),/#settings-groupsbutton\{flex:1045%\}/);
 });
 test('the note about the restart is in a group only if a field of the group has the mark; the cameras page has it as before',()=>{
  const modes={'obs.host':'restart','obs.standby_scene':'immediate','obs.scene_fallbacks[].scene':'immediate','obs.scene_fallbacks[].fallback':'immediate','obs.studio_mode_hide':'immediate','on_stream_start.enabled':'immediate','on_stream_start.scene':'immediate','admin.port':'restart'};
  const values={obs:{host:'127.0.0.1',standby_scene:'x',scene_fallbacks:[{scene:'a',fallback:'b'}],studio_mode_hide:'standby'},on_stream_start:{enabled:false,scene:''},admin:{port:8787}};
  assert.equal(restartMarked(values,locations,modes,'obs'),true);
- assert.equal(restartMarked(values,locations,modes,'standby'),false);
+ assert.equal(restartMarked(values,locations,modes,'switching'),false);
  assert.equal(restartMarked(values,locations,modes,'admin'),true);
  // a mode that is not known is 'restart' (the page reads it so)
- assert.equal(restartMarked(values,locations,{},'standby'),true);
+ assert.equal(restartMarked(values,locations,{},'switching'),true);
  assert.equal(restartMarked(values,locations,modes,'mediamtx'),false);
  assert.match(read('app/settings.js'),/const restartNote=s=>!!s\.data&&\(page==='cameras'\|\|restartMarked\(s\.values,s\.data\.field_locations,s\.data\.apply_modes,s\.group\)\);/);
 });
@@ -201,11 +168,11 @@ test('the bar after a save: 「保存して反映しました。」 sticks for a
  assert.equal(barClosing({notice:'',closingNotice:''}),false);
  assert.equal(SAVED_BAR_MS,3000);
 });
-test('the save row: 「変更を捨てる」 only while there is a draft; the closing bar has its class, and no 「変更を捨てる」',()=>{
+test('the save row: 「保存する」 and 「変更を捨てる」 only while there is a draft (S2-109); the closing bar has its class',()=>{
  const f=fakeHTML(),base={page:'settings',busy:false,t:tja,onSave(){},onReload(){}};
  const clean=f.text(saveBar(f.html,{...base,dirty:false,notice:'保存して反映しました。'}));
  assert.ok(clean.includes('保存して反映しました。')&&clean.includes('sticky')&&!clean.includes('変更を捨てる')&&!clean.includes('settings-reload'));
- assert.ok(clean.includes('>保存する<'));
+ assert.ok(!clean.includes('>保存する<')&&!clean.includes('settings-save'),'no 「保存する」 without a draft');
  const closing=f.text(saveBar(f.html,{...base,dirty:false,notice:'保存して反映しました。',closing:true}));
  assert.ok(closing.includes('closing')&&!closing.includes('sticky')&&!closing.includes('変更を捨てる'));
  const draft=f.text(saveBar(f.html,{...base,page:'cameras',dirty:true}));

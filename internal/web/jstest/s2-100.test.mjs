@@ -62,21 +62,24 @@ test('the common settings are unsaved when a value of their groups differs from 
  assert.equal(commonUnsaved(s),false);
  s.values.cameras=[cam('cam1','x')];assert.equal(commonUnsaved(s),false);
  s.values.switch.down_sec=3;assert.equal(commonUnsaved(s),true);
- s.values.switch.down_sec=2;s.values.mediamtx.srt_enabled=false;assert.equal(commonUnsaved(s),true);
- s.values.mediamtx.srt_enabled=true;s.values.stream.app='x';assert.equal(commonUnsaved(s),true);
- s.values.stream.app='live';assert.equal(commonUnsaved(s),false);
+ s.values.switch.down_sec=2;assert.equal(commonUnsaved(s),false);
+ // since v0.52 nothing but the thresholds of the line is in the common settings: the receiving switches and the app name are on the settings page
  assert.equal(commonUnsaved({data:null}),false);
  const view=text(commonView(html,{open:false,onToggle(){},unsaved:true,parts:[],t:tja}));
  assert.match(view,/<summary><span class="sum-row"><h3 class="card-title">共通の設定<\/h3><small class="mark-unsaved">未保存<\/small><\/span><\/summary>/);
  assert.ok(!text(commonView(html,{open:false,onToggle(){},unsaved:false,parts:[],t:tja})).includes('未保存'));
  assert.equal(cameraUnsaved({data:null},'cam1'),false);
 });
-test('the common settings have three parts under small headings, in the order of the switch, MediaMTX and the destination',()=>{
- const view=text(commonView(html,{open:false,onToggle(){},unsaved:false,t:tja,parts:[{key:'switch',title:tja('setting_switch'),body:'A'},{key:'mediamtx',title:tja('settings_common_mediamtx'),body:'B'},{key:'stream',title:tja('settings_common_publish'),body:'C'}]}));
- const at=word=>view.indexOf('<h4>'+word+'</h4>');
- assert.ok(at('切替')>0&&at('MediaMTX の受付')>at('切替')&&at('送信先')>at('MediaMTX の受付'));
- assert.equal(ui.en.settings_common_publish,'Destination');
- for(const key of ['settings_common','settings_common_mediamtx','settings_common_publish']){assert.ok(ui.ja[key]&&ui.en[key],key);}
+test('the common settings (v0.52) hold the thresholds only: one part, with no small heading; a part that has a title still gets one',()=>{
+ const one=text(commonView(html,{open:false,onToggle(){},unsaved:false,t:tja,parts:[{key:'switch',title:'',body:'A'}]}));
+ assert.ok(!one.includes('<h4>')&&one.includes('data-part=switch'));
+ const two=text(commonView(html,{open:false,onToggle(){},unsaved:false,t:tja,parts:[{key:'switch',title:'切替',body:'A'},{key:'x',title:'別',body:'B'}]}));
+ assert.ok(two.indexOf('<h4>切替</h4>')>0&&two.indexOf('<h4>別</h4>')>two.indexOf('<h4>切替</h4>'));
+ for(const key of ['settings_common_mediamtx','settings_common_publish'])assert.ok(!(key in ui.ja)&&!(key in ui.en),key);
+ assert.ok(ui.ja.settings_common&&ui.en.settings_common);
+ // the source says so too: the page draws the switch block only
+ assert.match(read('app/settings.js'),/common:\['switch'\],camera:\['cameras'\]/);
+ assert.match(read('app/settings.js'),/const commonParts=\{switch:''\};/);
 });
 
 // ---- how it opens ----
@@ -131,7 +134,9 @@ test('the fields that are wrong open the folds that hold them: a card, the switc
  openFieldFolds(s,{'cameras[cam1].switch.low_sec':'x'});
  assert.equal(cardOpen(s,'cam1'),true);assert.equal(switchOpen(s,'cam1'),true);
  openFieldFolds(s,{'switch.down_sec':'x'});assert.equal(commonOpen(s),true);
- const d=page([cam('cam1')]);openFieldFolds(d,{'stream.publish_rtmp_port':'x'});assert.equal(commonOpen(d),true);assert.equal(cardOpen(d,'cam1'),false);
+ const d=page([cam('cam1')]);openFieldFolds(d,{'switch.fail_kbps':'x'});assert.equal(commonOpen(d),true);assert.equal(cardOpen(d,'cam1'),false);
+ // the receiving switches and the ports are not on this page any more: their errors do not open the common settings
+ const e=page([cam('cam1')]);openFieldFolds(e,{'mediamtx.rtmp_port':'x','stream.app':'x'});assert.equal(commonOpen(e),false);
  // a state with no fold yet gets one (and an error with no path changes nothing)
  const bare={};openFieldFolds(bare,{'cameras[cam3].switch':'x'});assert.equal(cardOpen(bare,'cam3'),true);assert.equal(switchOpen(bare,'cam3'),true);
  openFieldFolds(page([cam('cam1')]),undefined);

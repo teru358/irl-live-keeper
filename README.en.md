@@ -16,12 +16,12 @@ It combines video reception from phones and other devices (RTMP / SRT), input to
   - If any visible camera stops sending video (for about 2 seconds), switch to the standby scene.
   - If the bitrate stays low (the default is below 800 kbps for 5 seconds), switch to the standby scene.
   - When all visible cameras have recovered and are stable (the default is at least 1500 kbps for 10 seconds), return to the scene that was active before entering standby. This also returns to the scene in use if you changed camera scenes with IRL Link or a similar app.
-- **Fallback scene per scene:** One common standby scene is the default. You can choose a different fallback scene for each scene, and chain three or more levels (`obs.scene_fallbacks`; you can also edit it in the management page's Settings).
+- **Fallback scene per scene:** One common standby scene is the default. You can choose a different fallback scene for each scene, and chain three or more levels (`obs.scene_fallbacks`; you can also edit it in the management page's Scene switching).
 - **Manual standby:** In the management page's "Manual standby", "Switch to standby" remembers the current scene as the return scene and goes to standby (it does not return automatically when the connection recovers), and "Return" goes back to the return scene.
 - **Use with external tools:** The app assumes you normally control scenes with IRL Link or OBS. If you switch to a camera scene while the connection is poor, the app sends OBS to the standby scene and returns to that camera scene after recovery. Turn automatic switching OFF when you intentionally want to show a disrupted video.
 - **Switch when streaming starts** (optional, OFF by default): When streaming starts, switch to a specified scene, such as a starting screen.
 - **Hide only cameras** (`on_bad: hide`): Hide only the OBS source for a camera with a poor connection, then show it again after recovery. Also restore hidden sources from the record (`state/hidden.json`) after a crash. See "Multiple cameras" for details.
-- **Management page** (opened in a browser): four screens, "Status", "Cameras", "Sources" and "Settings". It works at phone width, and switches between light and dark themes and between Japanese and English. See "Management page".
+- **Management page** (opened in a browser): five screens, "Status", "Cameras", "Scene switching", "Sources" and "Settings". It works at phone width, and switches between light and dark themes and between Japanese and English. See "Management page".
 - **Sources (OBS browser sources):** Build text and image templates on the management page and load them in an OBS browser source to show connection status and bitrate on the stream. See "Sources".
 - **Open on the phone (QR):** Make a QR code on the streaming PC's management page, and just scan it with the phone to log in to the management page on the phone.
 - **Open from outdoors (Tailscale):** Open the management page from an outdoor phone over the Tailscale VPN. You do not need to open ports on the router.
@@ -97,7 +97,7 @@ The command prints the `systemctl` steps and the management page URL after regis
 ## Prepare OBS and sending
 
 1. In OBS, enable the server in "Tools → WebSocket Server Settings". Put its password in the management page's Settings ("OBS" group), or in `obs.password` in `config.yaml`.
-2. Create a standby scene in OBS and put its name in the standby scene field of Settings ("OBS" group), or in `obs.standby_scene` in `config.yaml`. You do not need to list monitored scenes (scenes showing camera video). The app finds them automatically from OBS (scenes containing camera media sources).
+2. Create a standby scene in OBS and put its name in the standby scene field of the management page's "Scene switching", or in `obs.standby_scene` in `config.yaml`. You do not need to list monitored scenes (scenes showing camera video). The app finds them automatically from OBS (scenes containing camera media sources).
    - Give the standby scene an obvious name, such as "⚠Connection standby". This makes it easy to notice in IRL Link when OBS enters standby.
 3. Set the number and names of the cameras in the management page's "Cameras" (or under `cameras` in `config.yaml`; see "Multiple cameras" below). The initial configuration has one camera, `cam1` ("Camera1" in an English app, "カメラ1" in a Japanese one).
 4. In OBS, create **one media source per camera** and enter its OBS URL, shown at startup (`rtsp://…/live/<id>`). The media source name is up to you. The app finds a camera's source by matching the URL path to that camera's path (`live/<id>`). If you upgraded from an earlier version (where the path was just `<id>`), change the OBS media source URL once to `…/live/<id>`. The old form will not show video, and `status.warnings` will say “URL is in the old format”.
@@ -107,7 +107,7 @@ The command prints the `systemctl` steps and the management page URL after regis
    - Turn off “Restart playback when source becomes active”. If enabled, playback restarts right after this app switches back to a camera scene following recovery, leaving a black screen for about 2 seconds. Even with this option off, video appears immediately when you or IRL Link switches to a camera scene.
    - A reconnect delay of 2 seconds is recommended. This value affects the time from a camera connection being established until video appears in OBS. When this app switches back automatically after recovery, it restarts the scene's media source before switching, so this delay does not apply.
    - You can read the same camera from multiple media sources in multiple scenes. A camera without a matching media source URL appears in `status.warnings`.
-6. Set each camera's sender URL in your phone streaming app. The app automatically detects this PC's LAN address for the URL host at startup. When sending from outside, replace the host with the address for port forwarding, a tunnel, or a VPN. Set `stream.publish_host` in `config.yaml` to use a fixed address.
+6. Set each camera's sender URL in your phone streaming app. The app automatically detects this PC's LAN address for the URL host at startup. When sending from outside, replace the host with the address for port forwarding, a tunnel, or a VPN. Set `stream.publish_host` in `config.yaml` to use a fixed address (it is not on the management page; see the table in "Settings").
    - SRT: `srt://<this PC's address>:8890?streamid=publish:live/<camera id>:<user>:<password>`
      - If the app has separate “URL” and “Stream ID” (or “Key”) fields, put the part before `?streamid=` in the URL field. Put the part after it (`publish:…`) in the Stream ID field. Leave the passphrase (encryption) empty.
      - `loss_rate` in `status.cameras[].srt` is the percentage of retransmitted packets. `recv_mbps` is the speed received at the SRT layer. If `recv_mbps` is high enough but `kbps` is low, the app's sending format may not work with MediaMTX. This can happen with apps that do not declare video tracks at the start.
@@ -116,7 +116,7 @@ The command prints the `systemctl` steps and the management page URL after regis
      - If the app has “login” and “password” fields for RTMP authentication, **leave them empty**. Put the username and password in the URL or key as `?user=…&pass=…`. MediaMTX does not use the RTMP authentication procedure (Adobe style). It reads only `?user=…&pass=…`.
      - If the format still does not work in an app, send over SRT.
      - You can change `live` in `config.yaml` with `stream.app`. Set it to an empty string to use the earlier path format, which contains only `<camera id>`.
-5. Set each camera's sender URL in your phone streaming app (on the management page's "Cameras", under the destination, you can copy the URL and each part of it). The app automatically detects this PC's LAN address for the URL host at startup. When sending from outside, replace the host with the address for port forwarding, a tunnel, or a VPN. Set `stream.publish_host` in `config.yaml` to use a fixed address.
+5. Set each camera's sender URL in your phone streaming app (on the management page's "Cameras", under the destination, you can copy the URL and each part of it). The app automatically detects this PC's LAN address for the URL host at startup. When sending from outside, replace the host with the address for port forwarding, a tunnel, or a VPN. Set `stream.publish_host` in `config.yaml` to use a fixed address (it is not on the management page; see the table in "Settings").
    - SRT: `srt://<this PC's address>:8890?streamid=publish:live/<camera id>:<user>:<password>`
      - If the app has separate “URL” and “Stream ID” (or “Key”) fields, put the part before `?streamid=` in the URL field. Put the part after it (`publish:…`) in the Stream ID field. Leave the passphrase (encryption) empty.
      - `loss_rate` in `status.cameras[].srt` is the percentage of retransmitted packets. `recv_mbps` is the speed received at the SRT layer. If `recv_mbps` is high enough but `kbps` is low, the app's sending format may not work with MediaMTX. This can happen with apps that do not declare video tracks at the start.
@@ -129,17 +129,18 @@ The command prints the `systemctl` steps and the management page URL after regis
 
 ## Management page
 
-Open `http://127.0.0.1:8787/` in a browser (on the same PC; the port is `admin.port`). There are four screens in the menu on the left (the "Menu" at the top at phone width).
+Open `http://127.0.0.1:8787/` in a browser (on the same PC; the port is `admin.port`). There are five screens in the menu on the left (the "Menu" at the top at phone width).
 
 | Screen | What you can do |
 |---|---|
 | Status | The connection (OK / LOW / DOWN and bitrate per camera), OBS connection, standby and MediaMTX state. Start and stop streaming, manual standby ("Switch to standby" and "Return"), switching OBS scenes, and showing all camera sources again |
-| Cameras | Add and delete cameras (1 to 8), names, what to do when the connection is poor (go to the standby scene / hide only the camera), thresholds, and the sender URLs and OBS URLs (switch between RTMP and SRT, copy each part; passwords stay hidden until you press "Show") |
+| Cameras | Add and delete cameras (1 to 8), names, what to do when the connection is poor (go to the standby scene / hide only the camera), the thresholds for judging the connection (common settings, and per-camera overrides), and the sender URLs and OBS URLs (switch between RTMP and SRT, copy each part; passwords stay hidden until you press "Show") |
+| Scene switching | Automatic switching on and off, the standby scene, the fallback scene for each scene, the scene at the start of the stream, and what to do in Studio Mode |
 | Sources | The list of templates for OBS browser sources, creating and editing them (with live preview), image materials, and the steps to put them in OBS. See "Sources" |
-| Settings | Settings for sending, OBS, the management page and MediaMTX, and others. After you save and confirm, the app restarts itself internally if needed to apply them. "Restart the app" is here too |
+| Settings | The management page, OBS, MediaMTX (the RTMP and SRT reception switches, the receiving ports and the app name), and others. After you save and confirm, the app restarts itself internally if needed to apply them. "Restart the app" is here too |
 
 - The layout changes with the screen width, down to phone width. Switch the theme (auto, light, dark) and the language (Japanese, English) at the top of the page (inside the menu on a phone).
-- "Cameras" and "Settings" each keep their own draft. While there are unsaved changes, the menu shows "Unsaved".
+- "Cameras", "Scene switching" and "Settings" each keep their own draft. While there are unsaved changes, the menu shows "Unsaved".
 - When the app cannot be reached (stopped or restarting), a message appears at the top and the page reconnects by itself.
 - **Open on the phone (QR):** In the menu of the management page on the streaming PC, "Open on phone" lets you choose the address the phone will use and make a QR code. Scanning it with the phone's camera logs you in to the management page at that address (a QR code works once, for 60 seconds. Logins are separate per address and last 7 days). It appears only in the management page opened on the same PC. To use it, turn on "Allow LAN access" (`admin.lan`) in Settings (see "Open the management page from outside with Tailscale" below).
 
@@ -205,7 +206,7 @@ cameras:
 
 ### Stop reception for unused protocols
 
-Use `mediamtx.rtmp_enabled` and `mediamtx.srt_enabled` to disable RTMP or SRT reception individually (both default to `true`; keep at least one enabled). The app does not open a disabled protocol's port or create its URLs. Disabling an unused protocol reduces the ways the server can be attacked. Restart the app for the change to take effect. RTSP cannot be disabled because OBS uses it to read video.
+Use `mediamtx.rtmp_enabled` and `mediamtx.srt_enabled` (in the management page's Settings, "MediaMTX") to disable RTMP or SRT reception individually (both default to `true`; keep at least one enabled). The app does not open a disabled protocol's port or create its URLs. Disabling an unused protocol reduces the ways the server can be attacked. Restart the app for the change to take effect. RTSP cannot be disabled because OBS uses it to read video.
 
 ## Using a relay PC on the LAN
 
@@ -213,7 +214,7 @@ Use `mediamtx.rtmp_enabled` and `mediamtx.srt_enabled` to disable RTMP or SRT re
 - Settings in `config.yaml` on the relay PC:
   - `obs.host`: The streaming PC's address (obs-websocket uses port 4455).
   - `stream.obs_read_host`: The relay PC's LAN address (the address the streaming PC's OBS uses to read RTSP).
-  - If router port forwarding changes the external ports, set the external ports in `stream.publish_rtmp_port` / `stream.publish_srt_port`.
+  - If router port forwarding changes the external ports, set the external ports in `stream.publish_rtmp_port` / `stream.publish_srt_port` (not on the management page; change them in config.yaml).
 - Firewall rules (allow LAN access only on both PCs):
   - Streaming PC: obs-websocket on 4455/TCP.
   - Relay PC: RTSP on 8554/TCP.
@@ -227,10 +228,10 @@ Use `mediamtx.rtmp_enabled` and `mediamtx.srt_enabled` to disable RTMP or SRT re
 | `switch.fail_kbps` / `low_sec` | 800 / 5 | Switch to standby if the bitrate stays below this value for this many seconds. You can override it per camera with `cameras[].switch`. |
 | `switch.recover_kbps` / `recover_sec` | 1500 / 10 | Return to the streaming scene after the bitrate stays at or above this value for this many seconds. |
 | `switch.down_sec` | 2 | Time without incoming video before switching to the standby scene. |
-| `stream.publish_host` | empty | Host in sender URLs. Empty detects a LAN address automatically. Set this if the forwarded or tunnel address is known. |
+| `stream.publish_host` | empty | Host in sender URLs. Empty detects a LAN address automatically. Set this to send by a DNS name (your own domain or a DDNS name), or when the forwarded or tunnel address is known. It is not on the management page; change it in config.yaml only. When set, it is listed first, and chosen first, in "Destination address" at the top of the Cameras page. |
 | `stream.app` | `live` | First part of the MediaMTX path (the app name). The path becomes `live/<camera id>`. This is for apps such as Larix and IRL Pro that split the URL into an “app name” and a “key”. Set it to `""` for the previous one-part path. Allowed characters are ASCII letters, digits, `_` and `-`. Restart after changing it. |
 | `stream.obs_read_host` | empty | Host in OBS URLs. Empty uses `127.0.0.1` when running on the streaming PC. When using a relay PC on the LAN, set the relay PC's LAN address. |
-| `stream.publish_rtmp_port` / `publish_srt_port` | `0` / `0` | RTMP and SRT ports in sender URLs. Zero uses the receiving port (`mediamtx.rtmp_port` / `srt_port`). Set these when router port forwarding changes the external ports. |
+| `stream.publish_rtmp_port` / `publish_srt_port` | `0` / `0` | RTMP and SRT ports in sender URLs. Zero uses the receiving port (`mediamtx.rtmp_port` / `srt_port`; "RTMP receiving port" and "SRT receiving port" in the management page's Settings, "MediaMTX"). Set these to the external ports when your router forwards different external ports. They are not on the management page; change them in config.yaml only. |
 | `admin.port` / `admin.lan` | `8787` / `false` | Management API port and whether to accept connections from LAN/VPN. `false` listens only on `127.0.0.1`. Set to `true` for access from another PC or VPN. |
 | `language` | `auto` | UI language: `auto` (OS language for the small window, browser language for the management page), `ja`, or `en`. In the management page, the browser-side language choice takes priority. |
 | `obs.standby_scene` | `Standby` | Standby scene shown while the connection is poor. |
