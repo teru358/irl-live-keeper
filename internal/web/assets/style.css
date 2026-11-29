@@ -185,9 +185,9 @@ body.in-standby .standby-banner { display: block; }
 .standby-chip { color: var(--ink); background: var(--surface); border-color: var(--k-standby); font-weight: 700; }
 
 /* シーンの種類: 色・枠・文字の3つで区別する（色だけに頼らない） */
-:root { --k-cam: #2C6AD6; --k-none: #636F7B; --k-standby: #7A4BC9; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --k-cam: #7FA6FF; --k-none: #8D9AA7; --k-standby: #B79CFF; } }
-:root[data-theme="dark"] { --k-cam: #7FA6FF; --k-none: #8D9AA7; --k-standby: #B79CFF; }
+:root { --k-cam: #2C6AD6; --k-none: #636F7B; --k-standby: #6A57A8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --k-cam: #7FA6FF; --k-none: #8D9AA7; --k-standby: #B3A5E0; } }
+:root[data-theme="dark"] { --k-cam: #7FA6FF; --k-none: #8D9AA7; --k-standby: #B3A5E0; }
 .scene { position: relative; padding-left: var(--s4); border-left-width: 6px; }
 .scene .scene-name { display: block; }
 .scene .kind { display: block; font-size: var(--fs-1); font-weight: 700; margin-top: var(--s1); }
