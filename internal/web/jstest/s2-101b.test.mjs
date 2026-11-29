@@ -50,7 +50,8 @@ test('OBS not connected is said before the stream (the stream is off then too)',
 });
 test('the lines under the button: what pressing does; 「復帰」 names the scene it returns to',()=>{
  assert.match(standbyControl(status(),tja).hint,/戻り先として覚えて待機/);
- assert.match(standbyControl(status(),tja).hint,/自動の待機中は、最後にいたカメラのシーン/);
+ assert.match(standbyControl(status({owner:'auto'}),tja).hint,/最後にいたカメラのシーンを戻り先として覚えて、待機のまま止めます/);
+ assert.ok(!standbyControl(status(),tja).hint.includes('最後にいた'));
  assert.match(standbyControl(status(),tja).hint,/回線が戻っても自動では戻りません/);
  assert.equal(standbyControl(status({owner:'manual',ret:'シーン2'}),tja).hint,'シーン2 に戻ります。');
  assert.equal(standbyControl(status({owner:'manual',ret:'Scene 2'}),ten).hint,'Returns to Scene 2.');
@@ -104,7 +105,7 @@ test('the standby commands show that notice in the controls; the error of OFF is
 test('the sentences: both tables have the same keys, the old ones are gone',()=>{
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
  for(const lang of ['ja','en'])for(const key of ['manual_save','manual_hold','manual_save_hint','manual_hold_hint','return_to'])assert.ok(!(key in ui[lang]),lang+' '+key);
- for(const lang of ['ja','en'])for(const key of ['manual_on','manual_off','manual_on_hint','manual_off_hint','standby_need_stream','standby_need_monitored','banner_return','switch_busy'])assert.ok(ui[lang][key],lang+' '+key);
+ for(const lang of ['ja','en'])for(const key of ['manual_on','manual_off','manual_on_hint','manual_on_auto_hint','manual_off_hint','standby_need_stream','standby_need_monitored','banner_return','switch_busy'])assert.ok(ui[lang][key],lang+' '+key);
 });
 
 // ---- the purple ----
@@ -133,4 +134,11 @@ test('the button is a filled purple, and its grey is drawn only when it cannot b
  assert.match(body('.btn.standby[data-unavailable]:disabled'),/var\(--track\)/);
  const main=read('app/main.js');
  assert.match(main,/id="manual-button"/);assert.match(main,/aria-describedby=\$\{[^}]*manual-reason/);
+});
+
+// When the button cannot be pressed, only the reason is written under it (not also what a press would do).
+test('a button that cannot be pressed has the reason and no line about pressing',()=>{
+ for(const s of [status({streaming:false}),status({connected:false}),status({cls:'other'}),status({owner:'manual',ret:'シーン2',streaming:false})]){
+  const c=standbyControl(s,tja);assert.ok(c.disabled);assert.ok(c.reason);assert.equal(c.hint,'');
+ }
 });

@@ -16,7 +16,8 @@ export function standbyControl(status,t){
   label:t(manual?'manual_off':'manual_on'),
   disabled:reason!=='',
   reason,
-  hint:manual?(scene?t('manual_off_hint').replace('{scene}',()=>scene):''):t('manual_on_hint'),
+  // When it cannot be pressed, only the reason is written (not also what a press would do).
+  hint:reason?'':manual?(scene?t('manual_off_hint').replace('{scene}',()=>scene):''):t(owner==='auto'?'manual_on_auto_hint':'manual_on_hint'),
  };
 }
 
