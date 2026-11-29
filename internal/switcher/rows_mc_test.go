@@ -497,7 +497,7 @@ func TestMCSceneChanged(t *testing.T) {
 		{name: "SCE-1/0a/return_other", base: baseMulti, setup: all(useMap(mm(itemsOf(camera))), x(1, standby, PurposeAutoFail, camera)),
 			ev: sc(1000, standby), change: arrived(standby)},
 		{name: "SCE-2/0a/multi", base: baseMulti, setup: x(1, standby, PurposeAutoFail, camera), ev: sc(1000, standby),
-			change: all(arrived(standby), setOwner(OwnerAuto, camera)), out: PurposeAutoRecover, in: []string{inMain, inSub}},
+			change: all(arrived(standby), setOwner(OwnerAuto, camera), lastOf(camera)), out: PurposeAutoRecover, in: []string{inMain, inSub}},
 		{name: "SCE-5/0a/multi", base: baseMulti, setup: all(own(OwnerAuto, camera), states(OK, LOW, OK), x(1, camera, PurposeAutoRecover, "")),
 			ev: sc(1000, camera), change: all(arrived(camera), clearOwner), out: PurposeAutoFail, ret: camera, bad: camSub},
 	})
@@ -574,7 +574,7 @@ func TestMCCommands(t *testing.T) {
 		{name: "CMD-SOFF-5/0a/multi", base: baseMulti, setup: own(OwnerManual, camera), ev: cmd(1000, CmdStandbyOff),
 			out: PurposeStandbyOffMonitored, in: []string{inMain, inSub}},
 		{name: "CMD-SOFF-6/0a/multi", base: baseMulti, setup: all(own(OwnerManual, camera), states(OK, LOW, OK)), ev: cmd(1000, CmdStandbyOff),
-			change: toAutoOwner},
+			change: func(s *state) { toAutoOwner(s); s.Last = &lastScene{R: camera} }, recErr: true}, // OFF の Immediate（FB-OFF-03）
 		{name: "MC-CMD-2", base: baseMulti, setup: useMap(mm(renamed(standby, "Gone"))), ev: cmd(1000, CmdStandbyOn),
 			err: invalid, reason: ReasonStandbyNotFound},
 		{name: "MC-CMD-2/after_streaming_check", base: baseMulti, setup: all(useMap(mm(renamed(standby, "Gone"))), notStreaming),

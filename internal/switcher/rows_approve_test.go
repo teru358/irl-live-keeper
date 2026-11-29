@@ -92,8 +92,9 @@ func TestRowsApproveStandbyOn(t *testing.T) {
 	runApRows(t, []apRow{
 		{name: "AP-SON-1/ok", setup: on, action: set(standby), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SON-1/bad", setup: all(on, link(DOWN)), action: set(standby), atMs: 1000, res: Proceed{}, register: true},
+		// S2-101a: none で今が監視対象でない（カメラなし）ON は、承認でも再確認して却下する（FB-AP-08。旧: Proceed）。
 		{name: "AP-SON-1/other", setup: all(scn(talk), p(1, PurposeStandbyOn, talk), link(LOW)), action: set(standby), atMs: 1000,
-			res: Proceed{}, register: true},
+			res: Reject{}},
 		{name: "AP-SON-2", setup: all(on, scn(standby)), action: set(standby), atMs: 1000, res: Reject{}},
 		{name: "AP-SON-3", setup: all(on, func(s *state) { ownerIs(s, OwnerManual, talk) }), action: set(standby),
 			atMs: 1000, res: Reject{}},
@@ -113,7 +114,8 @@ func TestRowsApproveStandbyOffMonitored(t *testing.T) {
 		{name: "AP-SOFFM-4/set_scene_ok", setup: all(autoOff, off), action: set(camera), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFM-5/ok", setup: all(off, scn(camera), clearOwner), action: set(camera), atMs: 1000, res: Skip{}},
 		{name: "AP-SOFFM-5/bad", setup: all(off, scn(camera), clearOwner, link(LOW)), action: set(camera), atMs: 1000, res: Skip{}},
-		{name: "AP-SOFFM-6", setup: all(off, scn(camera), clearOwner), action: restart, atMs: 1000, res: Reject{}},
+		// S2-101a（FB-BD-07）: 遅着で manual が解かれて却下した OFF には印を付け、BD Rejected で遅着の知らせを上書きしない。
+		{name: "AP-SOFFM-6", setup: all(off, scn(camera), clearOwner), action: restart, atMs: 1000, res: Reject{}, change: markManualRejected},
 	})
 }
 
@@ -123,8 +125,8 @@ func TestRowsApproveStandbyOffOther(t *testing.T) {
 		{name: "AP-SOFFO-1/ok", setup: off, action: set(talk), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFO-1/bad_auto_off", setup: all(autoOff, off, link(LOW)), action: set(talk), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFO-2", setup: all(off, scn(talk), clearOwner), action: set(talk), atMs: 1000, res: Skip{}},
-		{name: "AP-SOFFO-3/not_manual", setup: all(off, toAutoOwner), action: set(talk), atMs: 1000, res: Reject{}},
-		{name: "AP-SOFFO-3/elsewhere", setup: all(off, scn(camera2), clearOwner), action: set(talk), atMs: 1000, res: Reject{}},
+		{name: "AP-SOFFO-3/not_manual", setup: all(off, toAutoOwner), action: set(talk), atMs: 1000, res: Reject{}, change: markManualRejected},
+		{name: "AP-SOFFO-3/elsewhere", setup: all(off, scn(camera2), clearOwner), action: set(talk), atMs: 1000, res: Reject{}, change: markManualRejected},
 	})
 }
 

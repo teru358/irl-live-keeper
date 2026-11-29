@@ -44,6 +44,12 @@ func (m *Machine) Approve(batchID int, action Action, override Override, at time
 	if isSet {
 		target = set.SceneUUID
 	}
+	if (pb.Purpose == PurposeStandbyOffMonitored || pb.Purpose == PurposeStandbyOffOther) && s.StandbyOwner != OwnerManual {
+		// 生成後に遅着の切替などで manual が解かれた OFF。解除で無効になったので却下し、BatchDone の Rejected で遅着の知らせを上書きしない。
+		pb.ManualRejected = true
+		s.Pending[batchID] = pb
+		return Reject{}
+	}
 	if m.purposeValid(pb, isSet, target) != verdictProceed {
 		return Reject{}
 	}
@@ -119,12 +125,16 @@ func (m *Machine) purposeValid(pb PendingBatch, isSet bool, target string) verdi
 		d, has := m.decide()
 		return ok(has && d.Purpose == p && samePlan(d.Plan, pb.Plan) && (!isSet || target == d.Target))
 	case PurposeStandbyOn:
-		// 受付条件を再検査する。戻り先（auto なら最下段、none なら今のシーン）が変わっていたら却下する（manual 化しない）。
-		return ok(s.Streaming && s.StandbyUUID != "" && (s.StandbyOwner == OwnerNone || s.StandbyOwner == OwnerAuto) && !inStandby &&
-			(!isSet || target == s.StandbyUUID) && m.onReturnTarget() == pb.ReturnScene)
+		// 受付条件（接続・配信・待機・none の監視対象・切替中。自分自身の ON は数えない）を再検査し、R と H を最新の状態から選び直して、
+		// 生成時に固定したものと全部一致することを要する（manual 化しない）。地図が変わって none の現在が管理外になれば、UUID が同じでも却下する。
+		if inStandby || (isSet && target != s.StandbyUUID) || m.onRefusal(true) != "" {
+			return verdictReject
+		}
+		r, h, reason := m.onSelection()
+		return ok(reason == "" && r == pb.ReturnScene && slices.Equal(h, pb.Plan.Rest))
 	case PurposeStandbyOffMonitored, PurposeStandbyOffOther:
 		// 最新の状態から OFF の計画を計算し直し、バッチと違えば却下する（auto 化へ置き換えない。押し直しで選び直す）。
-		if !s.Streaming || s.StandbyOwner != OwnerManual || !inStandby {
+		if !s.Streaming || s.StandbyOwner != OwnerManual || !inStandby || m.disabledByOnLeft() {
 			return verdictReject
 		}
 		op, reason := m.offPlan()

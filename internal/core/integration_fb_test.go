@@ -399,8 +399,11 @@ func (r *runner) fbCamMulti() {
 func (r *runner) fbCommand() {
 	kind := switcher.CmdStandbyOff
 	onPct := 40
-	if r.fbSnap().OBS.Standby.Owner == "manual" {
+	switch sn := r.fbSnap(); {
+	case sn.OBS.Standby.Owner == "manual":
 		onPct = 10
+	case sn.OBS.Standby.Owner == "auto" && sn.OBS.Scene != standby:
+		onPct = 80 // 途中の逃がし先の auto の ON（R=今のシーン、H=スタックの写し。S2-101a）をよく通す
 	}
 	if r.rng.Intn(100) < onPct {
 		kind = switcher.CmdStandbyOn
@@ -430,6 +433,9 @@ func (r *runner) fbCommandKind(kind switcher.CommandKind) (pre Snapshot, err err
 	}
 	w.mu.Lock()
 	w.fb.cmdCount++
+	if err == nil && kind == switcher.CmdStandbyOn {
+		w.fb.onHist = slices.Clone(pre.OBS.Standby.Stack)
+	}
 	if err == nil {
 		switch {
 		case kind == switcher.CmdStandbyOn && pre.OBS.Standby.Owner == "auto" && pre.OBS.Scene == standby && pendApp:
@@ -506,8 +512,9 @@ func (r *runner) fbOnDuringReturn() {
 	}
 }
 
-// fbCheckOff は FB-INV-07: manual の戻り先は単独で、OFF が ON 前の中間の履歴を復元しない。
-// OFF のあとのスタックは、none（空）か、[戻り先, …戻り先の逃がし先の列の飛ばした監視対象] だけ。
+// fbCheckOff は FB-INV-07（S2-101a で置換）: manual は戻り先 R と休止履歴 H を持ち、OFF のあとの auto のスタックは、
+// 今の H（ON の直前のスタックの部分集合）に、R と R の逃がし先の列の飛ばした監視対象を足したもの（R へ戻れば H だけ、H 内へ戻れば H の下だけ）。
+// 旧規則（スタックの底は R）は、R へ戻ったあとに H だけが残る形と食い違うので置き換えた。
 func (r *runner) fbCheckOff(pre Snapshot, cfg0 int) {
 	w := r.w
 	w.mu.Lock()
@@ -526,14 +533,24 @@ func (r *runner) fbCheckOff(pre Snapshot, cfg0 int) {
 	for _, c := range w.chainLocked(u) {
 		allowed[w.sceneNameLocked(c)] = true
 	}
-	if len(st) == 0 || st[0] != ret {
-		w.violate("FB-INV-07: OFF のあとの auto のスタックの底が、manual の戻り先 %s でない: %v", ret, st)
+	for _, n := range w.fb.onHist {
+		allowed[n] = true
+	}
+	if len(st) == 0 {
+		w.violate("FB-INV-07: OFF のあと auto なのにスタックが空: %v", st)
 		return
+	}
+	if len(w.fb.onHist) > 0 {
+		w.fb.count("OFF のあと auto（ON 前の履歴 H あり）")
 	}
 	for _, n := range st {
 		if !allowed[n] {
-			w.violate("FB-INV-07: OFF のあとのスタック %v に、戻り先 %s の逃がし先の列にない %s がある（ON 前の中間の履歴の復元）", st, ret, n)
+			w.violate("FB-INV-07: OFF のあとのスタック %v に、R（%s）の逃がし先の列にも ON 前の履歴 %v にもない %s がある", st, ret, w.fb.onHist, n)
 		}
+	}
+	// R は、スタックにあるか（R を飛ばして別の候補へ出た）、今のシーンか（R へ戻って H が残った）、H 内へ戻って今のシーンが H の要素か。
+	if !slices.Contains(st, ret) && post.OBS.Scene != ret && !slices.Contains(w.fb.onHist, post.OBS.Scene) {
+		w.violate("FB-INV-07: OFF のあと、R（%s）がスタック %v にも今のシーン %s にもない", ret, st, post.OBS.Scene)
 	}
 }
 

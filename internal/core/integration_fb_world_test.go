@@ -67,8 +67,10 @@ type fbWorld struct {
 	consumed    int // スタックが増えた回数（適用の数を超えない: FB-INV-05）
 	lastSwitch  time.Time
 	cmdCount    int64
-	prev        fbPrev
-	keyAt       map[string]time.Time
+	// onHist は最後に受け付けた ON の直前のスタック（シーン名）。ON で manual の休止履歴 H になる（待機にいる auto の ON では H はこの部分集合）。
+	onHist []string
+	prev   fbPrev
+	keyAt  map[string]time.Time
 
 	cov map[string]int
 

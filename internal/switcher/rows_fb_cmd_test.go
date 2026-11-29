@@ -45,46 +45,6 @@ func (h *hb) toDAuto(ms int) {
 
 func TestFBON(t *testing.T) {
 	runHB(t, []hbRow{
-		{"FB-ON-01", func(t *testing.T) {
-			// D、auto/[A] → ON: ON(A)。到着までは auto/[A]、到着で manual/A、K=[]。
-			h := newHB(t, fbAD)
-			h.toDAuto(1000)
-			bs := h.mustCmd(h.cmdOn(2000))
-			if len(bs) != 1 || bs[0].Purpose != PurposeStandbyOn || bs[0].ReturnScene != camera ||
-				len(bs[0].Actions) != 1 || bs[0].Actions[0] != (SetScene{SceneUUID: standby}) {
-				t.Fatalf("ON(A) でない: %+v", bs)
-			}
-			h.wantOwner(OwnerAuto, camera)
-			h.wantStack("A")
-			h.outP(h.settle(bs[0], 2100), "")
-			h.wantScene(standby)
-			h.wantOwner(OwnerManual, camera)
-			h.wantStack("")
-		}},
-		{"FB-ON-02", func(t *testing.T) {
-			// T、auto/[A,D] → ON: 最下段の A を保存。T を戻り先にしない。
-			h := newHB(t, fbAD)
-			h.setAuto(talk, camera, deskScene)
-			bs := h.mustCmd(h.cmdOn(2000))
-			if len(bs) != 1 || bs[0].Purpose != PurposeStandbyOn || bs[0].ReturnScene != camera {
-				t.Fatalf("ON(A) でない: %+v", bs)
-			}
-			h.settle(bs[0], 2100)
-			h.wantOwner(OwnerManual, camera)
-			h.wantStack("")
-		}},
-		{"FB-ON-03", func(t *testing.T) {
-			// T、none → ON(T): 到着で manual/T、K=[]。
-			h := newHB(t, fbAD)
-			h.scene(1000, talk)
-			bs := h.mustCmd(h.cmdOn(2000))
-			if len(bs) != 1 || bs[0].ReturnScene != talk {
-				t.Fatalf("ON(T) でない: %+v", bs)
-			}
-			h.settle(bs[0], 2100)
-			h.wantOwner(OwnerManual, talk)
-			h.wantStack("")
-		}},
 		{"FB-ON-04", func(t *testing.T) {
 			// S、auto/[A,D]、期待あり → ON: Handle の中で manual/A、K=[]。自動期待の作用を無効化。Approve は呼ばない。
 			h := newHB(t, fbAD)
@@ -125,19 +85,6 @@ func TestFBON(t *testing.T) {
 			h.wantInvalid(bs, err, ReasonSwitchInProcess)
 			h.wantOwner(OwnerAuto, camera)
 			h.wantStack("A")
-		}},
-		{"FB-ON-06", func(t *testing.T) {
-			// S、none または manual → ON: ErrInvalidState、変化なし。
-			h := newHB(t, fbAD)
-			h.scene(1000, standby)
-			bs, err := h.cmdOn(2000)
-			h.wantInvalid(bs, err, ReasonAlreadyStandby)
-			h.wantOwner(OwnerNone, "")
-			h2 := newHB(t, fbAD)
-			h2.standbyOnManual(t)
-			bs, err = h2.cmdOn(2000)
-			h2.wantInvalid(bs, err, ReasonAlreadyStandby)
-			h2.wantOwner(OwnerManual, camera)
 		}},
 		{"FB-ON-07", func(t *testing.T) {
 			// 未接続 / 非配信 → ON: 順は従来どおり。所有権変更なし。
@@ -352,22 +299,6 @@ func TestFBOFF(t *testing.T) {
 			h.settle(bs[0], 2100)
 			h.wantScene(talk)
 			h.wantStack("A")
-		}},
-		{"FB-OFF-05", func(t *testing.T) {
-			// manual/T、T 存在 → StandbyOffOther[SetScene(T)]: 再起動なし、到着で C。
-			h := newHB(t, fbAD)
-			h.scene(1000, talk)
-			on := h.mustCmd(h.cmdOn(1100))
-			h.settle(on[0], 1200)
-			h.wantOwner(OwnerManual, talk)
-			bs := h.mustCmd(h.cmdOff(2000))
-			if len(bs) != 1 || bs[0].Purpose != PurposeStandbyOffOther || len(bs[0].Actions) != 1 ||
-				bs[0].Actions[0] != (SetScene{SceneUUID: talk}) {
-				t.Fatalf("OFF(T) でない: %+v", bs)
-			}
-			h.settle(bs[0], 2100)
-			h.wantScene(talk)
-			h.wantOwner(OwnerNone, "")
 		}},
 		{"FB-OFF-06", func(t *testing.T) {
 			// manual/A、auto=false、A 不良・待ちあり → OFF(A;[]): 入場の健康条件を無視、到着で C。

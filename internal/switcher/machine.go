@@ -242,14 +242,17 @@ func copyString(p *string) *string {
 	return &v
 }
 
-// clearOwner は持ち主、戻り先、スタックを消す（共通の変化 C）。今いるシーンも期待も世代も変えない。
+// clearOwner は持ち主、戻り先、スタック、休止履歴 H、直前の実到着の記録 L を消す（共通の変化 C）。今いるシーンも期待も世代も変えない。
 func (m *Machine) clearOwner() {
 	m.st.StandbyOwner = OwnerNone
 	m.st.ReturnScene = ""
 	m.st.Stack = nil
+	m.st.Rest = nil
+	m.st.Last = nil
 }
 
-// setAuto は auto のスタックを k にする。空なら持ち主は none。ReturnScene は k の最下段。
+// setAuto は auto のスタックを k にする。空なら持ち主は none。ReturnScene は k の最下段。休止履歴 H は auto では持たない。
+// 直前の実到着の記録 L は触らない（待機への一致到着と OFF の Immediate だけが setLast で更新し、refine が条件を外れた記録を消す）。
 func (m *Machine) setAuto(k []string) {
 	if len(k) == 0 {
 		m.clearOwner()
@@ -258,6 +261,65 @@ func (m *Machine) setAuto(k []string) {
 	m.st.StandbyOwner = OwnerAuto
 	m.st.Stack = slices.Clone(k)
 	m.st.ReturnScene = k[0]
+	m.st.Rest = nil
+}
+
+// setLast は直前の実到着の記録 L を、最後に実際にいた待機でないシーン r と、スタック k のうち r より下の並び（区切り）にする。
+// r が k にない（通常はない）ときは、k 全体を区切りにする。r が空なら記録しない。
+func (m *Machine) setLast(r string, k []string) {
+	if r == "" {
+		m.st.Last = nil
+		return
+	}
+	cut := k
+	if i := slices.Index(k, r); i >= 0 {
+		cut = k[:i]
+	}
+	m.st.Last = &lastScene{R: r, Cut: slices.Clone(cut)}
+}
+
+// tidyList は履歴の並び（休止履歴 H、記録 L の区切り）を今の地図で整える。重複は下を残し、待機・地図にない・監視対象でない要素を除き、
+// r（戻り先 R）があれば R 自身と上を切り詰める。地図に一覧がない間は存在と分類を見ない。
+func (m *Machine) tidyList(list []string, r string) []string {
+	s := &m.st
+	var out []string
+	for _, u := range list {
+		if u == r && r != "" {
+			break
+		}
+		if u == "" || slices.Contains(out, u) || (s.StandbyUUID != "" && u == s.StandbyUUID) {
+			continue
+		}
+		if !mapIsEmpty(s.Map) {
+			if _, ok := s.Map.Scenes[u]; !ok || !m.isMonitored(u) {
+				continue
+			}
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// onSelection は待機の ON が使う戻り先 R と、R へ戻ったあとに残す道 H を、今の状態から選ぶ（受付と承認が同じ規則を使う）。
+// 選べなければ理由（ReasonOnNoReturnTarget）を返す。持ち主 none は今のシーンを R に H=[] とする（監視対象の確認は呼び側）。
+// 待機でない auto は今のシーンを R に、今のスタックの写しを H にする。
+// 待機にいる auto は、直前に実際にいたシーンの記録 L があればその R と整理した区切り、なければ整理後のスタックの上端を R、その下を H にする。
+func (m *Machine) onSelection() (r string, h []string, reason string) {
+	s := &m.st
+	if s.StandbyOwner != OwnerAuto {
+		return s.Scene, nil, ""
+	}
+	if !(s.StandbyUUID != "" && s.Scene == s.StandbyUUID) {
+		return s.Scene, m.tidyList(s.Stack, s.Scene), ""
+	}
+	if l := s.Last; l != nil && (mapIsEmpty(s.Map) || m.sceneExists(l.R)) {
+		return l.R, m.tidyList(l.Cut, l.R), ""
+	}
+	k := m.tidyList(s.Stack, s.Scene)
+	if len(k) == 0 {
+		return "", nil, ReasonOnNoReturnTarget
+	}
+	return k[len(k)-1], k[:len(k)-1], ""
 }
 
 // stackNow は auto のスタックの写し。auto でなければ nil。
@@ -421,6 +483,22 @@ func (m *Machine) refine() {
 	if s.StandbyOwner == OwnerManual && (s.StandbyUUID == "" || s.Scene != s.StandbyUUID) {
 		m.clearOwner()
 	}
+	m.tidyLast()
+}
+
+// tidyLast は直前の実到着の記録 L を整える。L は持ち主が auto で今が待機のときだけ持つ（待機以外への到着・clearOwner・manual 化で消える）。
+// R が地図から消えていれば記録を消す（auto の有効な履歴があれば上端の代替規則を使う）。R が管理外化しただけなら残す。区切りは今の地図で整理する。
+func (m *Machine) tidyLast() {
+	s := &m.st
+	l := s.Last
+	if l == nil {
+		return
+	}
+	if s.StandbyOwner != OwnerAuto || s.StandbyUUID == "" || s.Scene != s.StandbyUUID || (!mapIsEmpty(s.Map) && !m.sceneExists(l.R)) {
+		s.Last = nil
+		return
+	}
+	l.Cut = m.tidyList(l.Cut, l.R)
 }
 
 // tidyHistory は auto のスタックと manual の戻り先を、今の地図で整える。空の地図（シーンの一覧がない）では存在を見ない。
@@ -458,9 +536,12 @@ func (m *Machine) tidyHistory() {
 	case OwnerManual:
 		if s.ReturnScene != "" && !mapIsEmpty(s.Map) {
 			if _, ok := s.Map.Scenes[s.ReturnScene]; !ok {
-				m.releaseAll()
+				m.releaseAll() // R の削除は全解除（H の要素の削除より先に判定する）
+				return
 			}
 		}
+		// 休止履歴 H は、削除・管理外化・重複・待機・R 自身と上を、要素だけ外して整理する（SceneEpoch も期待も触らない）。
+		s.Rest = m.tidyList(s.Rest, s.ReturnScene)
 	}
 }
 
@@ -576,6 +657,7 @@ func (m *Machine) onDisconnected() {
 // onSceneChanged は期待と照らし、本体の切替か手動の切替かを見分ける。期待と一致したら、その期待の計画を1回だけ当てる。
 func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 	s := &m.st
+	prev := s.Scene // 到着の直前に実際にいたシーン（直前の実到着の記録 L の元）
 	s.Scene = e.SceneUUID
 	if slices.ContainsFunc(s.HumanIntents, func(x HumanSceneSelected) bool { return x.SceneUUID == e.SceneUUID }) {
 		s.HumanIntents = slices.DeleteFunc(s.HumanIntents, func(x HumanSceneSelected) bool { return x.SceneUUID == e.SceneUUID })
@@ -603,15 +685,41 @@ func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 	fresh := hit.ConfigEpoch == s.ConfigEpoch && !hit.Plan.EffectsDisabled
 	switch hit.Purpose {
 	case PurposeAutoFail:
-		// 設定が変わる前の期待、作用を無効にした期待では、履歴を追加せず持ち主を入れない。
+		// 設定が変わる前の期待、作用を無効にした期待では、履歴を追加せず持ち主を入れない（直前の実到着の記録も当てない）。
 		if fresh {
-			m.setAuto(ApplyPlan(m.stackNow(), hit.Plan.Plan, e.SceneUUID))
+			k := ApplyPlan(m.stackNow(), hit.Plan.Plan, e.SceneUUID)
+			m.setAuto(k)
+			if len(k) > 0 && s.StandbyUUID != "" && e.SceneUUID == s.StandbyUUID {
+				// 待機へ一致到着: 最後に実際にいた待機でないシーンを記録する。退避元（hit.ReturnScene）は、先に別の退避が届いたあとの
+				// 退避では実際の直前と違うことがあるので、到着の直前にいたシーン prev を使う（飛ばした候補は記録にしない）。
+				r := prev
+				if r == "" || r == s.StandbyUUID {
+					r = hit.ReturnScene
+				}
+				m.setLast(r, k)
+			}
+		} else if hit.Plan.DisabledByOn && s.StandbyOwner == OwnerManual && e.SceneUUID != s.StandbyUUID {
+			// 待機 ON が無効にした退避が待機以外へ届いた。manual が待機にいる条件を失うので refine が全解除する。知らせる（FB-SC-16）。
+			m.recordError(e.At, i18n.New("switch.stale_escape", "scene", m.sceneLabel(e.SceneUUID)))
+		} else {
+			s.Last = nil // 古い世代・無効にした退避は、直前の実到着の記録も当てず、記録なしにする
 		}
 	case PurposeStandbyOn:
 		if fresh {
+			// R・H は生成時に固定した計画。H は、今も auto のスタックに残っている要素だけ（整理で消えた要素を写しから復活させない）。
+			var rest []string
+			if s.StandbyOwner == OwnerAuto {
+				for _, u := range hit.Plan.Rest {
+					if slices.Contains(s.Stack, u) {
+						rest = append(rest, u)
+					}
+				}
+			}
 			s.StandbyOwner = OwnerManual
 			s.ReturnScene = hit.ReturnScene
 			s.Stack = nil
+			s.Rest = rest
+			s.Last = nil
 		}
 	case PurposeAutoRecover:
 		if fresh {
@@ -626,12 +734,18 @@ func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 			}
 		}
 	case PurposeStandbyOffMonitored, PurposeStandbyOffOther:
-		// 戻り先へ届けば解除。途中の逃がし先へ届けば、OFF 専用の計画（戻り先と飛ばした監視対象）で auto にする。
-		// 古い設定の世代・無効にした期待は部分的に当てず、全解除する。
-		if fresh && hit.Plan.Plan.Kind == PlanEscape {
-			m.setAuto(ApplyPlan(nil, hit.Plan.Plan, e.SceneUUID))
-		} else {
+		// 持ち主がもう manual でなければ、照合・消費だけ（所有権・R・H・スタックへの作用なし。FB-SC-19）。
+		// manual のままで、古い設定の世代・無効にした期待は部分的に当てず全解除する。auto_enabled=false の OFF も、R へ出て R・H を全部消す。
+		// それ以外は、期待に写した H ではなく今の H に、固定した追加・切り詰めを当てる（R へ戻れば H をそのまま稼働中のスタックへ移す）。
+		switch {
+		case s.StandbyOwner != OwnerManual:
+		case !fresh || !s.AutoEnabled:
 			m.clearOwner()
+		default:
+			r := s.ReturnScene
+			k := ApplyPlan(s.Rest, hit.Plan.Plan, e.SceneUUID)
+			m.setAuto(k)
+			m.noteOff(e.At, hit.Plan, r, e.SceneUUID, len(k) > 0)
 		}
 	}
 	// 期待の照合のあとに整える。
@@ -961,11 +1075,16 @@ func (m *Machine) onCommand(e Command) (*Batch, error) {
 	case CmdStreamStop:
 		return m.emit(PurposeStopStream, e.At, []Action{StopStream{}}, "", "", ArrivalPlan{}), nil
 	case CmdStandbyOn:
+		r, h, _ := m.onSelection() // 受付で選べることは確かめ済み
 		if s.Scene == s.StandbyUUID && s.StandbyOwner == OwnerAuto {
-			// 今すでに待機で auto の ON は、切替を送らず、Handle の中で manual に固定する（裁定 9）。戻り先はスタックの最下段（ReturnScene）。
-			// 残っている自動の期待は照合だけにする（持ち主・スタック・戻り先へ作用しない）。
+			// 今すでに待機で auto の ON は、切替を送らず、Handle の中で manual・R・H に固定する（spec 0c v0.7 第4節）。
+			// R は自動の切替で最後に実際にいた待機でないシーン、H はそこへ戻ったときに残る履歴。
+			// 残っている自動の期待は照合だけにする（持ち主・スタック・R・H・直前の記録へ作用しない）。
 			s.StandbyOwner = OwnerManual
+			s.ReturnScene = r
 			s.Stack = nil
+			s.Rest = slices.Clone(h)
+			s.Last = nil
 			m.disableExpectations()
 			for i := range s.Expectations {
 				if s.Expectations[i].Purpose.IsAuto() {
@@ -974,7 +1093,8 @@ func (m *Machine) onCommand(e Command) (*Batch, error) {
 			}
 			return nil, nil
 		}
-		return m.emit(PurposeStandbyOn, e.At, []Action{SetScene{SceneUUID: s.StandbyUUID}}, m.onReturnTarget(), "", ArrivalPlan{}), nil
+		// R・H・待機 UUID は生成時に計画へ固定する。到着までは元の所有権・履歴を変えない。
+		return m.emit(PurposeStandbyOn, e.At, []Action{SetScene{SceneUUID: s.StandbyUUID}}, r, "", ArrivalPlan{Rest: h}), nil
 	case CmdStandbyOff:
 		op, reason := m.offPlan()
 		if reason != "" {
@@ -984,8 +1104,13 @@ func (m *Machine) onCommand(e Command) (*Batch, error) {
 			return nil, ErrInvalidState{Reason: reason}
 		}
 		if op.Immediate {
-			// 候補が今の待機。切替を送らず、その場で auto と計画した履歴を確定する（明示的な所有権変更）。
-			m.setAuto(ApplyPlan(nil, op.Plan.Plan, s.Scene))
+			// 候補が今の待機。切替を送らず、その場で auto と計画した履歴（今の H に R と飛ばした監視対象を足したもの）を確定する
+			// （明示的な所有権変更）。実際のシーン切替がなくても、直前の実到着の記録 L に R と区切り（もとの H）を引き継ぐ。
+			r := s.ReturnScene
+			k := ApplyPlan(s.Rest, op.Plan.Plan, s.Scene)
+			m.setAuto(k)
+			m.setLast(r, k)
+			m.noteOffStandby(e.At, op.Plan.OffNote, r)
 			return nil, nil
 		}
 		return m.emit(op.Purpose, e.At, op.Actions, "", "", op.Plan), nil
@@ -1013,28 +1138,16 @@ func (m *Machine) commandRefusal(k CommandKind) string {
 			return ReasonSamePending
 		}
 	case CmdStandbyOn:
-		inStandby := s.StandbyUUID != "" && s.Scene == s.StandbyUUID
-		switch {
-		case !s.Streaming:
-			return ReasonNotStreaming
-		case s.StandbyUUID == "":
-			return ReasonStandbyNotFound
-		case s.StandbyOwner == OwnerManual || (inStandby && s.StandbyOwner == OwnerNone):
-			return ReasonAlreadyStandby
-		case m.hasPending(PurposeStandbyOn):
-			return ReasonSamePending
-		case inStandby:
-			// 待機で auto の ON は、切替の未完了・期待が残っていても受け付ける（裁定 9。Handle の中で manual に固定する）。
-		case m.hasPending(PurposeStartScene, PurposeAutoFail, PurposeAutoRecover) || len(s.Expectations) > 0:
-			// タイムアウトのあとも、期待が残る間は OBS が後から切り替えうる。
-			return ReasonSwitchInProcess
-		}
+		return m.onRefusal(false)
 	case CmdStandbyOff:
 		switch {
 		case !s.Streaming:
 			return ReasonNotStreaming
 		case s.StandbyOwner != OwnerManual:
 			return ReasonNotManual
+		case m.disabledByOnLeft():
+			// ON の特例が無効にした自動の期待が残る間は、Immediate でも先にここで断る（案 a）。古い設定の世代の期待も数える。
+			return ReasonSwitchInProcess
 		case m.hasPending(PurposeStandbyOffMonitored, PurposeStandbyOffOther):
 			return ReasonSamePending
 		}
@@ -1042,6 +1155,66 @@ func (m *Machine) commandRefusal(k CommandKind) string {
 		return "未知の操作"
 	}
 	return ""
+}
+
+// onRefusal は待機の ON を受け付けない理由（受け付けるなら空）。確かめる順は、配信・待機の解決の共通条件、manual の拒否、
+// none の監視対象の条件、同じ ON の未完了、待機中 auto の R・H の選択（できなければ ReasonOnNoReturnTarget）、それ以外の切替中。
+// approving が true のときは承認での再確認で、自分自身の ON の未完了と期待を数えない。
+func (m *Machine) onRefusal(approving bool) string {
+	s := &m.st
+	inStandby := s.StandbyUUID != "" && s.Scene == s.StandbyUUID
+	switch {
+	case !s.Streaming:
+		return ReasonNotStreaming
+	case s.StandbyUUID == "":
+		return ReasonStandbyNotFound
+	case s.StandbyOwner == OwnerManual:
+		return ReasonAlreadyStandby
+	case s.StandbyOwner == OwnerNone && !m.isMonitored(s.Scene):
+		return ReasonOnUnmonitored // 待機・カメラなし・分からないシーンの none は、ReasonAlreadyStandby にもしない
+	case !approving && m.hasPending(PurposeStandbyOn):
+		return ReasonSamePending
+	case inStandby:
+		// 待機で auto の ON は、切替の未完了・期待が残っていても、R・H を選べれば受け付ける（Handle の中で manual に固定する）。
+		if _, _, reason := m.onSelection(); reason != "" {
+			return reason
+		}
+	case m.hasPending(PurposeStartScene, PurposeAutoFail, PurposeAutoRecover) ||
+		slices.ContainsFunc(s.Expectations, func(x Expectation) bool { return !(approving && x.Purpose == PurposeStandbyOn) }):
+		// タイムアウトのあとも、期待が残る間は OBS が後から切り替えうる。
+		return ReasonSwitchInProcess
+	}
+	return ""
+}
+
+// disabledByOnLeft は、待機 ON の特例が作用を無効にした期待が、期限の整理のあとにも残っているか。
+func (m *Machine) disabledByOnLeft() bool {
+	return slices.ContainsFunc(m.st.Expectations, func(x Expectation) bool { return x.Plan.DisabledByOn })
+}
+
+// noteOffStandby は OFF の Immediate（切替なしで auto にして待機のまま回復を待つ）の知らせ。
+func (m *Machine) noteOffStandby(at time.Time, note OffNote, r string) {
+	key := "switch.off_standby_wait"
+	if note == OffNoteBad {
+		key = "switch.off_standby_bad"
+	}
+	m.recordError(at, i18n.New(key, "scene", m.sceneLabel(r)))
+}
+
+// noteOff は OFF が R に入れず別の候補（T、途中の逃がし先、H 内）へ届いたときの知らせ。R へ届いたとき・知らせの種類なしは何も出さない。
+// keeps は到着後に履歴が残る（自動で戻る道がある）こと。H 内へ戻って空になったときは「自動で戻ります」を付けない。
+func (m *Machine) noteOff(at time.Time, plan ArrivalPlan, r, to string, keeps bool) {
+	if plan.OffNote == OffNoteNone || plan.Plan.Kind == PlanNone {
+		return
+	}
+	key := "switch.off_moved_bad"
+	if plan.OffNote == OffNoteWait {
+		key = "switch.off_moved_wait"
+	}
+	if !keeps {
+		key += "_end"
+	}
+	m.recordError(at, i18n.New(key, "scene", m.sceneLabel(r), "to", m.sceneLabel(to)))
 }
 
 func purposeMessage(msg i18n.Msg, purpose Purpose) i18n.Msg {
