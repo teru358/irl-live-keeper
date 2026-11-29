@@ -169,11 +169,12 @@ type App struct {
 	savedSession           string
 	settingsReady          chan struct{}
 	updateOBSInput         bool
-	obsInputURLs           map[string]string      // camera id -> OBS URL。プロセス寿命の書き換え印
-	obsInputOld            map[string]obsOldMatch // camera id -> 保存前の設定の照合の条件（資格情報・path・ポート）。まだ書き換えていない最初のもの。書き換えの対象を決める
-	obsInputGen            uint64                 // 印の世代（印を置き換えるたびに増える）。古い書き換えの処理の完了が、新しい印を消さないため
-	obsInputUUIDs          map[string][]string    // 保存前の地図で対応した入力 UUID。カメラ ID 変更用
-	obsInputWarning        msgBox                 // core の中核ループが読むので App.mu ではなく専用の lock で守る
+	obsInputURLs           map[string]string            // camera id -> OBS URL。プロセス寿命の書き換え印
+	obsInputOld            map[string]obsOldMatch       // camera id -> 保存前の設定の照合の条件（資格情報・path・ポート）。まだ書き換えていない最初のもの。書き換えの対象を決める
+	obsInputWritten        map[string]map[string]string // camera id -> 入力の UUID -> 本体が最後に書いた URL
+	obsInputGen            uint64                       // 印の世代（印を置き換えるたびに増える）。古い書き換えの処理の完了が、新しい印を消さないため
+	obsInputUUIDs          map[string][]string          // 保存前の地図で対応した入力 UUID。カメラ ID 変更用
+	obsInputWarning        msgBox                       // core の中核ループが読むので App.mu ではなく専用の lock で守る
 	windowLang             i18n.Lang
 	windowClose, windowLog string
 	windowGenerated        bool

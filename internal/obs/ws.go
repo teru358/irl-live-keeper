@@ -188,6 +188,28 @@ func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.Camera
 	return written, nil
 }
 
+// SetMediaInputURLIfOwned writes newURL to one input of the camera's set, only when the input is still the
+// camera's: its URL is the one this program wrote last (lastWritten, not empty), or the settings before the
+// save (paths, port, credentials) recognise it as the camera's source. A local file or another URL (the user
+// pointed the input somewhere else) is not touched and owned is false. URL values never enter errors or logs.
+func (w *WS) SetMediaInputURLIfOwned(cameraID, inputUUID, lastWritten string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string) (owned bool, err error) {
+	st, err := w.aux.GetInputSettings(inputUUID)
+	if err != nil {
+		return false, err
+	}
+	if local, ok := st.InputSettings["is_local_file"].(bool); !ok || local {
+		return false, nil
+	}
+	current, _ := st.InputSettings["input"].(string)
+	if !(lastWritten != "" && current == lastWritten) && matchInputSettings(st.InputSettings, paths, rtspPort, cred).id != cameraID {
+		return false, nil
+	}
+	if _, err = w.aux.SetInputSettings(inputUUID, map[string]any{"input": newURL}, true); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
 // ConnectedMap returns the last map only while the main connection is open.
 func (w *WS) ConnectedMap() (*scenemap.Map, bool) {
 	w.mu.RLock()

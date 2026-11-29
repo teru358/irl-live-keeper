@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -44,6 +45,10 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	for id, uuids := range a.obsInputUUIDs {
 		pinned[id] = append([]string(nil), uuids...)
 	}
+	lastWritten := make(map[string]map[string]string, len(a.obsInputWritten))
+	for id, m := range a.obsInputWritten {
+		lastWritten[id] = maps.Clone(m)
+	}
 	a.mu.Unlock()
 	if len(targets) == 0 || connected.Map == nil {
 		return
@@ -54,6 +59,9 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	}
 	byMatch, canMatch := client.(interface {
 		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) ([]string, error)
+	})
+	owner, canOwn := client.(interface {
+		SetMediaInputURLIfOwned(string, string, string, []scenemap.CameraPath, int, scenemap.Credentials, string) (bool, error)
 	})
 	ids := make([]string, 0, len(targets))
 	for id := range targets {
@@ -74,18 +82,34 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 		a.removeOBSInputUUIDs(id, gone)
 		sort.Strings(uuids)
 		updated, inputFailed := 0, false
+		var notOwned []string
 		for _, uuid := range uuids {
-			if err := provider.SetMediaInputURL(uuid, targets[id]); err != nil {
+			if old, ok := olds[id]; ok && canOwn {
+				// 集まりの入力の用途が変わっていないときだけ書き換える（本体が最後に書いた URL か、保存の前の条件に合う）
+				paths := []scenemap.CameraPath{{ID: id, Path: old.Path}}
+				owned, err := owner.SetMediaInputURLIfOwned(id, uuid, lastWritten[id][uuid], paths, old.Port, old.Cred, targets[id])
+				if err != nil {
+					a.windowLogMessage("obs media input update failed", "camera", id)
+					inputFailed = true
+					continue
+				}
+				if !owned {
+					notOwned = append(notOwned, uuid)
+					continue
+				}
+			} else if err := provider.SetMediaInputURL(uuid, targets[id]); err != nil {
 				a.windowLogMessage("obs media input update failed", "camera", id)
 				inputFailed = true
 				continue
 			}
+			a.recordOBSInputWritten(id, targets[id], uuid)
 			updated++
 		}
+		a.removeOBSInputUUIDs(id, notOwned)
 		if old, ok := olds[id]; ok && canMatch {
 			written, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id])
 			// 書き換えに成功した入力は、集まりに足す（途中の失敗でも、次の保存でその入力が取り残されないため）
-			a.addOBSInputUUIDs(id, written)
+			a.recordOBSInputWritten(id, targets[id], written...)
 			updated += len(written)
 			if err != nil {
 				a.windowLogMessage("obs media input update failed", "camera", id)
@@ -130,15 +154,16 @@ func (a *App) dropOBSInputMarker(id string, gen uint64) {
 	delete(a.obsInputURLs, id)
 	delete(a.obsInputOld, id)
 	delete(a.obsInputUUIDs, id)
+	delete(a.obsInputWritten, id)
 	if len(a.obsInputURLs) == 0 {
 		a.updateOBSInput = false
 		a.obsInputOld = nil
 	}
 }
 
-// addOBSInputUUIDs は、書き換えに成功した入力を、今の印のそのカメラの集まりに足す（印の世代が変わっていても。
-// 印がなければ何もしない）。removeOBSInputUUIDs は OBS から消えた入力を外す。
-func (a *App) addOBSInputUUIDs(id string, uuids []string) {
+// recordOBSInputWritten は、書き換えに成功した入力を、今の印のそのカメラの集まりに足し、書いた URL を覚える
+// （印の世代が変わっていても。そのカメラの印が今なければ何もしない）。
+func (a *App) recordOBSInputWritten(id, url string, uuids ...string) {
 	if len(uuids) == 0 {
 		return
 	}
@@ -150,27 +175,45 @@ func (a *App) addOBSInputUUIDs(id string, uuids []string) {
 	if a.obsInputUUIDs == nil {
 		a.obsInputUUIDs = make(map[string][]string)
 	}
+	if a.obsInputWritten == nil {
+		a.obsInputWritten = make(map[string]map[string]string)
+	}
+	if a.obsInputWritten[id] == nil {
+		a.obsInputWritten[id] = make(map[string]string)
+	}
 	for _, uuid := range uuids {
 		if !slices.Contains(a.obsInputUUIDs[id], uuid) {
 			a.obsInputUUIDs[id] = append(a.obsInputUUIDs[id], uuid)
 		}
+		a.obsInputWritten[id][uuid] = url
 	}
 }
 
+// removeOBSInputUUIDs は、この処理で「集まりの入力ではない」「OBS から消えた」と分かった入力だけを、今の印の
+// そのカメラの集まりから外す。そのカメラの印が今なければ何もしない（印の消去と重なっても nil の map に書かない）。
 func (a *App) removeOBSInputUUIDs(id string, uuids []string) {
 	if len(uuids) == 0 {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.obsInputUUIDs[id] = slices.DeleteFunc(a.obsInputUUIDs[id], func(u string) bool { return slices.Contains(uuids, u) })
+	if _, ok := a.obsInputURLs[id]; !ok {
+		return
+	}
+	if cur, ok := a.obsInputUUIDs[id]; ok {
+		a.obsInputUUIDs[id] = slices.DeleteFunc(cur, func(u string) bool { return slices.Contains(uuids, u) })
+	}
+	delete(a.obsInputWritten[id], uuids[0])
+	for _, u := range uuids[1:] {
+		delete(a.obsInputWritten[id], u)
+	}
 }
 
 // clearOBSInputMarker は書き換えの印をすべて消し、世代を進める。App.mu を持って呼ぶ。
 func (a *App) clearOBSInputMarker() {
 	a.obsInputGen++
 	a.updateOBSInput = false
-	a.obsInputURLs, a.obsInputOld, a.obsInputUUIDs = nil, nil, nil
+	a.obsInputURLs, a.obsInputOld, a.obsInputUUIDs, a.obsInputWritten = nil, nil, nil, nil
 	a.obsInputWarning.Store(i18n.Msg{})
 }
 
@@ -198,8 +241,8 @@ func (a *App) captureOBSInputUUIDs(g *generation, saved *savedSettings) {
 		a.obsInputUUIDs = make(map[string][]string)
 	}
 	for _, oldCam := range saved.Old.Cameras {
-		if !nextIDs[oldCam.ID] {
-			continue
+		if _, marked := a.obsInputURLs[oldCam.ID]; !marked || !nextIDs[oldCam.ID] {
+			continue // 印のないカメラの集まりは作らない
 		}
 		for uuid, in := range m.Inputs {
 			if in.CameraID == oldCam.ID && !slices.Contains(a.obsInputUUIDs[oldCam.ID], uuid) {
@@ -270,11 +313,12 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 		return
 	}
 	host, _, _ := choosePublishHost("", systemInterfaces)
-	prevURLs, prevOld, prevUUIDs := b.app.obsInputURLs, b.app.obsInputOld, b.app.obsInputUUIDs
+	prevURLs, prevOld, prevUUIDs, prevWritten := b.app.obsInputURLs, b.app.obsInputOld, b.app.obsInputUUIDs, b.app.obsInputWritten
 	b.app.obsInputGen++
 	b.app.obsInputURLs = make(map[string]string)
 	b.app.obsInputOld = make(map[string]obsOldMatch)
 	b.app.obsInputUUIDs = nil
+	b.app.obsInputWritten = nil
 	for _, u := range buildCameraURLs(next, host) {
 		_, shared := oldURLs[u.ID]
 		_, pending := prevURLs[u.ID]
@@ -292,6 +336,12 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 				b.app.obsInputUUIDs = make(map[string][]string)
 			}
 			b.app.obsInputUUIDs[u.ID] = append([]string(nil), prevUUIDs[u.ID]...)
+			if len(prevWritten[u.ID]) > 0 {
+				if b.app.obsInputWritten == nil {
+					b.app.obsInputWritten = make(map[string]map[string]string)
+				}
+				b.app.obsInputWritten[u.ID] = maps.Clone(prevWritten[u.ID])
+			}
 		}
 	}
 	b.app.updateOBSInput = len(b.app.obsInputURLs) > 0
