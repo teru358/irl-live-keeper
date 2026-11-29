@@ -65,12 +65,27 @@ func TestOnce期限一回ヘッダーログ(t *testing.T) {
 		t.Fatal(token, err)
 	}
 	for i := 0; i < 2; i++ {
-		w := authRequest(h, "GET", "/auth/once?t="+token, "", nil)
-		if w.Code != 303 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" {
+		w := authRequest(h, "GET", "/auth/once?t="+token+"&lang=ja", "", nil)
+		want := 200
+		if i == 1 {
+			want = 303
+		}
+		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal(w)
 		}
 		if (len(w.Result().Cookies()) > 0) != (i == 0) {
 			t.Fatal(w)
+		}
+		if i == 0 {
+			// S2-104: 外のアプリから始まった移動で 303 を使うと、移り先に Strict の Cookie が付かない。同じオリジンの HTML から移る。
+			body := w.Body.String()
+			if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Location") != "" ||
+				!strings.Contains(body, `<meta http-equiv="refresh" content="0;url=/">`) || !strings.Contains(body, `<a href="/">管理ページを開く</a>`) || strings.Contains(body, "<script") {
+				t.Fatal(w)
+			}
+			if c := w.Result().Cookies(); len(c) != 1 || c[0].SameSite != http.SameSiteStrictMode || !c[0].HttpOnly {
+				t.Fatal(c)
+			}
 		}
 		if i == 1 && w.Header().Get("Location") != "/?login" {
 			t.Fatal(w)
@@ -152,5 +167,15 @@ func TestSourceKindPeerAddress(t *testing.T) {
 				t.Fatalf("got %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOnce移りのページは言語に従う(t *testing.T) {
+	a := NewAuth(nil)
+	h := NewWithAuth(&fakeBackend{}, testPass, 8787, a)
+	token, _ := a.NewOnce()
+	w := authRequest(h, "GET", "/auth/once?t="+token+"&lang=en", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `<a href="/">Open the admin page</a>`) || !strings.Contains(w.Body.String(), `<html lang="en">`) {
+		t.Fatal(w)
 	}
 }

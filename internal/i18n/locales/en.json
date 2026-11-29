@@ -472,6 +472,7 @@
     "settings_scene_missing": "Not found in OBS",
     "sender_copy_all": "Copy URL (includes the password)",
     "phone_open": "Open on phone",
+    "once_open": "Open the admin page",
     "phone_hint": "Choose the address you will use outdoors and scan before leaving. Login is separate for each address and lasts seven days.",
     "phone_disabled": "Enable LAN access in settings.",
     "phone_create": "Create QR code",

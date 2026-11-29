@@ -78,7 +78,7 @@ func TestBruteforce順と期限(t *testing.T) {
 		t.Fatal(w)
 	}
 	token, _ := a.NewOnce()
-	if w := req("GET", "/auth/once?t="+token, "", "", nil); w.Code != 303 || len(w.Result().Cookies()) == 0 {
+	if w := req("GET", "/auth/once?t="+token, "", "", nil); w.Code != 200 || len(w.Result().Cookies()) == 0 {
 		t.Fatal(w)
 	}
 	now = now.Add(30*time.Second - time.Nanosecond)
