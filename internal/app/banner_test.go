@@ -222,3 +222,13 @@ func TestAdminBannerURL(t *testing.T) {
 		})
 	}
 }
+
+// 起動の表示のカメラの名前は、管理ページと同じ形（名前が空なら「カメラ N（id）」。spec v0.43）。
+func TestCamURLsLabelNamesLikeThePage(t *testing.T) {
+	if got := (camURLs{ID: "cam1", Name: ""}).label(); got != "カメラ 1（cam1）" {
+		t.Errorf("名前なし: %q", got)
+	}
+	if got := (camURLs{ID: "cam2", Name: "サブ"}).label(i18n.EN); got != "サブ (cam2)" {
+		t.Errorf("名前あり en: %q", got)
+	}
+}

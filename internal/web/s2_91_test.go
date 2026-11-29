@@ -36,23 +36,27 @@ func TestTooManyAttemptsMessage(t *testing.T) {
 	}
 }
 
-// S2-91 C-3・D-20: MediaMTX の状態の文。本体が返す3つの値（supervisor の State）に、日本語と英語の文がある。
+// S2-103a: MediaMTX は「接続中」か「未接続」だけを出す（動いていれば接続中、それ以外は未接続）。状態ごとの文は持たない。
 func TestMediaMTXStatesHaveText(t *testing.T) {
 	ja, en := i18n.UI(i18n.JA), i18n.UI(i18n.EN)
-	for _, state := range []string{supervisor.StateRunning, supervisor.StateDown, supervisor.StateStarting} {
-		if ja["mediamtx_"+state] == "" || en["mediamtx_"+state] == "" {
+	for _, state := range []string{supervisor.StateRunning, supervisor.StateDown, supervisor.StateStarting, "stopped", "restarting", "failed"} {
+		if _, ok := ja["mediamtx_"+state]; ok {
+			t.Fatal("mediamtx_" + state)
+		}
+		if _, ok := en["mediamtx_"+state]; ok {
 			t.Fatal("mediamtx_" + state)
 		}
 	}
-	for key, want := range map[string][2]string{"mediamtx_down": {"止まっている", "Stopped"}, "mediamtx_failed": {"起動に失敗した", "Failed to start"}} {
+	for key, want := range map[string][2]string{"state_connected": {"接続中", "Connected"}, "state_not_connected": {"未接続", "Not connected"}} {
 		if ja[key] != want[0] || en[key] != want[1] {
 			t.Fatal(key, ja[key], en[key])
 		}
 	}
 	main, _ := assets.ReadFile("assets/app/main.js")
-	// 知らない値は英語の生の値を出さず「—」にする。
-	if regexp.MustCompile(`\|\|data\.mediamtx`).Match(main) || !strings.Contains(string(main), "'—'") {
-		t.Fatal("状態の欄が生の値を出すか、知らない値の「—」がない")
+	facts, _ := assets.ReadFile("assets/app/status-facts.js")
+	// 知らない値は生の値を出さず「未接続」にする。
+	if regexp.MustCompile(`\|\|data\.mediamtx`).Match(main) || !strings.Contains(string(main), "facts.mediamtx") || !strings.Contains(string(facts), "data?.mediamtx==='running'?'state_connected':'state_not_connected'") {
+		t.Fatal("状態の欄が生の値を出すか、動いていないときの「未接続」がない")
 	}
 }
 

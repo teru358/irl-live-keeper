@@ -1,1 +1,7 @@
-export function cameraHeading(camera,t){return t('settings_camera')+' '+camera.id.slice(3)+(camera.name?(t('settings_camera')==='カメラ'?'（'+camera.name+'）':' ('+camera.name+')'):'');}
+// How a camera is named on every screen (spec v0.43): the name first, then the id in brackets (「メイン（cam1）」, "Main (cam1)").
+// A camera with no name is 「カメラ N（cam1）」 / "Camera N (cam1)". The Go side is i18n.CameraName.
+export function cameraHeading(camera,t){
+ const label=t('settings_camera'),ja=label==='カメラ';
+ const name=camera.name||label+' '+camera.id.slice(3);
+ return ja?name+'（'+camera.id+'）':name+' ('+camera.id+')';
+}

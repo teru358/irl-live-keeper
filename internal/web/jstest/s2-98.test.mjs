@@ -19,12 +19,12 @@ test('a label is the number and the state; the rate is added only for LOW; the n
  assert.equal(chipText(cam('cam8','LOW',12340)),'8 LOW '+(12340).toLocaleString());
  assert.ok(!chipText(cam('cam1','OK',3200,'前')).includes('前'));
 });
-test('the name that is read aloud is 「カメラ N（名前）」 and the state, in both languages; an empty name leaves 「カメラ N」',()=>{
- assert.equal(chipLabel(cam('cam1','OK',3200,'前'),tja),'カメラ 1（前） OK');
- assert.equal(chipLabel(cam('cam2','LOW',620,'後ろ'),tja),'カメラ 2（後ろ） LOW');
- assert.equal(chipLabel(cam('cam3','DOWN',0,''),tja),'カメラ 3 DOWN');
- assert.equal(chipLabel(cam('cam1','OK',3200,'Front'),ten),ui.en.settings_camera+' 1 (Front) OK');
- assert.equal(chipLabel(cam('cam3','DOWN',0,''),ten),ui.en.settings_camera+' 3 DOWN');
+test('the name that is read aloud is 「名前（id）」 and the state, in both languages; an empty name is 「カメラ N（id）」 (spec v0.43)',()=>{
+ assert.equal(chipLabel(cam('cam1','OK',3200,'前'),tja),'前（cam1） OK');
+ assert.equal(chipLabel(cam('cam2','LOW',620,'後ろ'),tja),'後ろ（cam2） LOW');
+ assert.equal(chipLabel(cam('cam3','DOWN',0,''),tja),'カメラ 3（cam3） DOWN');
+ assert.equal(chipLabel(cam('cam1','OK',3200,'Front'),ten),'Front (cam1) OK');
+ assert.equal(chipLabel(cam('cam3','DOWN',0,''),ten),ui.en.settings_camera+' 3 (cam3) DOWN');
 });
 test('the standby label stays first; a camera label follows in the order of the cameras',()=>{
  const status=cameraList=>({obs:{standby:{owner:'auto'}},cameras:cameraList});

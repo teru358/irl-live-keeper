@@ -28,7 +28,7 @@ test('confirmation camera headings use IDs and names for edits, adds and deletes
   'settings_cameras_reset',
   'settings_removed_camera',
   'settings_added_camera',
-  'settings_camera 2 (cam2 name) — setting_name',
+  'cam2 name (cam2) — setting_name',
   'settings_camera_comments'
  ]);
 });
@@ -46,7 +46,7 @@ test('camera delete confirmation lists source titles with the repair and empty-p
  const lines=state.confirmationLines('save',{values:{cameras:cams('cam2')}},preview,false,tu,saved,usage);
  assert.deepEqual(lines.slice(2),[
   'settings_removed_camera',
-  'settings_camera 1 (cam1 name)の値を使っているソース: 回線の表示, b',
+  'cam1 name (cam1)の値を使っているソース: 回線の表示, b',
   '直しが要る状態になり、OBS のページは空になります。',
   'settings_camera_comments'
  ]);
@@ -93,7 +93,7 @@ test('add button reasons distinguish camera limit from exhausted draft IDs',()=>
 });
 
 test('camera headings support empty and named cameras in both languages',()=>{
- for(const [word,empty,named] of [['カメラ','カメラ 8','カメラ 8（後方）'],['Camera','Camera 8','Camera 8 (後方)']]) {
+ for(const [word,empty,named] of [['カメラ','カメラ 8（cam8）','後方（cam8）'],['Camera','Camera 8 (cam8)','後方 (cam8)']]) {
  const t=()=>word;
  assert.equal(state.cameraHeading({id:'cam8',name:''},t),empty);
  assert.equal(state.cameraHeading({id:'cam8',name:'後方'},t),named);

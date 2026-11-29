@@ -46,7 +46,7 @@ func TestPageStatusRestartSession(t *testing.T) {
 	}
 	page := call("/", "GET", true)
 	app := pageModules(t)
-	for _, id := range []string{"menu", "links", "obs", "standby", "mediamtx", "actions", "language-switch"} {
+	for _, id := range []string{"menu", "links", "obs", "standby", "mediamtx", "actions"} {
 		if !strings.Contains(page.Body.String()+string(app), `id="`+id+`"`) {
 			t.Fatal(id)
 		}

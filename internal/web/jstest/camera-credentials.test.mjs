@@ -11,6 +11,6 @@ test('camera password never enters page draft or save',()=>{
 import {confirmationLines} from '../assets/app/settings-state.js';
 test('publish confirmation identifies target and warns about every camera',()=>{
  const lines=confirmationLines('regenerate',{target:'publish',camera:'cam2'},{apply:'restart'},false,k=>k);
- assert.ok(lines.includes('settings_camera 2'));
+ assert.ok(lines.includes('settings_camera 2 (cam2)'));
  assert.ok(lines.includes('publish_reset_warning'));
 });

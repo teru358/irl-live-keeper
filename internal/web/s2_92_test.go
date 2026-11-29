@@ -112,9 +112,9 @@ func TestUIKeysAreUsed(t *testing.T) {
 	for _, dir := range []string{"../gui", "../i18n", "../app", "../web"} {
 		source += readAll(t, dir, "*.go", true)
 	}
-	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "mediamtx_", "sender_", "kind_", "theme_", "language_", "src_value_", "src_values_", "src_template_", "src_url_", "src_line_", "src_standby_", "src_stream_", "window_"}
+	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "sender_", "theme_", "src_value_", "src_values_", "src_template_", "src_url_", "src_line_", "src_standby_", "src_stream_", "window_"}
 	// 画面が 'settings_'+kind、'settings_'+state、'src_'+欄の名前 などで作る鍵と、本体の小さな窓が状態の値から作る鍵（down）。
-	built := map[string]bool{"settings_added": true, "settings_removed": true, "settings_failed": true, "settings_reverted": true, "mediamtx_down": true, "settings_added_camera": true, "settings_removed_camera": true, "settings_save": true, "settings_reload": true, "settings_restart": true, "down": true,
+	built := map[string]bool{"settings_added": true, "settings_removed": true, "settings_failed": true, "settings_reverted": true, "standby_kind_auto": true, "standby_kind_manual": true, "settings_added_camera": true, "settings_removed_camera": true, "settings_save": true, "settings_reload": true, "settings_restart": true, "down": true,
 		"src_title": true, "src_name": true, "src_obs_width": true, "src_obs_height": true, "src_editonly": true, "src_previewonly": true, "src_split": true, "src_horizontal": true, "src_vertical": true, "src_line": true, "src_standby": true, "src_stream": true}
 	var unused []string
 	for key := range ja {
@@ -259,7 +259,7 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 func TestMessagesAreSentences(t *testing.T) {
 	for _, code := range i18n.Codes {
 		fragment := strings.HasPrefix(code, "purpose.") || strings.HasPrefix(code, "api.reason_") || strings.HasPrefix(code, "hidden.version") || strings.HasPrefix(code, "hidden.entry") ||
-			strings.HasPrefix(code, "banner.") || strings.HasPrefix(code, "console.") || strings.HasPrefix(code, "service.") || strings.HasPrefix(code, "source_files.reason_") || code == "external.detail"
+			strings.HasPrefix(code, "camera.") || strings.HasPrefix(code, "banner.") || strings.HasPrefix(code, "console.") || strings.HasPrefix(code, "service.") || strings.HasPrefix(code, "source_files.reason_") || code == "external.detail"
 		if fragment {
 			continue
 		}

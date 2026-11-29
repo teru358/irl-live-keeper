@@ -21,7 +21,7 @@ const cam=(id,name='',extra={})=>({id,name,on_bad:'standby',switch:{fail_kbps:nu
 const page=(saved,draft=saved,extra={})=>({data:{values:{cameras:saved}},baseline:JSON.stringify({cameras:saved,switch:{down_sec:2},mediamtx:{rtmp_enabled:true,srt_enabled:true},stream:{app:'live'}}),values:{cameras:draft,switch:{down_sec:2},mediamtx:{rtmp_enabled:true,srt_enabled:true},stream:{app:'live'}},cameraStatus:{},errors:{},fold:emptyFold(),...extra});
 
 // ---- what the folded heading shows ----
-test('the heading of a card: 「カメラ N」 and the name, the small ID, the state, the way of sending, and 「未保存」 only for a changed card',()=>{
+test('the heading of a card: the name and the id in brackets (no small ID), the state, the way of sending, and 「未保存」 only for a changed card',()=>{
  const saved=[cam('cam1','メイン'),cam('cam2','')];
  const s=page(saved,[cam('cam1','メイン'),cam('cam2','裏'),cam('cam3','')],{cameraStatus:{cam1:{state:'LOW',protocol:'srt'},cam2:{state:'OK',protocol:'rtmp'}}});
  const info=id=>cardSummary(s,s.values.cameras.find(c=>c.id===id),tja,cameraHeading);
@@ -32,7 +32,7 @@ test('the heading of a card: 「カメラ N」 and the name, the small ID, the s
  assert.equal(info('cam3').unsaved,true);assert.equal(info('cam3').state,'');
  const heading=text(cardHeading(html,info('cam2'),tja));
  assert.match(heading,/^<summary>/);
- assert.match(heading,/<h4 class="card-title">カメラ 2（裏）<\/h4><small class="card-id">cam2<\/small><span class="card-state" data-state=OK><span class="state">OK<\/span><\/span><span class="card-proto">RTMP<\/span><small class="mark-unsaved">未保存<\/small>/);
+ assert.match(heading,/<h4 class="card-title">裏（cam2）<\/h4><span class="card-state" data-state=OK><span class="state">OK<\/span><\/span><span class="card-proto">RTMP<\/span><small class="mark-unsaved">未保存<\/small>/);
  assert.ok(!text(cardHeading(html,info('cam1'),tja)).includes('未保存'));
  // no button is in a summary (it is the button that folds)
  assert.ok(!/<button|<a /.test(heading));
@@ -53,7 +53,7 @@ test('a card that is deleted shows 「保存すると削除します」 and 「�
  assert.match(out,/<section class="settings-card removing" id=camera-cam1>/);
  assert.ok(out.includes('保存すると削除します'));assert.ok(out.includes('>取り消す</button>'));
  assert.ok(!out.includes('<details')&&!out.includes('<summary'));
- assert.ok(out.includes('<small class="card-id">cam1</small>'));
+ assert.ok(!out.includes('card-id'));
 });
 
 // ---- the unsaved mark of the common settings ----

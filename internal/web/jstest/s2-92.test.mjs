@@ -101,12 +101,12 @@ test('the line that says how the save is applied is a sentence that names the ap
 });
 test('a camera that is deleted or added reads 「カメラ 2（サブカメラ）を削除」, not 「カメラ 2（サブカメラ） — 削除」',()=>{
  const lines=confirmationLines('save',{values:{cameras:[saved.cameras[0],{id:'cam3',name:''}]}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'},{path:'cameras[cam3]',kind:'added'},{path:'cameras[cam1].name'}]},false,tja,saved);
- assert.ok(lines.includes('カメラ 2（サブカメラ）を削除'),lines.join('|'));
- assert.ok(lines.includes('カメラ 3を追加'),lines.join('|'));
- assert.ok(lines.includes('カメラ 1 — 名前'),lines.join('|'));
+ assert.ok(lines.includes('サブカメラ（cam2）を削除'),lines.join('|'));
+ assert.ok(lines.includes('カメラ 3（cam3）を追加'),lines.join('|'));
+ assert.ok(lines.includes('カメラ 1（cam1） — 名前'),lines.join('|'));
  assert.ok(!lines.some(l=>/ — (削除|追加)$/.test(l)));
  const en=confirmationLines('save',{values:{cameras:[]}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'}]},false,ten,{cameras:[{id:'cam2',name:'Sub'}]});
- assert.ok(en.includes('Remove Camera 2 (Sub)'),en.join('|'));
+ assert.ok(en.includes('Remove Sub (cam2)'),en.join('|'));
 });
 test('the comments of config.yaml are lost only when a camera is saved, and that is said in the window (not on the page)',()=>{
  const withCamera=confirmationLines('save',{},{apply:'restart',fields:[{path:'cameras[cam1].name'}]},false,tja,saved);
@@ -145,11 +145,11 @@ test('the note of the restart is written once on a page, and the mark is the tex
 // ---- the places that say the same thing: OBS is not connected (C-13) ----
 test('OBS not connected: the status says only that, and the scene list says what to do with a button to the OBS settings',()=>{
  const main=read('main.js'),settings=read('settings.js');
- assert.match(main,/o\.connected\?t\('obs_connected'\)\+separator\+t\(o\.studio_mode\?'studio_on':'studio_off'\):t\('obs_disconnected'\)/);
+ assert.match(main,/<dd id="obs" data-connected=\$\{String\(facts\.connected\)\}>\$\{facts\.obs\}\$\{facts\.studio\?separator\+facts\.studio:''\}<\/dd>/);
  assert.match(main,/openObsSettings/);
  assert.match(main,/keeper-settings-group/);
  assert.match(settings,/keeper-settings-group/);
- assert.equal(ui.ja.obs_disconnected,'つながっていない');
+ assert.equal(ui.ja.state_not_connected,'未接続');
  assert.equal(ui.ja.scenes_disconnected,'OBS につながると、シーンがここに並びます。');
  assert.equal(ui.ja.scenes_open_settings,'OBS の設定を開く');
  assert.equal(ui.ja.settings_disconnected,'OBS につながると、シーンを選べます。名前を直接入力することもできます。');

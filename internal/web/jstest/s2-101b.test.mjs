@@ -20,13 +20,12 @@ test('the button: the owner, the stream, OBS and the class of the scene decide t
  for(const owner of ['none','auto','manual'])for(const streaming of [true,false])for(const connected of [true,false])for(const cls of ['monitored','standby','other','unknown']){
   const c=standbyControl(status({owner,streaming,connected,cls,ret:owner==='none'?null:'シーン2'}),tja);
   const name=owner==='manual'?'復帰':'待機へ切替',path=owner==='manual'?'standby/off':'standby/on';
-  let reason='';
-  if(!connected)reason='OBS につながっていません。';
-  else if(!streaming)reason='配信中だけ使えます。';
-  else if(owner==='none'&&cls!=='monitored')reason='今のシーンはカメラのシーンでないため、待機にできません。';
+  // S2-103a: OBS not connected and the stream off make the button grey and say nothing; only the scene that is not monitored says why
+  let reason='',blocked=!connected||!streaming;
+  if(!blocked&&owner==='none'&&cls!=='monitored'){reason='今のシーンはカメラのシーンでないため、待機にできません。';blocked=true;}
   assert.equal(c.label,name,`${owner} ${streaming} ${connected} ${cls}`);
   assert.equal(c.path,path);
-  assert.equal(c.disabled,reason!=='',`${owner} ${streaming} ${connected} ${cls}`);
+  assert.equal(c.disabled,blocked,`${owner} ${streaming} ${connected} ${cls}`);
   assert.equal(c.reason,reason,`${owner} ${streaming} ${connected} ${cls}`);
   count++;
  }
@@ -42,11 +41,14 @@ test('none and a monitored scene can be pressed; the English table gives the sam
  const c=standbyControl(status(),ten);
  assert.equal(c.label,'Switch to standby');assert.equal(c.disabled,false);assert.equal(c.reason,'');
  assert.equal(standbyControl(status({owner:'manual',ret:'Scene 2'}),ten).label,'Return');
- assert.equal(standbyControl(status({streaming:false}),ten).reason,'Available only while streaming.');
+ assert.equal(standbyControl(status({streaming:false}),ten).reason,'');
  assert.equal(standbyControl(status({cls:'other'}),ten).reason,'The current scene is not a camera scene, so it cannot enter standby.');
 });
-test('OBS not connected is said before the stream (the stream is off then too)',()=>{
- assert.equal(standbyControl(status({connected:false,streaming:false}),tja).reason,'OBS につながっていません。');
+test('OBS not connected, or the stream off: the button is grey and no reason is written (S2-103a)',()=>{
+ for(const over of [{connected:false,streaming:false},{connected:false},{streaming:false}]){
+  const c=standbyControl(status(over),tja);
+  assert.equal(c.reason,'');assert.equal(c.disabled,true);assert.equal(c.hint,'');
+ }
 });
 test('the lines under the button: what pressing does; 「復帰」 names the scene it returns to',()=>{
  assert.match(standbyControl(status(),tja).hint,/戻り先として覚えて待機/);
@@ -105,7 +107,7 @@ test('the standby commands show that notice in the controls; the error of OFF is
 test('the sentences: both tables have the same keys, the old ones are gone',()=>{
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
  for(const lang of ['ja','en'])for(const key of ['manual_save','manual_hold','manual_save_hint','manual_hold_hint','return_to'])assert.ok(!(key in ui[lang]),lang+' '+key);
- for(const lang of ['ja','en'])for(const key of ['manual_on','manual_off','manual_on_hint','manual_on_auto_hint','manual_off_hint','standby_need_stream','standby_need_monitored','banner_return','switch_busy'])assert.ok(ui[lang][key],lang+' '+key);
+ for(const lang of ['ja','en'])for(const key of ['manual_on','manual_off','manual_on_hint','manual_on_auto_hint','manual_off_hint','standby_need_monitored','banner_return','switch_busy'])assert.ok(ui[lang][key],lang+' '+key);
 });
 
 // ---- the purple ----
@@ -137,8 +139,9 @@ test('the button is a filled purple, and its grey is drawn only when it cannot b
 });
 
 // When the button cannot be pressed, only the reason is written under it (not also what a press would do).
-test('a button that cannot be pressed has the reason and no line about pressing',()=>{
+test('a button that cannot be pressed has no line about pressing, and says why only for a scene that is not a camera scene (S2-103a)',()=>{
  for(const s of [status({streaming:false}),status({connected:false}),status({cls:'other'}),status({owner:'manual',ret:'シーン2',streaming:false})]){
-  const c=standbyControl(s,tja);assert.ok(c.disabled);assert.ok(c.reason);assert.equal(c.hint,'');
+  const c=standbyControl(s,tja);assert.ok(c.disabled);assert.equal(c.hint,'');
  }
+ assert.ok(standbyControl(status({cls:'other'}),tja).reason);
 });

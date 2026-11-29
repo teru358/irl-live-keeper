@@ -120,13 +120,13 @@ func maskURLPassword(raw string) string {
 	return out[:q+1] + strings.Join(parts, "&")
 }
 
-// label はカメラの表示名と id（URL の path）。表示名は重複してよいので、id を並べて区別する。
+// label はカメラの表示名と id（URL の path）。表示名は重複してよいので、id を並べて区別する。形は管理ページと同じ i18n.CameraName。
 func (c camURLs) label(languages ...i18n.Lang) string {
 	lang := i18n.JA
 	if len(languages) > 0 && languages[0] == i18n.EN {
 		lang = i18n.EN
 	}
-	return i18n.Render(lang, i18n.New("banner.camera_label", "name", c.Name, "id", c.ID))
+	return i18n.CameraName(lang, c.ID, c.Name) // 名前が空なら「カメラ N（id）」（spec v0.43）
 }
 
 // adminPasswordLine は、config.yaml を生成したときに出す管理 API のパスワードの行。
