@@ -807,6 +807,7 @@ func TestFBAP_RH(t *testing.T) {
 			h.setStates(OK, OK)
 			bs := h.mustCmd(h.cmdOff(3000))
 			h.m.clearOwner() // 遅着による解除（直接）
+			h.m.st.LateRelease = true
 			h.m.recordError(at(3050), i18n.Text("遅着の知らせ"))
 			if r := h.m.Approve(bs[0].BatchID, last(bs[0]), OverrideNone{}, at(3100)); r != (Reject{}) {
 				t.Fatalf("OFF = %#v", r)
@@ -913,6 +914,27 @@ func TestFBST_RH(t *testing.T) {
 
 func TestFBRH_extra(t *testing.T) {
 	runHB(t, []hbRow{
+		{"FB-BD-07/not_late", func(t *testing.T) {
+			// 遅着以外の原因（OFF の Restart 待ちの間に待機シーンを改名し、地図の更新で manual が解かれる）の却下は、利用者に知らせる。
+			h := newHB(t, fbAD)
+			h.onPlain(1000)
+			h.setStates(OK, OK)
+			bs := h.mustCmd(h.cmdOff(3000))
+			h.smc(3050, editMap(h.mp, func(m *scenemapMap) {
+				c := m.Scenes[standby]
+				c.Name = "Renamed-Standby"
+				m.Scenes[standby] = c
+			}))
+			h.wantOwner(OwnerNone, "")
+			h.wantNoErr()
+			if r := h.m.Approve(bs[0].BatchID, bs[0].Actions[len(bs[0].Actions)-1], OverrideNone{}, at(3100)); r != (Reject{}) {
+				t.Fatalf("OFF = %#v", r)
+			}
+			h.bdone(3200, bs[0].BatchID, BatchRejected, nil)
+			if le := h.m.Snapshot().LastError; le == nil || !le.At.Equal(at(3200)) {
+				t.Fatalf("却下が知らされていない: %+v", le)
+			}
+		}},
 		{"FB-OFF-02/wait_end", func(t *testing.T) {
 			// manual/D{[B]}、D は OK だが非表示の記録が残って入れない（健康以外）、D の列の次 B は H 内で入れる → OFF(B)（B は m だけが映る）。
 			// 「にまだ戻れないため」の形で、H が空になるので「自動で戻ります」を付けない。

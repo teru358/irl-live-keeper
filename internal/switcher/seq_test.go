@@ -1316,10 +1316,9 @@ func TestSeqSkip(t *testing.T) {
 		q := monitoredRetry(t)
 		q.none(sc(7100, camera))
 		q.owner(OwnerNone, "")
-		prev := q.err()
 		q.approve(3, restart, 7200, Reject{})
 		q.none(bd(7200, 3, BatchRejected))
-		q.sameErr(prev) // S2-101a（FB-BD-07）: 遅着で manual が解かれて却下した OFF は switch.rejected を書かない（旧: errAt(7200)）
+		q.errAt(7200) // 遅着以外の原因で manual が解かれた OFF の却下は知らせる（FB-BD-07 は遅着だけ）
 	})
 }
 

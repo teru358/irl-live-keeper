@@ -701,6 +701,7 @@ func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 		} else if hit.Plan.DisabledByOn && s.StandbyOwner == OwnerManual && e.SceneUUID != s.StandbyUUID {
 			// 待機 ON が無効にした退避が待機以外へ届いた。manual が待機にいる条件を失うので refine が全解除する。知らせる（FB-SC-16）。
 			m.recordError(e.At, i18n.New("switch.stale_escape", "scene", m.sceneLabel(e.SceneUUID)))
+			s.LateRelease = true
 		} else {
 			s.Last = nil // 古い世代・無効にした退避は、直前の実到着の記録も当てず、記録なしにする
 		}
@@ -720,6 +721,7 @@ func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 			s.Stack = nil
 			s.Rest = rest
 			s.Last = nil
+			s.LateRelease = false
 		}
 	case PurposeAutoRecover:
 		if fresh {
@@ -731,6 +733,7 @@ func (m *Machine) onSceneChanged(e SceneChanged) []Batch {
 			m.clearOwner()
 			if afterOn {
 				m.recordError(e.At, i18n.New("switch.return", "scene", m.sceneLabel(e.SceneUUID)))
+				s.LateRelease = true
 			}
 		}
 	case PurposeStandbyOffMonitored, PurposeStandbyOffOther:
@@ -1085,6 +1088,7 @@ func (m *Machine) onCommand(e Command) (*Batch, error) {
 			s.Stack = nil
 			s.Rest = slices.Clone(h)
 			s.Last = nil
+			s.LateRelease = false
 			m.disableExpectations()
 			for i := range s.Expectations {
 				if s.Expectations[i].Purpose.IsAuto() {
@@ -1096,6 +1100,7 @@ func (m *Machine) onCommand(e Command) (*Batch, error) {
 		// R・H・待機 UUID は生成時に計画へ固定する。到着までは元の所有権・履歴を変えない。
 		return m.emit(PurposeStandbyOn, e.At, []Action{SetScene{SceneUUID: s.StandbyUUID}}, r, "", ArrivalPlan{Rest: h}), nil
 	case CmdStandbyOff:
+		s.LateRelease = false // 新しい OFF の生成。以後の遅着による解除だけを、この OFF の却下で知らせない対象にする
 		op, reason := m.offPlan()
 		if reason != "" {
 			if reason == ReasonOffNoTarget {

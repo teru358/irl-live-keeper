@@ -45,8 +45,9 @@ func (m *Machine) Approve(batchID int, action Action, override Override, at time
 		target = set.SceneUUID
 	}
 	if (pb.Purpose == PurposeStandbyOffMonitored || pb.Purpose == PurposeStandbyOffOther) && s.StandbyOwner != OwnerManual {
-		// 生成後に遅着の切替などで manual が解かれた OFF。解除で無効になったので却下し、BatchDone の Rejected で遅着の知らせを上書きしない。
-		pb.ManualRejected = true
+		// 生成後に manual が解かれた OFF。待機 ON が無効にした自動切替の遅着で解かれたときだけ、BatchDone の Rejected で
+		// 遅着の知らせを上書きしない（印を付ける）。ほかの原因（待機の改名など）の却下は、通常どおり利用者に知らせる。
+		pb.ManualRejected = s.LateRelease
 		s.Pending[batchID] = pb
 		return Reject{}
 	}

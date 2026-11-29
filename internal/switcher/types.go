@@ -759,7 +759,11 @@ type state struct {
 	Rest []string
 	// Last は「自動の切替で最後に実際にいた待機でないシーン」の記録 L。持ち主が auto で今が待機のときだけ持つ。
 	// 新しい有効な自動退避が待機へ一致到着したときだけ更新する。
-	Last         *lastScene
+	Last *lastScene
+	// LateRelease は、最後に manual を解いた原因が、待機 ON が無効にした自動切替の遅着か。生成後に manual が解かれて却下する OFF は、
+	// この印があるときだけ `switch.rejected` を書かず、遅着の知らせを上書きしない（それ以外の解除は、却下を利用者に知らせる）。
+	// OFF の生成と manual の確定で消す。
+	LateRelease  bool
 	Expectations []Expectation
 	Pending      map[int]PendingBatch
 	// LastAutoSent は目的別の最後の自動切替の送出時刻（診断用。再送の判断には使わない）。

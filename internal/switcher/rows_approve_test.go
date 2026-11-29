@@ -114,8 +114,7 @@ func TestRowsApproveStandbyOffMonitored(t *testing.T) {
 		{name: "AP-SOFFM-4/set_scene_ok", setup: all(autoOff, off), action: set(camera), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFM-5/ok", setup: all(off, scn(camera), clearOwner), action: set(camera), atMs: 1000, res: Skip{}},
 		{name: "AP-SOFFM-5/bad", setup: all(off, scn(camera), clearOwner, link(LOW)), action: set(camera), atMs: 1000, res: Skip{}},
-		// S2-101a（FB-BD-07）: 遅着で manual が解かれて却下した OFF には印を付け、BD Rejected で遅着の知らせを上書きしない。
-		{name: "AP-SOFFM-6", setup: all(off, scn(camera), clearOwner), action: restart, atMs: 1000, res: Reject{}, change: markManualRejected},
+		{name: "AP-SOFFM-6", setup: all(off, scn(camera), clearOwner), action: restart, atMs: 1000, res: Reject{}},
 	})
 }
 
@@ -125,8 +124,11 @@ func TestRowsApproveStandbyOffOther(t *testing.T) {
 		{name: "AP-SOFFO-1/ok", setup: off, action: set(talk), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFO-1/bad_auto_off", setup: all(autoOff, off, link(LOW)), action: set(talk), atMs: 1000, res: Proceed{}, register: true},
 		{name: "AP-SOFFO-2", setup: all(off, scn(talk), clearOwner), action: set(talk), atMs: 1000, res: Skip{}},
-		{name: "AP-SOFFO-3/not_manual", setup: all(off, toAutoOwner), action: set(talk), atMs: 1000, res: Reject{}, change: markManualRejected},
-		{name: "AP-SOFFO-3/elsewhere", setup: all(off, scn(camera2), clearOwner), action: set(talk), atMs: 1000, res: Reject{}, change: markManualRejected},
+		{name: "AP-SOFFO-3/not_manual", setup: all(off, toAutoOwner), action: set(talk), atMs: 1000, res: Reject{}},
+		{name: "AP-SOFFO-3/elsewhere", setup: all(off, scn(camera2), clearOwner), action: set(talk), atMs: 1000, res: Reject{}},
+		// 遅着で解かれた OFF だけ、印を付けて却下を知らせない（FB-BD-07）。
+		{name: "AP-SOFFO-3/late_release", setup: all(off, scn(camera2), clearOwner, func(s *state) { s.LateRelease = true }), action: set(talk), atMs: 1000,
+			res: Reject{}, change: markManualRejected},
 	})
 }
 
