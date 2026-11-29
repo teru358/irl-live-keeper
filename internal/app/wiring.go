@@ -66,6 +66,8 @@ func obsConfig(cfg *config.Config) obs.Config {
 		Scenes:   scenes,
 		Cameras:  cams,
 		RTSPPort: cfg.MediaMTX.RTSPPort,
+		ReadUser: cfg.Stream.ReadUser,
+		ReadPass: cfg.Stream.ReadPass,
 	}
 }
 

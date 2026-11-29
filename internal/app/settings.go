@@ -64,7 +64,8 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 		}
 		if len(uuids) == 0 {
 			for uuid, in := range connected.Map.Inputs {
-				if in.CameraID == id {
+				// path で探す。資格情報が今の設定と違う（古いパスワードの）メディアソースも、書き換えの対象
+				if in.CameraID == id || in.StaleCameraID == id {
 					uuids = append(uuids, uuid)
 				}
 			}

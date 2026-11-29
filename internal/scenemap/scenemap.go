@@ -30,6 +30,10 @@ type Input struct {
 	// LegacyCameraID は、URL の path が今までの1段の形（カメラの id だけ）で、app があるため映らない
 	// メディアソースの、そのカメラの id。CameraID とは同時に入らない。
 	LegacyCameraID string
+	// StaleCameraID は、URL の path はカメラの path と同じだが、資格情報が今の設定と違う（またはない）
+	// メディアソースの、そのカメラの id。CameraID・LegacyCameraID とは同時に入らない。ソースとは数えない
+	// が、URL の書き換えが探すのと、警告に使う。
+	StaleCameraID string
 }
 
 // SourceKind は項目が指すソースの種類。
@@ -91,36 +95,66 @@ type CameraPath struct {
 	Path string
 }
 
-// urlPath は、照合の対象のメディアソースの URL（is_local_file が false と明示され、スキームが rtsp、
-// ポートが rtspPort（省略は 554））の path（前後の / を除く）を返す。対象でなければ空。
-func urlPath(rawURL string, isLocalFile *bool, rtspPort int) string {
+// Credentials はメディアソースの URL の読み取りの資格情報（stream.read_user・read_pass）。
+type Credentials struct {
+	User, Pass string
+}
+
+// parseTarget は、照合の対象のメディアソースの URL（is_local_file が false と明示され、スキームが rtsp、
+// ポートが rtspPort（省略は 554））の path（前後の / を除く）と、userinfo を復号した資格情報を返す。
+// 対象でなければ ok は false。userinfo がなければ資格情報は空。
+func parseTarget(rawURL string, isLocalFile *bool, rtspPort int) (path string, cred Credentials, ok bool) {
 	if isLocalFile == nil || *isLocalFile {
-		return ""
+		return "", Credentials{}, false
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || !strings.EqualFold(u.Scheme, "rtsp") || u.Opaque != "" || u.Hostname() == "" {
-		return ""
+		return "", Credentials{}, false
 	}
 	port := 554
 	if p := u.Port(); p != "" {
 		parsed, err := strconv.Atoi(p)
 		if err != nil {
-			return ""
+			return "", Credentials{}, false
 		}
 		port = parsed
 	}
 	if port != rtspPort {
-		return ""
+		return "", Credentials{}, false
 	}
-	return strings.Trim(u.Path, "/")
+	path = strings.Trim(u.Path, "/")
+	if path == "" {
+		return "", Credentials{}, false
+	}
+	if u.User != nil {
+		cred.User = u.User.Username()
+		cred.Pass, _ = u.User.Password()
+	}
+	return path, cred, true
 }
 
 // MatchCamera はメディアソースの URL をカメラの id に照合する。is_local_file が false と明示されたもの
 // だけを対象にし（既定は true）、スキームが rtsp、ポートが rtspPort（省略は 554）、path（前後の / を除く）が
-// カメラの path（app があれば `<app>/<id>`）と同じなら一致。host と資格情報は見ない。
-func MatchCamera(rawURL string, isLocalFile *bool, rtspPort int, cameras []CameraPath) (id string, ok bool) {
-	path := urlPath(rawURL, isLocalFile, rtspPort)
-	if path == "" {
+// カメラの path（app があれば `<app>/<id>`）と同じで、URL の資格情報（userinfo を復号したもの）が cred
+// と同じなら一致。host は見ない。資格情報のない URL は、cred が空のときだけ一致する。
+func MatchCamera(rawURL string, isLocalFile *bool, rtspPort int, cameras []CameraPath, cred Credentials) (id string, ok bool) {
+	path, got, matched := parseTarget(rawURL, isLocalFile, rtspPort)
+	if !matched || got != cred {
+		return "", false
+	}
+	for _, c := range cameras {
+		if path == c.Path {
+			return c.ID, true
+		}
+	}
+	return "", false
+}
+
+// MatchStale は、path はカメラの path と同じだが、資格情報が cred と違う（またはない）メディアソースの URL を、
+// そのカメラの id に照合する（古い設定のまま残ったパスワードを見つけるため。MatchCamera の一致するものは含まない）。
+func MatchStale(rawURL string, isLocalFile *bool, rtspPort int, cameras []CameraPath, cred Credentials) (id string, ok bool) {
+	path, got, matched := parseTarget(rawURL, isLocalFile, rtspPort)
+	if !matched || got == cred {
 		return "", false
 	}
 	for _, c := range cameras {
@@ -132,14 +166,15 @@ func MatchCamera(rawURL string, isLocalFile *bool, rtspPort int, cameras []Camer
 }
 
 // MatchLegacy は、MatchCamera では一致しないが、path が今までの1段の形（カメラの id だけ）に
-// 一致するメディアソースの URL を、そのカメラの id に照合する。app があるとき、MediaMTX にその path
-// がないので映らない、古い URL を見つけるための照合。app が空なら Path と id が同じなので、いつも一致しない。
-func MatchLegacy(rawURL string, isLocalFile *bool, rtspPort int, cameras []CameraPath) (id string, ok bool) {
-	if _, matched := MatchCamera(rawURL, isLocalFile, rtspPort, cameras); matched {
+// 一致し、資格情報が cred と同じメディアソースの URL を、そのカメラの id に照合する。app があるとき、
+// MediaMTX にその path がないので映らない、古い URL を見つけるための照合。app が空なら Path と id が
+// 同じなので、いつも一致しない。
+func MatchLegacy(rawURL string, isLocalFile *bool, rtspPort int, cameras []CameraPath, cred Credentials) (id string, ok bool) {
+	path, got, matched := parseTarget(rawURL, isLocalFile, rtspPort)
+	if !matched || got != cred {
 		return "", false
 	}
-	path := urlPath(rawURL, isLocalFile, rtspPort)
-	if path == "" {
+	if _, isCamera := MatchCamera(rawURL, isLocalFile, rtspPort, cameras, cred); isCamera {
 		return "", false
 	}
 	for _, c := range cameras {

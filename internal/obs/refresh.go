@@ -146,7 +146,7 @@ func (r *refresher) read(ctx context.Context) (*scenemap.Map, error) {
 	if r.legacy {
 		return readSceneListOnly(ctx, r.req, true)
 	}
-	return readSceneMap(ctx, r.req, r.w.cameraPaths(), r.w.cfg.RTSPPort)
+	return readSceneMap(ctx, r.req, r.w.cameraPaths(), r.w.cfg.RTSPPort, r.w.credentials())
 }
 
 // applySettings は、届いた InputSettingsChanged のうち、地図で ffmpeg_source とわかっている入力のものだけを、
@@ -162,8 +162,8 @@ func (r *refresher) applySettings() {
 		if !ok {
 			continue
 		}
-		id, legacy := matchInputSettings(e.settings, r.w.cameraPaths(), r.w.cfg.RTSPPort)
-		if id == in.CameraID && legacy == in.LegacyCameraID {
+		match := matchInputSettings(e.settings, r.w.cameraPaths(), r.w.cfg.RTSPPort, r.w.credentials())
+		if match.id == in.CameraID && match.legacy == in.LegacyCameraID && match.stale == in.StaleCameraID {
 			continue
 		}
 		if next == nil {
@@ -171,13 +171,18 @@ func (r *refresher) applySettings() {
 			cp.Inputs = maps.Clone(r.cur.Inputs)
 			next = &cp
 		}
-		next.Inputs[e.uuid] = scenemap.Input{Name: in.Name, CameraID: id, LegacyCameraID: legacy}
+		next.Inputs[e.uuid] = scenemap.Input{Name: in.Name, CameraID: match.id, LegacyCameraID: match.legacy, StaleCameraID: match.stale}
 	}
 	if next == nil {
 		return
 	}
 	r.cur = next
 	r.w.emitMap(r.ep, next)
+}
+
+// credentials は、メディアソースの URL の照合に使う、今の設定の読み取りの資格情報。
+func (w *WS) credentials() scenemap.Credentials {
+	return scenemap.Credentials{User: w.cfg.ReadUser, Pass: w.cfg.ReadPass}
 }
 
 func (w *WS) cameraPaths() []scenemap.CameraPath {

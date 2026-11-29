@@ -49,6 +49,23 @@ func TestOBSInputURLRewriteUsesCameraMapAndClearsMarkerAfterSuccess(t *testing.T
 	}
 }
 
+// 読み取りのパスワードを作り直した（regenerate read）あと、OBS のメディアソースは古いパスワードのまま
+// 地図ではソースと数えない（StaleCameraID）。書き換えは path で探すので、その入力も書き換えの対象になる。
+func TestOBSInputURLRewriteFindsStaleCredentialInputByPath(t *testing.T) {
+	const newURL = "rtsp://reader:new@host/live/cam1"
+	a := &App{obsInputURLs: map[string]string{"cam1": newURL}, updateOBSInput: true}
+	f := &fakeMediaURLWriter{}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
+		"uuid-stale": {Name: "メイン", StaleCameraID: "cam1"}, "uuid-other": {StaleCameraID: "cam2"},
+	}}})
+	if len(f.calls) != 1 || f.calls[0] != [2]string{"uuid-stale", newURL} {
+		t.Fatalf("writes = %v", f.calls)
+	}
+	if a.updateOBSInput || a.obsInputWarning.Load().Code != "" {
+		t.Fatalf("marker/warning remains: %+v", a.obsInputWarning.Load())
+	}
+}
+
 func TestOBSInputURLRewriteRetainsMarkerOnAuxFailure(t *testing.T) {
 	const secretURL = "rtsp://user:secret@host/live/cam1"
 	a := &App{obsInputURLs: map[string]string{"cam1": secretURL}}

@@ -188,7 +188,7 @@ func defaults() *Config {
 		},
 		Stream: Stream{App: "live", ReadUser: "obs"},
 		OBS: OBS{
-			Host: "127.0.0.1", Port: 4455, StandbyScene: "Standby", StudioModeHide: StudioHideStandby,
+			Host: "127.0.0.1", Port: 4455, StandbyScene: "", StudioModeHide: StudioHideStandby,
 		},
 		Switch: Switch{AutoEnabled: true, FailKbps: 800, LowSec: 5, RecoverKbps: 1500, RecoverSec: 10, DownSec: 2},
 		Log:    Log{Dir: "logs", KeepDays: 14},
@@ -291,7 +291,7 @@ obs:
   host: 127.0.0.1
   port: 4455
   password: ""               # 空なら認証なしで接続する（OBS 側で認証を無効にしている場合）
-  standby_scene: Standby     # 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。既定値は Standby。カメラのメディアソースは OBS から自動で調べる（cameras の id ごとに、URL が rtsp://…/<id> のメディアソースを作る）
+  standby_scene: ""          # 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。空なら選んでいない（管理ページのシーン切替で OBS のシーンから選ぶ。空の間は、待機シーンへの自動の切替と手動の待機は動かない）。カメラのメディアソースは OBS から自動で調べる（cameras の id ごとに、URL が rtsp://…/<id> のメディアソースを作る）
   scene_fallbacks: []        # シーンごとの待機先（書かないシーンは standby_scene へ逃がす）。元のシーンが悪いとき fallback のシーンへ逃がす。fallback に別の行の scene を書けば 3 段以上つなげられる。同じ scene は 1 回だけ、輪にしない、scene に待機シーンは書けない。名前は OBS の実名のまま（前後の空白も含む）
   #  - scene: シーン1
   #    fallback: シーン2
@@ -534,9 +534,7 @@ func (c *Config) validate(old *Config) error {
 	}
 
 	// シーン名
-	if c.OBS.StandbyScene == "" {
-		add("obs.standby_scene", i18n.New("config.validation_06"))
-	}
+	// obs.standby_scene は空を許す（選んでいない。OBS に待機シーンがないときと同じに扱う。core の spec v2.19）
 	if c.OnStreamStart.Enabled {
 		if c.OnStreamStart.Scene == "" {
 			add("on_stream_start.scene", i18n.New("config.validation_13"))

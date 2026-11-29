@@ -13,6 +13,7 @@ import (
 // valid は検証を通る基準の設定を返す。
 func valid() *Config {
 	c := defaults()
+	c.OBS.StandbyScene = "Standby" // 既定値は空（選んでいない）。他の検査の基準には待機シーンがある設定を使う
 	c.Admin.Password = "adminpass"
 	c.Stream.ReadPass = "readpass1"
 	c.Cameras = []Camera{{ID: "cam1", PublishPass: "publishpass", Name: "メインカメラ", OnBad: "standby"}}
@@ -117,7 +118,19 @@ func TestValidate(t *testing.T) {
 
 		{"read_user any 落ちる", func(c *Config) { c.Stream.ReadUser = "any" }, "stream.read_user"},
 
-		{"standby_scene 空 落ちる", func(c *Config) { c.OBS.StandbyScene = "" }, "obs.standby_scene"},
+		{"standby_scene 空 通る（選んでいない）", func(c *Config) { c.OBS.StandbyScene = "" }, ""},
+		{"standby_scene 空で on_stream_start の scene があれば通る", func(c *Config) {
+			c.OBS.StandbyScene = ""
+			c.OnStreamStart = OnStreamStart{Enabled: true, Scene: "Camera"}
+		}, ""},
+		{"standby_scene 空で scene_fallbacks があれば通る", func(c *Config) {
+			c.OBS.StandbyScene = ""
+			c.OBS.SceneFallbacks = []SceneFallback{{Scene: "A", Fallback: "B"}}
+		}, ""},
+		{"standby_scene 空で on_stream_start 有効の scene 空は落ちる（待機と同じ扱いにしない）", func(c *Config) {
+			c.OBS.StandbyScene = ""
+			c.OnStreamStart = OnStreamStart{Enabled: true, Scene: ""}
+		}, "on_stream_start.scene"},
 		{"standby_scene が監視対象と別 通る", func(c *Config) { c.OBS.StandbyScene = "待機" }, ""},
 		{"on_stream_start 無効なら scene 空でも通る", func(c *Config) { c.OnStreamStart = OnStreamStart{Enabled: false, Scene: ""} }, ""},
 		{"on_stream_start 有効で scene 空 落ちる", func(c *Config) { c.OnStreamStart = OnStreamStart{Enabled: true, Scene: ""} }, "on_stream_start.scene"},
@@ -166,12 +179,12 @@ func TestValidateは違反をすべて集める(t *testing.T) {
 	c := valid()
 	c.Switch.RecoverKbps = 1
 	c.Admin.Password = "short"
-	c.OBS.StandbyScene = ""
+	c.Log.Dir = ""
 	err := c.Validate()
 	if err == nil {
 		t.Fatal("落ちるはず")
 	}
-	for _, f := range []string{"switch.recover_kbps", "admin.password", "obs.standby_scene"} {
+	for _, f := range []string{"switch.recover_kbps", "admin.password", "log.dir"} {
 		if !strings.Contains(err.Error(), f) {
 			t.Errorf("%s が含まれない: %v", f, err)
 		}
@@ -271,7 +284,7 @@ func TestGenerateとLoad(t *testing.T) {
 		t.Error("説明コメントが残っていない")
 	}
 	for _, want := range []string{
-		"# 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。既定値は Standby",
+		"# 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。空なら選んでいない",
 		"# 配信開始時の切替（安全機能）",
 		"# true にすると、配信が始まったときに scene へ切り替える",
 		"# 自動切替。あえて乱れた映像を出したいときに false にする",
@@ -355,7 +368,7 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Admin.Port != 8787 || cfg.Admin.LAN || cfg.GUI.CloseAction != "confirm" || cfg.Switch.FailKbps != 800 || cfg.OBS.StandbyScene != "Standby" || cfg.OnStreamStart.Enabled || !cfg.Switch.AutoEnabled || cfg.Log.KeepDays != 14 {
+		if cfg.Admin.Port != 8787 || cfg.Admin.LAN || cfg.GUI.CloseAction != "confirm" || cfg.Switch.FailKbps != 800 || cfg.OBS.StandbyScene != "" || cfg.OnStreamStart.Enabled || !cfg.Switch.AutoEnabled || cfg.Log.KeepDays != 14 {
 			t.Fatalf("既定値が入っていない: %+v", cfg)
 		}
 	})

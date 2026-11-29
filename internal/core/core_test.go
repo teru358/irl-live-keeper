@@ -944,3 +944,32 @@ func TestSnapshotFallbackWarnings(t *testing.T) {
 		t.Fatalf("warnings = %v", got)
 	}
 }
+
+// 待機シーンを選んでいない（空）間は、status の warnings に「待機シーンが選ばれていません」を出す。
+// 選んでいれば出さない（OBS にない名前は OBS の側の警告で出る）。
+func TestSnapshotStandbyUnsetWarning(t *testing.T) {
+	const ja, en = "待機シーンが選ばれていません。シーン切替で選んでください。", "No standby scene is selected. Choose one in Scene switching."
+	h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "" })
+	h.start()
+	h.connect(true, camera)
+	s := h.waitSnap("待機シーンの警告", func(s Snapshot) bool {
+		return slices.Contains(i18n.Strings(i18n.JA, s.OBS.Warnings), ja)
+	})
+	got := 0
+	for _, w := range s.OBS.Warnings {
+		if i18n.Render(i18n.EN, w) == en {
+			got++
+		}
+	}
+	if got != 1 {
+		t.Fatalf("en の警告の数 = %d: %v", got, i18n.Strings(i18n.EN, s.OBS.Warnings))
+	}
+
+	h2 := newHarness(t, func(*switcher.Config, *Deps) {})
+	h2.start()
+	h2.connect(true, camera)
+	s2 := h2.waitSnap("接続", func(s Snapshot) bool { return s.OBS.Connected })
+	if slices.Contains(i18n.Strings(i18n.JA, s2.OBS.Warnings), ja) {
+		t.Fatalf("待機シーンを選んでいるのに警告: %v", i18n.Strings(i18n.JA, s2.OBS.Warnings))
+	}
+}

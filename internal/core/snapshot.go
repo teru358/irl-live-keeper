@@ -178,6 +178,10 @@ func (c *Core) publish() {
 			s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("fallback.target", "row", strconv.Itoa(w.Index+1), "name", w.Name))
 		}
 	}
+	if c.standbyName == "" {
+		// 待機シーンを選んでいない（空）。名前を選んだのに OBS にない場合は、OBS の側の「シーン …が OBS にありません」で出す
+		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("obs.standby_unset"))
+	}
 	if c.warningMessages != nil {
 		s.OBS.Warnings = append(s.OBS.Warnings, c.warningMessages()...)
 	}

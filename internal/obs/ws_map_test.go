@@ -563,3 +563,40 @@ func TestItemEnabledChangedDuringReloadIsHeld(t *testing.T) {
 func contextWithCancel() (context.Context, context.CancelFunc) {
 	return context.WithCancel(context.Background())
 }
+
+// 読み取りの資格情報が今の設定と違うメディアソースは、地図でソースと数えず（CameraID が空）、警告に出す。
+// パスワードを書き換える InputSettingsChanged（イベントの inputSettings）で、照合し直してソースになる。
+func TestStaleCredentialsInMapAndRematch(t *testing.T) {
+	clk := newFakeClock()
+	h := newMapHarness(t, func(w *WS) {
+		w.clock = clk
+		w.cfg.ReadUser, w.cfg.ReadPass = "reader", "new-secret"
+	})
+	c, _ := lastOf[switcher.OBSConnected](h.awaitConnected(1))
+	waitFor(t, "補助の接続が開く", func() bool { return h.s.accepted() == 2 })
+	waitFor(t, "30秒の待ちが置かれる", func() bool { return clk.pending() >= 1 })
+	// 世界の URL は資格情報なし。path は合うので、ソースにはならず、古い資格情報として出る。
+	for _, id := range []string{"in1", "in2"} {
+		if got := c.Map.Inputs[id]; got.CameraID != "" || got.StaleCameraID == "" {
+			t.Fatalf("%s: %+v", id, got)
+		}
+	}
+	if !hasWarning(h.w, "Cam1 の URL のパスワードが今の設定と違います") {
+		t.Fatalf("警告: %v", h.w.Warnings())
+	}
+	for _, w := range h.w.Warnings() {
+		if strings.Contains(w, "new-secret") || strings.Contains(w, "://") {
+			t.Fatalf("警告に資格情報か URL: %q", w)
+		}
+	}
+	// OBS の URL を新しい資格情報へ書き換えた。
+	h.s.sendEvent(1, "InputSettingsChanged", map[string]any{"inputName": "Cam1", "inputUuid": "in1", "inputSettings": map[string]any{"input": "rtsp://reader:new-secret@127.0.0.1:8554/cam1", "is_local_file": false}})
+	waitFor(t, "SceneMapChanged", func() bool { return h.mapChanges() == 1 })
+	m, _ := lastOf[switcher.SceneMapChanged](h.events())
+	if got := m.Map.Inputs["in1"]; got.CameraID != "cam1" || got.StaleCameraID != "" {
+		t.Fatalf("in1: %+v", got)
+	}
+	if hasWarning(h.w, "Cam1 の URL のパスワードが") {
+		t.Fatalf("書き換えたのに警告が残る: %v", h.w.Warnings())
+	}
+}

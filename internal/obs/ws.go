@@ -51,6 +51,9 @@ type Config struct {
 	Cameras []CameraConfig
 	// RTSPPort は MediaMTX の RTSP のポート。メディアソースの URL のポートと照合する。
 	RTSPPort int
+	// ReadUser と ReadPass は、メディアソースの URL の資格情報の照合に使う（stream.read_user・read_pass）。
+	// 値はログにも警告にも出さない。
+	ReadUser, ReadPass string
 }
 
 const (

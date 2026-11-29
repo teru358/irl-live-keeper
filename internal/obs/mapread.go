@@ -120,7 +120,7 @@ const ffmpegSource = "ffmpeg_source"
 // 見つけたグループごとの GetGroupSceneItemList（見つけた順。グループは何か所に出ても1回）、
 // GetInputList（ffmpeg_source）、入力ごとの GetInputSettings。どれか1つでも失敗したら、全体が失敗。
 // ctx が終わったら、次の要求を送らずに戻る。
-func readSceneMap(ctx context.Context, req mapRequester, cameras []scenemap.CameraPath, rtspPort int) (*scenemap.Map, error) {
+func readSceneMap(ctx context.Context, req mapRequester, cameras []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials) (*scenemap.Map, error) {
 	m, list, err := readCollectionAndScenes(ctx, req, false)
 	if err != nil {
 		return nil, err
@@ -195,8 +195,8 @@ func readSceneMap(ctx context.Context, req mapRequester, cameras []scenemap.Came
 		if err != nil {
 			return nil, fmt.Errorf("GetInputSettings: %w", err)
 		}
-		id, legacy := matchInputSettings(st.InputSettings, cameras, rtspPort)
-		m.Inputs[in.InputUuid] = scenemap.Input{Name: in.InputName, CameraID: id, LegacyCameraID: legacy}
+		match := matchInputSettings(st.InputSettings, cameras, rtspPort, cred)
+		m.Inputs[in.InputUuid] = scenemap.Input{Name: in.InputName, CameraID: match.id, LegacyCameraID: match.legacy, StaleCameraID: match.stale}
 	}
 	return m, nil
 }
@@ -241,22 +241,28 @@ func readCollectionAndScenes(ctx context.Context, req mapRequester, byName bool)
 	return m, sl.Scenes, nil
 }
 
+// inputMatch は入力の設定の照合の結果。id は path と資格情報が一致したカメラ、legacy は path が今までの
+// 1段の形（id だけ）で資格情報が一致したカメラ、stale は path は合うが資格情報が違う（またはない）カメラ。
+type inputMatch struct{ id, legacy, stale string }
+
 // matchInputSettings は入力の設定（GetInputSettings か InputSettingsChanged の inputSettings）を
-// カメラに照合する。id は path が一致したカメラ、legacy は path が今までの1段の形（id だけ）のカメラ。
-// is_local_file は、なければ既定（true）なので対象にならない。
-func matchInputSettings(settings map[string]any, cameras []scenemap.CameraPath, rtspPort int) (id, legacy string) {
+// カメラに照合する。is_local_file は、なければ既定（true）なので対象にならない。
+func matchInputSettings(settings map[string]any, cameras []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials) inputMatch {
 	url, _ := settings["input"].(string)
 	var local *bool
 	if v, ok := settings["is_local_file"].(bool); ok {
 		local = &v
 	}
-	if id, ok := scenemap.MatchCamera(url, local, rtspPort, cameras); ok {
-		return id, ""
+	if id, ok := scenemap.MatchCamera(url, local, rtspPort, cameras, cred); ok {
+		return inputMatch{id: id}
 	}
-	if id, ok := scenemap.MatchLegacy(url, local, rtspPort, cameras); ok {
-		return "", id
+	if id, ok := scenemap.MatchLegacy(url, local, rtspPort, cameras, cred); ok {
+		return inputMatch{legacy: id}
 	}
-	return "", ""
+	if id, ok := scenemap.MatchStale(url, local, rtspPort, cameras, cred); ok {
+		return inputMatch{stale: id}
+	}
+	return inputMatch{}
 }
 
 // cameraWarnings は、メディアソースが見つからないカメラの警告（設定の順）と、URL が古い1段の形の
@@ -290,7 +296,15 @@ func cameraWarnings(cameras []CameraConfig, m *scenemap.Map) []i18n.Msg {
 		}
 	}
 	sort.Slice(legacy, func(i, j int) bool { return i18n.Render(i18n.JA, legacy[i]) < i18n.Render(i18n.JA, legacy[j]) })
-	return append(out, legacy...)
+	// 資格情報が今の設定と違うメディアソース。パスワードの値も URL も出さない。
+	var stale []i18n.Msg
+	for _, in := range m.Inputs {
+		if in.StaleCameraID != "" {
+			stale = append(stale, i18n.New("obs.stale_credentials", "name", in.Name))
+		}
+	}
+	sort.Slice(stale, func(i, j int) bool { return i18n.Render(i18n.JA, stale[i]) < i18n.Render(i18n.JA, stale[j]) })
+	return append(append(out, legacy...), stale...)
 }
 
 // cameraPath は照合に使う path。Path が空なら ID。
