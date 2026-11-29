@@ -49,7 +49,7 @@ test('aria-invalid: "true" while the field has an error; the user changing the f
 });
 test('aria-invalid is on the input and on the select, and set() takes the error of the changed field away',()=>{
  const src=read('app/settings.js');
- assert.equal((src.match(/aria-invalid=\$\{fieldInvalid\(s\.errors,path\)\|\|nothing\}/g)||[]).length,2);
+ assert.equal((src.match(/aria-invalid=\$\{fieldInvalid\(s\.errors,path\)\|\|nothing\}/g)||[]).length,3);
  assert.match(src,/<select id=\$\{id\}[^>]*aria-invalid=/);
  assert.match(src,/aria-describedby=\$\{id\+'-error'\} aria-invalid=\$\{fieldInvalid\(s\.errors,path\)\|\|nothing\} @input=/);
  assert.match(src,/function set\(path,value\)\{update\(s=>\{clearNotice\(s\);clearFieldError\(s,path\);/);

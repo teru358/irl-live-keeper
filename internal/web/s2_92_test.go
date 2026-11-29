@@ -192,14 +192,13 @@ func TestWordingIsUnified(t *testing.T) {
 	ja, _ := uiTables(t)
 	for key, want := range map[string]string{
 		"settings_restart_note": "＊ 保存すると本体が再起動します",
-		"settings_group_stream": "OBS の読み取り",
 		"setting_stream":        "OBS の読み取り",
 		"settings_restart":      "本体を再起動する",
 		"sender_endpoint":       "アドレス",
 		"setting_host":          "アドレス",
-		"setting_publish_host":  "送信用アドレス",
+		"setting_publish_host":  "送信先のアドレスの指定",
 		"setting_obs_read_host": "OBS 用アドレス",
-		"sender_address":        "送り先のアドレス",
+		"sender_address":        "送信先のアドレス（この PC）",
 		"settings_discard":      "変更を捨てますか？",
 		"src_discard":           "変更を捨てますか？",
 	} {

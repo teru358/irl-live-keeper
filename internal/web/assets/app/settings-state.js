@@ -1,6 +1,44 @@
-export const groups={stream:['stream'],obs:['obs','on_stream_start'],admin:['admin','mediamtx'],other:['gui','log','language']};
-export const dirty=s=>!!s.data&&JSON.stringify(s.values)!==s.baseline;
-export function fieldGroup(path,locations){const p=path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]');if(locations?.[p])return locations[p].group;if(p.startsWith('cameras'))return 'camera';if(p.startsWith('switch.')||['mediamtx.rtmp_enabled','mediamtx.srt_enabled','stream.app','stream.publish_host','stream.publish_rtmp_port','stream.publish_srt_port','stream.publish_user','stream.publish_pass'].includes(p))return 'common';if(p.startsWith('on_stream_start.')||p.startsWith('obs.'))return 'obs';return Object.keys(groups).find(g=>groups[g].includes(p.split('.')[0]))||'admin';}
+import {canonValues} from './ports.js';
+// The groups of the settings page (spec v0.50): OBS (the connection, and what OBS reads with), standby (the standby scene, the scene that each scene goes to,
+// the scene at the start of the stream), the admin page, MediaMTX, and the rest. A group lists the top-level blocks that it draws; a block that has
+// leaves in two groups (obs) is drawn by leaf in each (settings.js uses leafGroup).
+export const groups={obs:['obs','stream'],standby:['obs','on_stream_start'],admin:['admin'],mediamtx:['mediamtx'],other:['gui','log','language']};
+const generic=path=>path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]');
+const COMMON=['mediamtx.rtmp_enabled','mediamtx.srt_enabled','stream.app','stream.publish_host','stream.publish_rtmp_port','stream.publish_srt_port','stream.publish_user','stream.publish_pass'];
+export function fieldGroup(path,locations){
+ const p=generic(path);
+ if(locations?.[p])return locations[p].group;
+ if(p.startsWith('cameras'))return 'camera';
+ if(p.startsWith('switch.')||COMMON.includes(p))return 'common';
+ if(p.startsWith('on_stream_start.')||/^obs\.(standby_scene|scene_fallbacks|studio_mode_hide)/.test(p))return 'standby';
+ if(p.startsWith('obs.')||p.startsWith('stream.'))return 'obs';
+ const top=p.split('.')[0];
+ return {admin:'admin',mediamtx:'mediamtx',gui:'other',log:'other',language:'other'}[top]||'admin';
+}
+// The group that draws a leaf or a list (a block that holds leaves of two groups has no one group; it is drawn by its leaves).
+export function leafGroup(path,locations){
+ const p=generic(path);
+ if(locations?.[p])return locations[p].group;
+ const inside=Object.keys(locations||{}).find(k=>k.startsWith(p+'[].')||k.startsWith(p+'.'));
+ return inside?locations[inside].group:fieldGroup(path,locations);
+}
+// Whether a field of the group has the restart mark: the leaves of the values that the group draws, whose mode is 'restart' (the mode that is not known is 'restart' too, as settings.js reads it).
+export function restartMarked(values,locations,modes,group){
+ const leaves=[];
+ (function walk(v,path){
+  if(Array.isArray(v)){v.forEach((x,i)=>walk(x,path+'['+i+']'));return;}
+  if(v&&typeof v==='object'){for(const k of Object.keys(v))walk(v[k],path?path+'.'+k:k);return;}
+  leaves.push(path);
+ })(values||{},'');
+ return leaves.some(path=>leafGroup(path,locations)===group&&(modes?.[generic(path)]||'restart')==='restart');
+}
+// 「未保存」 of the page: the draft differs from the saved values. A publish port that shows the receiving port is not a change (ports.js).
+export function dirty(s){
+ if(!s.data)return false;
+ const receiving=s.data.values?.mediamtx;
+ try{return JSON.stringify(canonValues(s.values,receiving))!==JSON.stringify(canonValues(JSON.parse(s.baseline),receiving));}
+ catch(_){return JSON.stringify(s.values)!==s.baseline;}
+}
 
 // Removed IDs last for this draft only; a new saved baseline permits reuse.
 export function nextCameraID(saved=[],draft=[],removed=[]){

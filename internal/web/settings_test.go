@@ -401,7 +401,7 @@ func TestSettingsFullValuesPreserveFile(t *testing.T) {
 			case "cameras[1].name":
 				req.Values["cameras"].([]any)[1].(map[string]any)["name"] = "Renamed"
 				start, end := strings.Index(original, "cameras:\n"), strings.Index(original, "obs:\n")
-				want = original[:start] + "cameras:\n  - id: cam1\n    publish_pass: publishpass\n    name: メインカメラ\n    on_bad: standby\n  - id: cam2\n    publish_pass: publishpass\n    name: Renamed\n    on_bad: standby\n" + original[end:]
+				want = original[:start] + "cameras:\n  - id: cam1\n    publish_pass: publishpass\n    name: " + c.Cameras[0].Name + "\n    on_bad: standby\n  - id: cam2\n    publish_pass: publishpass\n    name: Renamed\n    on_bad: standby\n" + original[end:]
 				want = strings.ReplaceAll(want, "publish_pass: publishpass", "publish_pass: "+c.Cameras[0].PublishPass)
 			case "none":
 				b.store.CheckPorts = func(*config.Config, *config.Config, []settings.ListeningPort) []settings.PortFailure {

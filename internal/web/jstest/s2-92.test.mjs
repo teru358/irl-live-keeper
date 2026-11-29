@@ -69,24 +69,24 @@ test('the buttons are verbs; adding a camera stays 「追加」; the answers of 
   {settings_save:'保存する',src_save:'保存する',settings_remove:'削除する',src_delete:'削除する',src_edit:'編集する',sender_copy:'コピーする',src_condition:'条件を差し込む',settings_add:'追加',confirm_yes:'はい',confirm_no:'いいえ',settings_reload:'変更を捨てる',settings_restart:'本体を再起動する'});
 });
 test('the words of the page: 本体, 確認, 捨てる, 切替, アドレス, OBS の読み取り',()=>{
- for(const key of ['settings_group_stream','setting_stream'])assert.equal(ui.ja[key],'OBS の読み取り');
+ assert.equal(ui.ja.setting_stream,'OBS の読み取り');
  assert.equal(ui.ja.settings_restart_note,'＊ 保存すると本体が再起動します');
  for(const [key,text] of Object.entries(ui.ja)){
   assert.ok(!/破棄|確かめ|住所/.test(text),key+': '+text);
   assert.ok(!/(?<!配信)アプリ(?!名)/.test(text),key+': '+text);
   assert.ok(!/ホスト(?!名)/.test(text),key+': '+text);
  }
- assert.deepEqual(['setting_host','setting_publish_host','setting_obs_read_host','sender_address','sender_endpoint'].map(tja),['アドレス','送信用アドレス','OBS 用アドレス','送り先のアドレス','アドレス']);
+ assert.deepEqual(['setting_host','setting_publish_host','setting_obs_read_host','sender_address','sender_endpoint'].map(tja),['アドレス','送信先のアドレスの指定','OBS 用アドレス','送信先のアドレス（この PC）','アドレス']);
  assert.deepEqual(['setting_publish_user','setting_read_user','sender_user'].map(tja),['送信用ユーザー名','読み取りユーザー名','ユーザー名']);
 });
 test('English calls the program 「the app」 and reads naturally (D-1 to D-20)',()=>{
  for(const [key,text] of Object.entries(ui.en))assert.ok(!/application|keeper|＊/.test(text),key+': '+text);
- const want={links:'Connection',sender_link:'Publish URL',camera_destination:'Publish URL',setting_admin:'Admin page',setting_low_sec:'Seconds before LOW',setting_down_sec:'Seconds before DOWN',
+ const want={links:'Connection',sender_link:'Destination',camera_destination:'Destination',setting_admin:'Admin page',setting_low_sec:'Seconds before LOW',setting_down_sec:'Seconds before DOWN',
   setting_app:'App name',setting_binary:'MediaMTX location',setting_dir:'Log folder',loss:'Loss',editor_close:'Close',setting_option_auto:'Auto',theme_auto:'Auto',
   settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',src_line:'Connection',settings_saved:'Saving…'};
  for(const [key,text] of Object.entries(want))assert.equal(ui.en[key],text,key);
- // the same section is named alike on every side
- assert.equal(ui.en.settings_group_stream,ui.en.setting_stream);
+ // the groups of the settings are named by their own words (spec v0.50: OBS, standby, admin page, MediaMTX, other)
+ assert.deepEqual(['obs','standby','admin','mediamtx','other'].map(g=>ui.en['settings_group_'+g]),['OBS','Standby','Admin page','MediaMTX','Other']);
  assert.ok(!/ $/.test(ui.en.settings_lan_notice)&&!/ $/.test(ui.ja.settings_lan_notice));
 });
 
@@ -137,7 +137,8 @@ test('the note of the restart is written once on a page, and the mark is the tex
  assert.equal(settings.split("t('settings_restart_note')").length-1,1);
  // it is outside the loop over the groups (the cameras page shows two groups at once)
  assert.ok(settings.indexOf("t('settings_restart_note')")>settings.indexOf('Object.entries(groups).map(entry=>groupView(s,entry))'));
- assert.ok(/groupView\(s,entry\)\):''}\$\{s\.data\?html`<p class="settings-note">\$\{t\('settings_restart_note'\)\}<\/p>`:''\}/.test(settings));
+ // S2-108: on the settings page it is there only while the open group has a field with the mark (restartMarked); the cameras page always has it
+ assert.ok(/groupView\(s,entry\)\):''}\$\{restartNote\(s\)\?html`<p class="settings-note">\$\{t\('settings_restart_note'\)\}<\/p>`:''\}/.test(settings));
  assert.ok(!settings.includes('＊'));
  assert.equal(ui.ja.settings_restart_mark,'＊');assert.equal(ui.en.settings_restart_mark,'*');
 });

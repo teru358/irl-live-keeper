@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/teru358/irl-live-keeper/internal/i18n"
 )
 
 func ip(v int) *int { return &v }
@@ -248,14 +250,14 @@ func TestLoadの古いobsの項目(t *testing.T) {
 
 func TestGenerateのカメラと受付(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	cfg, err := Generate(path)
+	cfg, err := GenerateFor(path, i18n.JA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Cameras) != 1 || cfg.Cameras[0] != (Camera{PublishPass: cfg.Cameras[0].PublishPass, ID: "cam1", Name: "メインカメラ", OnBad: "standby"}) {
+	if len(cfg.Cameras) != 1 || cfg.Cameras[0] != (Camera{PublishPass: cfg.Cameras[0].PublishPass, ID: "cam1", Name: "カメラ1", OnBad: "standby"}) {
 		t.Fatal("unexpected camera configuration")
 	}
 	if !cfg.MediaMTX.RTMPEnabled || !cfg.MediaMTX.SRTEnabled {
@@ -265,7 +267,7 @@ func TestGenerateのカメラと受付(t *testing.T) {
 	for _, want := range []string{
 		"cameras:",
 		"id: cam1",
-		"name: メインカメラ",
+		"name: カメラ1",
 		"on_bad: standby",
 		"省略可。書いた項目だけ共通の switch を上書きする",
 		"rtmp_enabled: true",
@@ -283,5 +285,28 @@ func TestGenerateのカメラと受付(t *testing.T) {
 		if strings.Contains(string(raw), gone) {
 			t.Errorf("ひな形に古い項目 %s が残っている", gone)
 		}
+	}
+}
+
+func TestGenerateの最初のカメラの名前は本体の言語(t *testing.T) {
+	for _, c := range []struct {
+		lang i18n.Lang
+		want string
+	}{{i18n.JA, "カメラ1"}, {i18n.EN, "Camera1"}} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		cfg, err := GenerateFor(path, c.lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Cameras[0].Name != c.want {
+			t.Errorf("%s: 名前 %q, want %q", c.lang, cfg.Cameras[0].Name, c.want)
+		}
+		raw, _ := os.ReadFile(path)
+		if !strings.Contains(string(raw), "name: "+c.want+" ") || strings.Contains(string(raw), "メインカメラ") || strings.Contains(string(raw), "__CAM1_NAME__") {
+			t.Errorf("%s: 雛形が合わない", c.lang)
+		}
+	}
+	if FirstCameraName(i18n.JA) != "カメラ1" || FirstCameraName(i18n.EN) != "Camera1" {
+		t.Error("FirstCameraName")
 	}
 }

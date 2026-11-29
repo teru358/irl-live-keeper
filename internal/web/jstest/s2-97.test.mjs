@@ -141,8 +141,8 @@ test('the notice of a reload does not keep the bar stuck; the notice of a save, 
 
 // ---- 5: the names that are read aloud ----
 test('the link to the destination and the buttons of a source say whose they are',()=>{
- assert.equal(ui.ja.sender_link_of.replace('{camera}','カメラ 1（メインカメラ）'),'カメラ 1（メインカメラ）の送り先');
- assert.equal(ui.en.sender_link_of.replace('{camera}','Camera 1 (メインカメラ)'),'Publish URL of Camera 1 (メインカメラ)');
+ assert.equal(ui.ja.sender_link_of.replace('{camera}','カメラ 1（メインカメラ）'),'カメラ 1（メインカメラ）の送信先');
+ assert.equal(ui.en.sender_link_of.replace('{camera}','Camera 1 (メインカメラ)'),'Destination of Camera 1 (メインカメラ)');
  assert.equal(ui.ja.src_delete_of.replace('{name}','夕焼け'),'夕焼けを削除する');
  assert.equal(ui.ja.src_edit_of.replace('{name}','夕焼け'),'夕焼けを編集する');
  assert.equal(ui.en.src_delete_of.replace('{name}','Sunset'),'Delete Sunset');
