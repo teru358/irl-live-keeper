@@ -158,7 +158,7 @@ test('the destination is a link of words only, at the right of the name of the c
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
  assert.match(body('.to-send'),/min-height: 44px/);
  assert.ok(!/border|background/.test(body('.to-send')));
- assert.match(body('.cam'),/grid-template-columns: minmax\(0,1fr\) auto auto/);
+ assert.match(body('.cam'),/grid-template-columns: minmax\(0,1fr\) auto;/);
 });
 
 // ---- the operations of the status page ----

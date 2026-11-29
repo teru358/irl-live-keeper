@@ -7,6 +7,7 @@ get は凍結した値を返す。購読通知と描画は queueMicrotask でま
 notice / senderNotice は操作の知らせ、status は SSE の状況専用。SSE は知らせを変更しない。
 events.js と api.js と store.js は DOM 非依存。
 
+summary.js はヘッダー下の要約の札（番号と状態、LOW は kbps。名前は読み上げ用）と、横に送る行の端の影（data-edge）を担当する。
 shell.js はログイン・初回パスワード・メニュー・テーマ・言語、settings.js は設定と再生成の確認窓、phone.js はスマホ用リンクを担当する。
 入力値と未保存の基準、欄のエラー、操作の知らせは各 store に保持する。入力には live() を使う。
 SSE は設定の状況と保存済み値の再取得だけを扱い、操作の知らせを変更しない。

@@ -31,3 +31,5 @@ import './s2-93.test.mjs';
 import './s2-94.test.mjs';
 
 import './s2-97.test.mjs';
+
+import './s2-98.test.mjs';

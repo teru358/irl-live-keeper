@@ -67,11 +67,13 @@ main h3 { font-size: 17px; line-height: 1.4; font-weight: 700; margin: 24px 0 8p
 .settings-card h4 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; }
 
 /* 中心の一点: カメラの信号の帯 */
-.cam { display: grid; grid-template-columns: minmax(0,1fr) auto auto; column-gap: 12px; row-gap: 6px; align-items: center; }
+/* The name is the first row with the state at its right (the state is outside the name, so it never drops to a line of its own); the rate and the link to the destination are the second row. */
+.cam { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; row-gap: 6px; align-items: center; }
 .cam-name { font-weight: 700; font-size: 18px; word-break: keep-all; overflow-wrap: anywhere; }
 .cam-read { font-size: 15px; color: var(--muted); }
 .cam-read b { color: var(--ink); font-size: 22px; }
-.state { font-weight: 700; font-size: 14px; padding: 1px 8px; border-radius: 6px; margin-left: 8px; border: 2px solid currentColor; }
+.state { font-weight: 700; font-size: 14px; padding: 1px 8px; border-radius: 6px; margin-left: 0; border: 2px solid currentColor; white-space: nowrap; }
+.cam > .state { align-self: start; margin-top: 2px; }
 .cam[data-state="OK"] .state { color: var(--ok); }
 .cam[data-state="LOW"] .state { color: var(--low); }
 .cam[data-state="DOWN"] .state { color: var(--down); }
@@ -125,8 +127,16 @@ dl.facts dd { margin: 0; }
 .cam-read .rate-unit { font-size: 13px; font-weight: 400; }
 
 /* スマホの幅: 上に回線の要約、下にタブ。選んだタブの節だけを出す */
-.summary { display: flex; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; background: var(--bg); position: sticky; top: var(--top-h); z-index: 1; }
-.chip { flex: none; font-size: 14px; padding: 3px 10px; border-radius: 999px; border: 2px solid currentColor; white-space: nowrap; }
+.summary { border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: var(--top-h); z-index: 1; }
+/* The row of labels is one line that is scrolled; the side that has more is faded (data-edge is set by summary.js), and the fade is off at the end of the row. */
+.chips { --fade-start: 0px; --fade-end: 0px; display: flex; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%); }
+.chips::-webkit-scrollbar { display: none; }
+.chips[data-edge~="start"] { --fade-start: 28px; }
+.chips[data-edge~="end"] { --fade-end: 28px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.chip { position: relative; flex: none; font-size: 14px; padding: 3px 10px; border-radius: 999px; border: 2px solid currentColor; white-space: nowrap; }
 .chip[data-state="OK"] { color: var(--ok); }
 .chip[data-state="LOW"] { color: var(--low); border-style: dashed; }
 .chip[data-state="DOWN"] { color: var(--down); border-style: dotted; }
@@ -177,7 +187,8 @@ body.in-standby .standby-banner { display: block; }
 .to-send { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--act); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .to-send:hover { text-decoration: underline; }
 /* メニュー: 上から覆う板。画面の移動は大きな行、今の画面に印 */
-.sheet { position: fixed; left: 0; right: 0; top: var(--top-h); bottom: 0; z-index: 4; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; color: var(--ink); background: var(--bg); padding: 8px 16px 24px; overflow-y: auto; flex-direction: column; gap: 16px; align-items: stretch; }
+.sheet { position: fixed; left: 0; right: 0; top: var(--top-h); bottom: 0; z-index: 4; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; color: var(--ink); background: var(--bg); padding: 8px 16px 24px; overflow-y: auto; flex-direction: column; flex-wrap: nowrap; gap: 16px; align-items: stretch; }
+.sheet > * { flex: none; }
 .sheet[open] { display: flex; }
 .sheet-nav { display: grid; }
 .sheet-nav a { display: block; min-height: 52px; padding: 14px 12px; color: var(--ink); text-decoration: none; font-size: 18px; border-bottom: 1px solid var(--line); }
@@ -198,9 +209,9 @@ body.in-standby .standby-banner { display: block; }
   main { grid-template-columns: 1.2fr 1fr; align-items: start; column-gap: 32px; padding: 24px; }
 }
 
-[hidden]{display:none!important}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}#status{display:contents}#scenes{display:grid;grid-template-columns:1fr 1fr;gap:10px}#cameras{display:grid;gap:22px}h1{font-size:17px;margin:0 auto 0 0}#admin{max-width:1120px;margin:auto}#menu{padding:16px}#menu nav{display:grid}#menu button{background:transparent;border:0;text-align:left;min-height:48px;color:var(--ink)}#menu button[aria-current]{box-shadow:inset 3px 0 var(--ink);font-weight:bold}.sheet-nav button{min-height:52px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);font-size:18px}#actions{display:grid;gap:12px}#login{max-width:400px;margin:48px auto;padding:24px;background:var(--surface);display:grid;gap:16px}input{min-height:48px;max-width:100%}#error,#connection{color:var(--down)}#error{padding:0 16px;margin:8px 0}#error:empty{display:none}.summary{overflow-x:auto;white-space:nowrap}.summary .chip{display:inline-block;margin-right:8px}#sheet .seg{flex-wrap:wrap}#theme-switch{display:flex}#language-switch{display:flex}
+[hidden]{display:none!important}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}#status{display:contents}#scenes{display:grid;grid-template-columns:1fr 1fr;gap:10px}#cameras{display:grid;gap:22px}h1{font-size:17px;margin:0 auto 0 0}#admin{max-width:1120px;margin:auto}#menu{padding:16px}#menu nav{display:grid}#menu button{background:transparent;border:0;text-align:left;min-height:48px;color:var(--ink)}#menu button[aria-current]{box-shadow:inset 3px 0 var(--ink);font-weight:bold}.sheet-nav button{min-height:52px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);font-size:18px}#actions{display:grid;gap:12px}#login{max-width:400px;margin:48px auto;padding:24px;background:var(--surface);display:grid;gap:16px}input{min-height:48px;max-width:100%}#error,#connection{color:var(--down)}#error{padding:0 16px;margin:8px 0}#error:empty,#app-error:empty,#connection:empty{display:none}#sheet .seg{flex-wrap:wrap}#theme-switch{display:flex}#language-switch{display:flex}
 @media(max-width:899px){#menu{display:none}#admin{display:block}main{display:block}.tabbar{z-index:3}body[data-page]:not([data-page="status"]) .tabbar,body[data-page]:not([data-page="status"]) .summary{display:none}}
-@media(min-width:900px){#admin{display:grid;grid-template-columns:180px 1fr}main{display:block}#status{display:grid;grid-template-columns:1.2fr 1fr;gap:28px}#links{grid-column:1;grid-row:1/3}#scene-panel{grid-column:1}#details-panel{grid-column:2;grid-row:1}#ops-panel{grid-column:2;grid-row:2/5}.menu-btn{display:none}.sheet[open]{display:none}#menu{display:flex;flex-direction:column}#menu .logout{margin-top:auto}}
+@media(min-width:900px){#admin{display:grid;grid-template-columns:180px 1fr}main{display:block}#status{display:grid;grid-template-columns:1.2fr 1fr;gap:28px}#links{grid-column:1;grid-row:1/3}#scene-panel{grid-column:1}#details-panel{grid-column:2;grid-row:1}#ops-panel{grid-column:2;grid-row:2/5}.menu-btn{display:none}.sheet[open]{display:none}#menu{display:flex;flex-direction:column;position:sticky;top:var(--top-h);align-self:start;height:calc(100vh - var(--top-h));height:calc(100dvh - var(--top-h));overflow-y:auto}#menu .logout{margin-top:auto}}
 /* 手動の待機の説明と、次の節（注意）の間をあける */
 #manual-hint { margin-bottom: 16px; }
 
@@ -294,7 +305,7 @@ body.in-standby .standby-banner { display: block; }
 .source-cards h3 { margin:0; overflow-wrap:anywhere; }
 .source-url { margin:12px 0; }
 .source-url input { flex:1 1 160px; font-family:monospace!important; }
-@media(max-width:700px) {
+@media(max-width:899px) {
  .source-workspace.horizontal { grid-template-columns:minmax(0,1fr); }
  .source-header { align-items:stretch; }
  .source-header > .source-field, .source-header > .source-actions { flex-basis:100%; }
@@ -319,7 +330,7 @@ body.in-standby .standby-banner { display: block; }
 .source-value-text { font-variant-numeric:tabular-nums; }
 .source-value-row:hover { background:var(--bg); }
 .source-value-row:focus-visible { outline:2px solid var(--act); outline-offset:-2px; }
-@media(max-width:700px) {
+@media(max-width:899px) {
  .source-value-row { grid-template-columns:minmax(0,1fr); gap:4px; }
 }
 #cameras-panel{grid-column:1/-1;min-width:0}#cameras-panel .settings-layout{grid-template-columns:minmax(0,1fr)}#cameras-panel .row{margin-top:20px;flex-wrap:wrap}#cameras-update-label{display:flex;align-items:center;gap:12px;margin:20px 0}
@@ -363,7 +374,7 @@ h2[tabindex="-1"]:focus{outline:none}
 
 /* S2-94: the save row (one place on every group; sticks to the bottom while there is a draft), the restart below a line, the password button under its field. */
 .save-bar{margin:20px 0 0;padding:12px 0;display:grid;gap:8px}
-.save-bar.sticky{position:sticky;bottom:0;z-index:2;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -4px 12px #0002}
+.save-bar.sticky{position:sticky;bottom:0;z-index:2;padding:12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));background:var(--surface);border:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -4px 12px #0002}
 .save-bar-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .save-bar-msg{margin:0;font-weight:700}
 .save-actions{display:flex;flex-wrap:wrap;gap:10px}
@@ -389,3 +400,17 @@ h2[tabindex="-1"]:focus{outline:none}
 .source-page-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
 .source-page-head h2{margin:0}
 .source-test-title{flex:0 0 100%;font-weight:700;color:var(--ink)}
+
+/* S2-98: the safe areas of a phone (a notch at the side in landscape, the home bar at the bottom: viewport-fit=cover in page.html makes env() count). */
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.top{padding-top:max(10px,env(safe-area-inset-top))}
+.tabbar{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.sheet{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+/* A low phone screen (landscape): the header, the summary and the tab bar are smaller, so the page keeps more of the 390px. */
+@media (max-height:480px) and (orientation:landscape) and (max-width:899px) {
+  :root { --top-h: 53px; }
+  .top { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  .chips { padding-top: 4px; padding-bottom: 4px; }
+  .tabbar button { min-height: 48px; }
+  main { padding-bottom: 64px; }
+}
