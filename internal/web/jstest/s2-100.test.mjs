@@ -49,7 +49,7 @@ test('the way of sending is only what the status says it receives now; a camera 
  assert.equal(cardSummary(s,s.values.cameras[0],tja,cameraHeading).state,'DOWN');
 });
 test('a card that is deleted shows 「保存すると削除します」 and 「取り消す」 with no fold',()=>{
- const out=text(pendingCard(html,{id:'cam1',title:'カメラ 1（メイン）',note:tja('settings_remove_pending'),undo(){},undoLabel:'x',undoText:tja('settings_remove_undo')}));
+ const out=text(pendingCard(html,{id:'cam1',title:'カメラ1（メイン）',note:tja('settings_remove_pending'),undo(){},undoLabel:'x',undoText:tja('settings_remove_undo')}));
  assert.match(out,/<section class="settings-card removing" id=camera-cam1>/);
  assert.ok(out.includes('保存すると削除します'));assert.ok(out.includes('>取り消す</button>'));
  assert.ok(!out.includes('<details')&&!out.includes('<summary'));

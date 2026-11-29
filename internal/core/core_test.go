@@ -929,18 +929,18 @@ func TestSnapshotFallbackWarnings(t *testing.T) {
 	h.start()
 	h.connect(true, camera)
 	s := h.waitSnap("警告", func(s Snapshot) bool {
-		return slices.ContainsFunc(i18n.Strings(i18n.JA, s.OBS.Warnings), func(w string) bool { return strings.Contains(w, "scene_fallbacks の 1 行目") })
+		return slices.ContainsFunc(i18n.Strings(i18n.JA, s.OBS.Warnings), func(w string) bool { return strings.Contains(w, "シーンごとの待機先の1行目") })
 	})
 	var got []string
 	for _, w := range i18n.Strings(i18n.JA, s.OBS.Warnings) {
-		if strings.Contains(w, "scene_fallbacks") {
+		if strings.Contains(w, "シーンごとの待機先") {
 			got = append(got, w)
 		}
 	}
 	if !slices.Contains(i18n.Strings(i18n.JA, s.OBS.Warnings), "existing warning") {
 		t.Fatalf("既存の警告が消えた: %v", i18n.Strings(i18n.JA, s.OBS.Warnings))
 	}
-	if len(got) != 2 || !strings.Contains(got[0], "NoSuchScene") || !strings.Contains(got[1], "scene_fallbacks の 2 行目") || !strings.Contains(got[1], "GoneScene") {
+	if len(got) != 2 || !strings.Contains(got[0], "NoSuchScene") || !strings.Contains(got[1], "シーンごとの待機先の2行目") || !strings.Contains(got[1], "GoneScene") {
 		t.Fatalf("warnings = %v", got)
 	}
 }
@@ -948,7 +948,7 @@ func TestSnapshotFallbackWarnings(t *testing.T) {
 // 待機シーンを選んでいない（空）間は、status の warnings に「待機シーンが選ばれていません」を出す。
 // 選んでいれば出さない（OBS にない名前は OBS の側の警告で出る）。
 func TestSnapshotStandbyUnsetWarning(t *testing.T) {
-	const ja, en = "待機シーンが選ばれていません。シーン切替で選んでください。", "No standby scene is selected. Choose one in Scene switching."
+	const ja, en = "待機シーンが選ばれていません。「シーン切替」のページで選んでください。", "No standby scene is selected. Choose one on the Scene switching page."
 	h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "" })
 	h.start()
 	h.connect(true, camera)

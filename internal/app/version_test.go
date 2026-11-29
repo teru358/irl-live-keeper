@@ -40,7 +40,7 @@ func TestVersionInStatusPageAndBanner(t *testing.T) {
 
 	for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
 		text := startupBanner(bannerInfo{AdminURL: "http://127.0.0.1:8787/", Lang: lang})
-		if !strings.HasPrefix(text, "== irl-live-keeper v9.9.9-test ==\n") {
+		if !strings.HasPrefix(text, "== IRL Live Keeper v9.9.9-test ==\n") {
 			t.Fatalf("%v banner: %q", lang, text)
 		}
 	}

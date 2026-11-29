@@ -283,7 +283,7 @@ test('the OBS switch: not pressable while streaming, or before a situation of th
  assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',line:'bad',standby:'actual',free:false,custom:''}),{disabled:true,reason:'src_obs_streaming'});
  // already on: it can be turned off
  assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',line:'actual',standby:'actual',free:false,custom:''}),{disabled:false,reason:''});
- assert.equal(ui.ja.src_obs_need_test,'テストの状況を選ぶと、OBS にも映せます。');
+ assert.equal(ui.ja.src_obs_need_test,'テストの状況を選ぶと、OBS にも反映できます。');
  assert.equal(ui.en.src_obs_need_test,'Choose a test situation to show it in OBS too.');
  for(const key of ['src_obs_need_test','src_obs_streaming','menu_close']){assert.ok(ui.ja[key],key);assert.ok(ui.en[key],key);}
  const sources=read('app/sources.js');

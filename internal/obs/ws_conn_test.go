@@ -353,7 +353,7 @@ func hasWarning(w *WS, sub string) bool {
 	return slices.ContainsFunc(w.Warnings(), func(s string) bool { return strings.Contains(s, sub) })
 }
 
-const legacyWarningText = "OBS が古いため、自動の切替と隠す・戻すを止めています"
+const legacyWarningText = "OBS が古いため、自動の切替と、非表示・表示に戻す動きを止めています"
 
 func TestLegacyVersionUsesNamesAsUUIDs(t *testing.T) {
 	s := newAuxServer(t)

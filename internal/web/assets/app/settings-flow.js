@@ -1,5 +1,5 @@
 // DOM-free steps of the settings page, so that Node can run them with fakes (spec chapters 5 and 7, v0.35).
-import {fieldGroup,dirty,firstErrorPath,PAGES} from './settings-state.js';
+import {fieldGroup,dirty,firstErrorPath,PAGES,settingText,cameraHeading} from './settings-state.js';
 import {projectPage,rebaseDraft} from './settings-pages.js';
 import {setNotice,clearNotice} from './connection.js';
 import {openFieldFolds} from './camera-fold.js';
@@ -27,13 +27,22 @@ export function receiveErrors(s,{errors,message,network}){
  if(first){s.group=fieldGroup(first,s.data?.field_locations);openFieldFolds(s,s.errors);}
  s.carryErrors=!s.data;
 }
+// The fields whose drafts were dropped (paths such as 'switch.fail_kbps', 'cameras[cam1].name') in the words of the screen: the name of the field,
+// and for a field of a camera the name of the camera first (「サブカメラ（cam2） — 名前」), as the confirmation window says it.
+export function conflictNames(paths,cameras,t){
+ return paths.map(path=>{
+  const match=path.match(/^cameras\[(cam[1-8])\]/),key=path.replace(/\[(?:\d+|cam[1-8])\]/g,'').split('.').pop();
+  const camera=match&&(cameras||[]).find(c=>c.id===match[1]);
+  return (match?cameraHeading(camera||{id:match[1]},t)+' — ':'')+settingText(t,path,key);
+ });
+}
 // The settings that were read, put into the page state. A read in the background puts the draft written meanwhile on the
 // new saved values (rebaseDraft); a read the user asked for replaces the draft.
 export function applyLoaded(s,{data,scenes,page,background,t,normalize}){
  const fresh=normalize(projectPage(data.values,page,data.field_locations));
  const rebased=background&&s.data?rebaseDraft(JSON.parse(s.baseline),s.values,fresh):{values:fresh,conflicts:[]};
  s.data=data;s.values=rebased.values;s.baseline=JSON.stringify(fresh);
- if(rebased.conflicts.length)s.notice=t('settings_conflicts')+' '+rebased.conflicts.join(', ');
+ if(rebased.conflicts.length)s.notice=t('settings_conflicts')+' '+conflictNames(rebased.conflicts,data.values?.cameras,t).join(t('list_separator'));
  s.scenes=scenes;
  if(!s.carryErrors)s.errors={};
  s.carryErrors=false;

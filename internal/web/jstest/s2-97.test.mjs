@@ -126,7 +126,7 @@ test('Forward from a page that keeps a draft is asked the same way',()=>{
 test('the notice of a reload does not keep the bar stuck; the notice of a save, a failure and a failed apply do',()=>{
  assert.equal(barSticky({dirty:false,notice:'読み直しました。',quietNotice:'読み直しました。'}),false);
  assert.equal(barSticky({dirty:true,notice:'読み直しました。',quietNotice:'読み直しました。'}),true);
- assert.equal(barSticky({dirty:false,notice:'保存を受け付けました。',quietNotice:'読み直しました。'}),true);
+ assert.equal(barSticky({dirty:false,notice:'保存しています。',quietNotice:'読み直しました。'}),true);
  assert.equal(barSticky({dirty:false,notice:'',quietNotice:'読み直しました。'}),false);
  assert.equal(barSticky({dirty:false,notice:'',applyNotice:'x',quietNotice:'読み直しました。'}),true);
  const f=fakeHTML();
@@ -142,7 +142,7 @@ test('the notice of a reload does not keep the bar stuck; the notice of a save, 
 
 // ---- 5: the names that are read aloud ----
 test('the link to the destination and the buttons of a source say whose they are',()=>{
- assert.equal(ui.ja.sender_link_of.replace('{camera}','カメラ 1（メインカメラ）'),'カメラ 1（メインカメラ）の送信先');
+ assert.equal(ui.ja.sender_link_of.replace('{camera}','カメラ1（メインカメラ）'),'カメラ1（メインカメラ）の送信先');
  assert.equal(ui.en.sender_link_of.replace('{camera}','Camera 1 (メインカメラ)'),'Destination of Camera 1 (メインカメラ)');
  assert.equal(ui.ja.src_delete_of.replace('{name}','夕焼け'),'夕焼けを削除する');
  assert.equal(ui.ja.src_edit_of.replace('{name}','夕焼け'),'夕焼けを編集する');

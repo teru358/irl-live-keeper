@@ -17,7 +17,7 @@ func TestStatusMessageSourcesEnglish(t *testing.T) {
 	sw := i18n.New("switch.start_missing", "scene", "camera")
 	h.core.noteSwitcherError(&switcher.ErrorInfo{At: time.Now(), Localized: sw})
 	messages = append(messages, h.core.lastErr.Message)
-	st := supervisor.Status{LastError: "mediamtx が終了しました", LastMessage: i18n.New("mediamtx.exit")}
+	st := supervisor.Status{LastError: "MediaMTX が終了しました", LastMessage: i18n.New("mediamtx.exit")}
 	h.core.noteMediaMTXError(st.LastError, st.LastMessage)
 	messages = append(messages, h.core.lastErr.Message)
 	if len(messages) != 3 {
@@ -37,8 +37,8 @@ func TestLastErrorNamesTheCamera(t *testing.T) {
 		d.Cameras = []Camera{{ID: "cam1", Name: "Front"}, {ID: "cam2"}}
 	})
 	for _, tc := range []struct{ id, ja, en string }{
-		{"cam1", "Front（cam1）の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Front (cam1) failed three times in a row."},
-		{"cam2", "カメラ 2（cam2）の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Camera 2 (cam2) failed three times in a row."},
+		{"cam1", "Front（cam1）の項目を非表示・表示に戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Front (cam1) failed three times in a row."},
+		{"cam2", "カメラ2（cam2）の項目を非表示・表示に戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Camera2 (cam2) failed three times in a row."},
 	} {
 		h.core.prevSwErr = nil
 		h.core.noteSwitcherError(&switcher.ErrorInfo{At: time.Now(), Localized: i18n.New("switch.item_failed", "camera", tc.id)})

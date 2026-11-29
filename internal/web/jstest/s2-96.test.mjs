@@ -8,7 +8,7 @@ const shell=readFileSync(new URL('../assets/app/shell.js',import.meta.url),'utf8
 const css=readFileSync(new URL('../assets/style.css',import.meta.url),'utf8');
 
 test('the shell shows the version of the body at the end of main',()=>{
- assert.match(shell,/<p id="app-version" class="app-version">irl-live-keeper \$\{boot\.version\|\|"dev"\}<\/p><\/main>/);
+ assert.match(shell,/<p id="app-version" class="app-version">IRL Live Keeper \$\{boot\.version\|\|"dev"\}<\/p><\/main>/);
  assert.ok(shell.indexOf('id="app-version"')>shell.indexOf('id="cameras-panel"'),'after the last panel');
  assert.ok(shell.indexOf('id="app-version"')<shell.indexOf('id="admin"')+shell.slice(shell.indexOf('id="admin"')).indexOf('</main>')+1);
 });

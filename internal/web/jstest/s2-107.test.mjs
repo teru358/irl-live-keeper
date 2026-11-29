@@ -70,7 +70,7 @@ test('English: the row, the value, the band, the chip and the small mark of a sc
  const row=ten('standby'),value=statusFacts(data,ten).standby,band=standbyBanner(data,ten).state,chip=summaryChips({obs:{connected:true,streaming:true,standby:{owner:'auto'}},cameras:[]},ten).find(c=>c.standby)?.text;
  const mark=sceneCard({name:'Wait',kind:'standby',uuid:'x'},data,ten,'en').kindText;
  assert.equal(row,'Standby');
- assert.equal(value,'Auto (return to: Camera)');
+ assert.equal(value,'Auto (return scene: Camera)');
  assert.equal(band,'In standby (auto)');
  assert.equal(chip,band);
  assert.equal(mark,'Standby scene');

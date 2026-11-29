@@ -397,7 +397,7 @@ func TestFBSC_RH(t *testing.T) {
 		}},
 		{"FB-SC-16", func(t *testing.T) {
 			// ON が無効にした F の期待 → 待機以外に到着: 全解除（none）、到着先名と押し直しの last_error。SceneEpoch 不変、再送なし。
-			want := "待機へ切替の前に送った切替が届いたため、" + nameOf(deskScene) + " に移りました。待機にするには、もう一度押してください。"
+			want := "「待機へ切替」の前に送った切替が届いたため、「" + nameOf(deskScene) + "」に移りました。待機にするには、もう一度「待機へ切替」を押してください。"
 			h := newHB(t, fbAD)
 			h.toSAD(1000)
 			h.m.st.Expectations = []Expectation{{ReqID: 77, Scene: deskScene, Purpose: PurposeAutoFail, ConfigEpoch: h.m.st.ConfigEpoch,
@@ -549,7 +549,7 @@ func TestFBOFF_RH(t *testing.T) {
 			h.wantScene(talk)
 			h.wantOwner(OwnerAuto, camera)
 			h.wantStack("A,D")
-			want := nameOf(deskScene) + " の回線が良くないため、" + nameOf(talk) + " に移りました。良くなったら自動で戻ります。"
+			want := "「" + nameOf(deskScene) + "」の回線が良くないため、「" + nameOf(talk) + "」に移りました。良くなったら自動で戻ります。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}
@@ -568,7 +568,7 @@ func TestFBOFF_RH(t *testing.T) {
 			h.wantStack("A,D")
 			h.wantRest("")
 			h.wantLast(deskScene, "A")
-			want := nameOf(deskScene) + " の回線が良くないため、待機のまま、良くなったら自動で戻ります。"
+			want := "「" + nameOf(deskScene) + "」の回線が良くないため、待機のまま、良くなったら自動で戻ります。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want || !le.At.Equal(at(3000)) {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}
@@ -585,7 +585,7 @@ func TestFBOFF_RH(t *testing.T) {
 				t.Fatalf("OFF = %v %v", bs, err)
 			}
 			h.wantStack("A,D")
-			want := nameOf(deskScene) + " にまだ戻れないため、待機のまま、戻れるようになったら自動で戻ります。"
+			want := "「" + nameOf(deskScene) + "」にまだ戻れないため、待機のまま、戻れるようになったら自動で戻ります。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}
@@ -703,7 +703,7 @@ func TestFBOFF_RH(t *testing.T) {
 			h.wantScene(camera)
 			h.wantOwner(OwnerNone, "")
 			h.wantStack("")
-			want := nameOf(deskScene) + " の回線が良くないため、" + nameOf(camera) + " に移りました。"
+			want := "「" + nameOf(deskScene) + "」の回線が良くないため、「" + nameOf(camera) + "」に移りました。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}
@@ -950,7 +950,7 @@ func TestFBRH_extra(t *testing.T) {
 			h.settle(bs[0], 2100)
 			h.wantScene(camera2)
 			h.wantOwner(OwnerNone, "")
-			want := nameOf(deskScene) + " にまだ戻れないため、" + nameOf(camera2) + " に移りました。"
+			want := "「" + nameOf(deskScene) + "」にまだ戻れないため、「" + nameOf(camera2) + "」に移りました。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}
@@ -965,7 +965,7 @@ func TestFBRH_extra(t *testing.T) {
 			bs := h.mustCmd(h.cmdOff(3000))
 			h.outP(bs, "M(T)")
 			h.settle(bs[0], 3100)
-			want := nameOf(deskScene) + " にまだ戻れないため、" + nameOf(talk) + " に移りました。戻れるようになったら自動で戻ります。"
+			want := "「" + nameOf(deskScene) + "」にまだ戻れないため、「" + nameOf(talk) + "」に移りました。戻れるようになったら自動で戻ります。"
 			if le := h.m.Snapshot().LastError; le == nil || le.Msg != want {
 				t.Fatalf("last_error = %+v, want %q", le, want)
 			}

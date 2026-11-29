@@ -166,7 +166,7 @@ func TestMapReadFailureFailsConnectionThenEmptyMapAfterThreeFailures(t *testing.
 	if c.Map == nil || c.Map.Scenes["uuid-live"].Name != "Live" || len(c.Map.Scenes["uuid-live"].Items) != 0 || len(c.Map.Inputs) != 0 {
 		t.Fatalf("シーンの一覧だけの地図のはず: %+v", c.Map)
 	}
-	if !hasWarning(h.w, "シーンの地図を読めない") {
+	if !hasWarning(h.w, "カメラのシーンが分かりません") {
 		t.Errorf("警告がない: %v", h.w.Warnings())
 	}
 	if hasWarning(h.w, "見つかりません") {
@@ -192,7 +192,7 @@ func TestMapReadSuccessResetsFailureCount(t *testing.T) {
 	if c, _ := lastOf[switcher.OBSConnected](evs); len(c.Map.Scenes["uuid-live"].Items) != 2 {
 		t.Fatalf("成功したので、本当の地図のはず: %+v", c.Map)
 	}
-	if hasWarning(h.w, "シーンの地図を読めない") {
+	if hasWarning(h.w, "カメラのシーンが分かりません") {
 		t.Errorf("読めたのに警告が残っている: %v", h.w.Warnings())
 	}
 	// 切れてつなぎ直すとき、失敗の数は0から数える。空の地図でつなぐのは、そこから3回目の失敗のとき。

@@ -54,7 +54,7 @@ URL のコピーは clipboard.js の copyValue（clipboard API、だめなら ex
 ## 設定
 
 settings.js は cameras / switching / settings のページごとに独立した store と確認窓を持つ（switching は spec v0.52 の「シーン切替」。`#switching`、`#switching-panel`・`#switching-confirm`。固定の並びの欄 `switchingLeaves` を1つずつ描き、区分の切り替えはない）。
-GET の field_locations が項目の所属を決め（page は cameras / switching / settings、どのページにも出さない値は `config`。送信先のアドレスの指定と送信用のポートがそれで、config.yaml だけで変える）、settings-pages.js の projectPage で送る値を絞る。
+GET の field_locations が項目の所属を決め（page は cameras / switching / settings、どのページにも出さない値は `config`。送信先のアドレスの指定と送信先のポートがそれで、config.yaml だけで変える）、settings-pages.js の projectPage で送る値を絞る。config.yaml の `stream.publish_host` に書いたアドレスは、カメラのページの「送信先のアドレス」の候補の先頭に並ぶ（この説明は画面に書かない）。
 settings-pages.js の rebaseDraft は新しい保存済み値へ差分を当て直し、カメラは id で照合する。裏の読み直し（load(true)）は、取得の間に入力があっても、
 その下書きを新しい値へ当て直す（settings-flow.js の applyLoaded）。
 keeper-settings-refresh で、保存したページでないほかのページがハッシュを更新する（すぐ反映のときだけ。保存したページは自分で読む）。
@@ -110,7 +110,7 @@ navigation.js（DOM を持たない。window と要素は渡す）が、ペー�
 見出しは、ページの題（h2）が 20px、区分（h3）が 17px、カメラのカード（h4）が 16px。状態の画面の小見出しは 15px の補助の色のまま（`#status h2`）。
 保存の行は save-bar.js の `saveBar`（DOM を持たない）。3つのページで同じ場所、「保存する」「変更を捨てる」の順。この2つのボタンと「保存していない変更があります」は、下書きがある間だけ出す（v0.52。下書きがないときは知らせだけ。知らせの字は `--fs-4`）。下書きか知らせがある間は画面の下に貼り付く（`position: sticky`）。知らせは行の中のボタンの上。「本体を再起動する」は `restartZone` で線の下。「パスワードを作り直す」は、その欄の下（settings.js の `regenerate`）。
 操作の誤りは操作の近く: 状態は main.js の `notice(e, place)` の place（`ops` は「注意」の節、`scenes` はシーンの節、空は上）。ログインはカードの中のボタンの上（`#login-error`、入力欄に `aria-describedby` と `aria-invalid`）。ソースの編集の誤りは「HTML 本文」の見出しの下。
-状態の「注意」は、注意か操作の誤りがあるときだけ出す。「隠したカメラの映像をすべて戻す」は「状態」の欄（OBS・待機・MediaMTX）の下の、字だけの小さなボタン（`.btn-text`）。OBS の接続の案内（`obs-guide.js`。`/api/status` の `obs.password_set` が false で、OBS が未接続のときだけ）は、状態の画面の一番上（`#obs-guide`）。「送り先」はカメラの名前の行の右の字だけのリンク（`<a href="#cameras">`、44px）。
+状態の「注意」は、注意か操作の誤りがあるときだけ出す。「非表示にしたカメラの映像をすべて戻す」は「状態」の欄（OBS・待機・MediaMTX）の下の、字だけの小さなボタン（`.btn-text`）。OBS の接続の案内（`obs-guide.js`。`/api/status` の `obs.password_set` が false で、OBS が未接続のときだけ）は、状態の画面の一番上（`#obs-guide`）。「送信先」はカメラの名前の行の右の字だけのリンク（`<a href="#cameras">`、44px）。
 ソースのプレビューの箱は、おすすめの幅と高さの比（`previewRatio`）。左右の分割では `position: sticky`。
 
 ## アイコンと見た目の変数
@@ -125,7 +125,7 @@ camera-fold.js（DOM を持たない。html は渡す）が、共通の設定・
 始めは全部を畳み、カメラが1台ならそのカードを開く（最初の読み込みだけ。initFold）。開き方は下書きと同じ store に持つので、ページを移っても保たれ、読み直すと始めに戻る。
 自分で開くとき: 「送り先 ›」（main.js の goSender が keeper-camera-open を出し、カードと送り先を開いてそこへ送る）、保存の誤りと欄の誤り（settings-flow.js の failureState / receiveErrors が openFieldFolds を呼び、そのあと focusSettingError がフォーカスする）、「追加」（add がカードを開く）。
 「未保存」の印は、カードは保存済みの行との違い（新しいカードも）、共通の設定は switch（しきい値）の違い（commonUnsaved、cameraUnsaved）。送り方は status の protocol、なければ送り先が先に出すほう（RTMP が使えれば RTMP）。
-カードの中の順は cardKeys（名前、回線が悪いときの動き、切替）、そのあと送り先、線で区切って底の右に「削除する」。ID は見出しの横の小さな字。切替と送り先は同じ `.fold`。
+カードの中の順は cardKeys（名前、回線が悪いときの動き、切替）、そのあと送信先、線で区切って底の右に「削除する」。ID は見出しの横の小さな字。切替と送信先は同じ `.fold`。
 600px 以上で、数の欄とスイッチ（`.settings-field.compact`）を2列（900px 以上は3列）にする。`<section>` は広い画面で block に固定されるので、共通の設定の部分は `<div>`。
 
 ## 手動の待機のボタン

@@ -136,7 +136,7 @@ test('every confirmation has the same form: a title that asks, 「はい」 and 
   for(const key of ['confirm_save','confirm_restart','confirm_regenerate_admin','confirm_regenerate_read','confirm_regenerate_publish','confirm_lan','show_all_confirm','stream_start_title','stream_stop_title','settings_discard','src_discard','src_confirmdelete'])
    assert.ok(ui[lang][key].endsWith(mark),lang+' '+key);
  }
- assert.deepEqual(['confirm_save','confirm_restart','confirm_regenerate_publish','stream_start_title','stream_stop_title'].map(tja),['設定を保存しますか？','本体を再起動しますか？','このカメラの送信用パスワードを作り直しますか？','配信を開始しますか？','配信を終了しますか？']);
+ assert.deepEqual(['confirm_save','confirm_restart','confirm_regenerate_publish','stream_start_title','stream_stop_title'].map(tja),['設定を保存しますか？','本体を再起動しますか？','このカメラの送信先のパスワードを作り直しますか？','配信を開始しますか？','配信を終了しますか？']);
  // the old browser-window texts and the old buttons are gone
  for(const lang of ['ja','en'])for(const key of ['confirm_stop','settings_confirm','settings_accept','settings_lan'])assert.ok(!(key in ui[lang]),lang+' '+key);
  assert.equal(ui.ja.settings_discard,ui.ja.src_discard);assert.equal(ui.en.settings_discard,ui.en.src_discard);
@@ -189,7 +189,7 @@ test('a save that adds or deletes a camera says that every camera loses its rece
  assert.ok(!lines(false,[{path:'cameras[cam1].name'}]).includes('settings_cameras_reset'));
  assert.ok(!lines(false,[{path:'admin.port'}]).includes('settings_cameras_reset'));
  assert.equal(ui.ja.settings_cameras_reset,'全カメラの受信が一度切れます。');
- assert.equal(ui.ja.publish_reset_warning,'MediaMTX が起動し直すので、全カメラの受信が一度切れます。');
+ assert.equal(ui.ja.publish_reset_warning,'MediaMTX が再起動するので、全カメラの受信が一度切れます。');
 });
 
 // ---- the stream button ----
@@ -223,7 +223,7 @@ test('the confirmation of the stream button: the title asks, starting names the 
  assert.deepEqual(streamConfirm('stream/start',tja).lines,[]);
  const stop=streamConfirm('stream/stop',tja);
  assert.deepEqual([stop.title,stop.lines,stop.danger,stop.yesClass,stop.focus,stop.yesLabel,stop.noLabel],['配信を終了しますか？',['視聴者の映像が切れます。'],false,'btn primary','no','はい','いいえ']);
- assert.equal(streamConfirm('stream/start',ten,'Live').lines[0],'OBS will switch to the scene “Live”.');
+ assert.equal(streamConfirm('stream/start',ten,'Live').lines[0],'OBS will switch to the scene "Live".');
  assert.equal(streamConfirm('stream/stop',ten).title,'Stop streaming?');
  // a scene name that has $& in it is put in as it is
  assert.equal(streamConfirm('stream/start',tja,'$&-$1').lines[0],'OBS は「$&-$1」のシーンに切り替わります。');
@@ -306,9 +306,9 @@ test('the camera card: a red 削除 that names its camera, and a pending card wi
  // other rows that are deleted (the scene fallbacks) are red too
  assert.match(settings,/<fieldset class="settings-card"><legend>[^]*?<button type="button" class="btn stop" @click=\$\{\(\)=>remove\(i\)\}>/);
  const names=(t,camera)=>[t('settings_remove_camera').replace('{camera}',camera),t('settings_remove_pending')];
- assert.deepEqual(names(tja,'カメラ 2（サブカメラ）'),['カメラ 2（サブカメラ）を削除する','保存すると削除します']);
+ assert.deepEqual(names(tja,'カメラ2（サブカメラ）'),['カメラ2（サブカメラ）を削除する','保存すると削除します']);
  assert.equal(ui.ja.settings_remove_undo,'取り消す');
- assert.equal(ui.en.settings_remove_camera.replace('{camera}','Camera 2 (Sub)'),'Remove Camera 2 (Sub)');
+ assert.equal(ui.en.settings_remove_camera.replace('{camera}','Camera 2 (Sub)'),'Delete Camera 2 (Sub)');
 });
 
 test('a foreground read and a finished save clear the pending removals',async()=>{

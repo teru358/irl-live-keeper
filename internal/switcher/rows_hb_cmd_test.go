@@ -98,7 +98,7 @@ func TestHBHiddenWriteFailed(t *testing.T) {
 			b := h.hide(1000)
 			h.proceed(b, 1100, kx, false)
 			h.ev(HiddenWriteFailed{At: at(1150), BatchID: b.BatchID})
-			h.wantErrContains("隠した項目を記録できないため、隠すのを止めました")
+			h.wantErrContains("非表示にした項目を記録できないため、非表示にするのを止めました")
 		}},
 		{"HB-HW-03", func(t *testing.T) {
 			h := newHB(t)

@@ -67,6 +67,14 @@ func Render(lang Lang, m Msg) string {
 			if child, ok := v.(Msg); ok {
 				return Render(lang, child)
 			}
+			// A list of messages is a bulleted list: the lines are joined for the "  - " that comes before the first one.
+			if list, ok := v.([]Msg); ok {
+				lines := make([]string, len(list))
+				for i, child := range list {
+					lines[i] = Render(lang, child)
+				}
+				return strings.Join(lines, "\n  - ")
+			}
 			return fmt.Sprint(v)
 		}
 		return p

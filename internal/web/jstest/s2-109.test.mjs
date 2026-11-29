@@ -153,7 +153,7 @@ test('the settings page: 管理ページ, OBS, MediaMTX, その他 (in this orde
  }
  assert.deepEqual(groups.mediamtx,['mediamtx','stream']);
  // the heading 「OBS の読み取り」 is not drawn over the app name
- assert.match(read('app/settings.js'),/const headingOf=\(g,k\)=>g==='mediamtx'&&k==='stream'\?'':t\('setting_'\+k\);/);
+ assert.match(read('app/settings.js'),/const headingOf=\(g,k\)=>g==='mediamtx'&&k==='stream'\|\|k==='language'\?'':t\('setting_'\+k\);/);
  assert.match(read('app/settings.js'),/mediamtx:\['binary','rtmp_enabled','rtmp_port','srt_enabled','srt_port','rtsp_port','api_port'\]/);
  assert.equal(tja('setting_rtmp_port'),'RTMP 受付ポート');assert.equal(tja('setting_srt_port'),'SRT 受付ポート');
  assert.ok(ten('setting_rtmp_port')&&ten('setting_srt_port'));
@@ -177,7 +177,7 @@ test('the bar after a save: with no draft there is neither 「保存する」 no
   const out=text(saveBar(html,{page,dirty:false,busy:false,notice:'保存して反映しました。',t:tja,onSave(){},onReload(){}}));
   assert.ok(out.includes('保存して反映しました。'),page);
   assert.ok(!out.includes('保存する')&&!out.includes('変更を捨てる')&&!out.includes(page+'-save')&&!out.includes(page+'-reload'),page);
-  const accepted=text(saveBar(html,{page,dirty:false,busy:false,notice:'保存を受け付けました。',t:tja,onSave(){},onReload(){}}));
+  const accepted=text(saveBar(html,{page,dirty:false,busy:false,notice:'保存しています。',t:tja,onSave(){},onReload(){}}));
   assert.ok(!accepted.includes('保存する')&&!accepted.includes('変更を捨てる'),page);
   const draft=text(saveBar(html,{page,dirty:true,busy:false,notice:'',t:tja,onSave(){},onReload(){}}));
   assert.ok(draft.includes('>保存する<')&&draft.includes('>変更を捨てる<')&&draft.includes(page+'-save')&&draft.includes(page+'-reload'),page);

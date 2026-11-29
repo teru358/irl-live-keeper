@@ -95,29 +95,34 @@ func Build(s app.WindowState, dark bool) Model {
 			}
 			protocol := ""
 			if cam.Protocol != "" {
-				protocol = " (" + strings.ToUpper(cam.Protocol) + ")"
+				protocol = "（" + strings.ToUpper(cam.Protocol) + "）"
+				if s.Language != i18n.JA {
+					protocol = " (" + strings.ToUpper(cam.Protocol) + ")"
+				}
 			}
 			add(fmt.Sprintf("%s %s  ● %s  %s kbps%s", t("links"), i18n.CameraName(s.Language, cam.ID, cam.Name), cam.State, groupedKbps(cam.Kbps), protocol), c)
 		}
 		c := 2
-		state := t("offline")
+		// The same words as the status page of the admin page (spec v0.60: 接続中 / 未接続).
+		state := t("state_not_connected")
 		if v.OBS.Connected {
 			c = 0
-			state = t("connected")
+			state = t("state_connected")
 		}
 		stream := t("not_streaming")
 		if v.OBS.Streaming {
 			stream = t("streaming")
 		}
 		add(t("obs")+"  ● "+state+"  "+stream+"  "+v.OBS.Scene, c)
-		owner := v.OBS.Standby.Owner
-		if owner == "" {
-			owner = "none"
+		// The standby row reads like the status page: "自動（戻り先: <シーン>）".
+		kind := t("standby_inactive")
+		if owner := v.OBS.Standby.Owner; owner == "auto" || owner == "manual" {
+			kind = t("standby_kind_" + owner)
+			if v.OBS.Standby.ReturnScene != nil {
+				kind += strings.ReplaceAll(t("standby_return_paren"), "{scene}", *v.OBS.Standby.ReturnScene)
+			}
 		}
-		line := t("standby") + "  " + t(owner)
-		if v.OBS.Standby.ReturnScene != nil {
-			line += " (" + *v.OBS.Standby.ReturnScene + ")"
-		}
+		line := t("standby") + "  " + kind
 		add(line, 3)
 		c = 2
 		if v.MediaMTX == "running" {
@@ -125,7 +130,11 @@ func Build(s app.WindowState, dark bool) Model {
 		} else if v.MediaMTX == "starting" || v.MediaMTX == "restarting" {
 			c = 1
 		}
-		add(t("mediamtx")+"  ● "+t(v.MediaMTX), c)
+		mediamtx := t("state_not_connected")
+		if v.MediaMTX == "running" {
+			mediamtx = t("state_connected")
+		}
+		add(t("mediamtx")+"  ● "+mediamtx, c)
 		if v.LastError != nil {
 			m.Notice = safe(i18n.Render(s.Language, v.LastError.Message))
 		}

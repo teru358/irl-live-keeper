@@ -7,7 +7,7 @@ func TestCameraName(t *testing.T) {
 		lang       Lang
 		name, want string
 	}{
-		{JA, "", "カメラ 8（cam8）"}, {EN, "", "Camera 8 (cam8)"},
+		{JA, "", "カメラ8（cam8）"}, {EN, "", "Camera8 (cam8)"},
 		{JA, "後方", "後方（cam8）"}, {EN, "Rear", "Rear (cam8)"},
 	} {
 		if got := CameraName(tc.lang, "cam8", tc.name); got != tc.want {
