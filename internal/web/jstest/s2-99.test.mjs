@@ -158,12 +158,12 @@ test('every icon is a line drawing like the eye, and is not read',()=>{
  assert.match(icons,/fill="none" stroke="currentColor" stroke-width="2"/);assert.match(eye,/stroke="currentColor" stroke-width="2"/);
  assert.ok(!/https?:\/\//.test(icons.replace(/vendor\/[^']*/,'')));
  const names=[...icons.matchAll(/^ (\w+):svg`/gm)].map(m=>m[1]);
- assert.deepEqual(names.sort(),['cameras','links','operations','scenes','settings','sources','status']);
+ assert.deepEqual(names.sort(),['cameras','links','operations','phone','scenes','settings','sources','status']);
 });
 test('the three bottom tabs and the four menu items (in the phone menu and in the wide menu) have an icon and keep their words',()=>{
  const shell=read('app/shell.js');
  for(const [name,cls,key] of [['links','ti','links'],['scenes','ti','scenes'],['operations','ti','operations']])assert.ok(shell.includes(`\${icon("${name}","${cls}")}\${t("${key}")}`),name);
- for(const [name,key] of [['status','status'],['cameras','settings_cameras'],['sources','sources'],['settings','settings']])assert.equal(shell.split(`\${icon("${name}","ni")}\${t("${key}")}`).length-1,2,name+' in both menus');
+ for(const [name,key] of [['status','status'],['cameras','settings_cameras'],['sources','sources'],['settings','settings'],['phone','phone_open']])assert.equal(shell.split(`\${icon("${name}","ni")}\${t("${key}")}`).length-1,2,name+' in both menus');
  assert.match(shell,/import \{icon\} from '\.\/icons\.js'/);
  // the .ti rule is used now
  assert.match(body('.tabbar .ti'),/width: 24px; height: 24px/);

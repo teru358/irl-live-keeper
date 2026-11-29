@@ -90,7 +90,7 @@ The command prints the `systemctl` steps and the management page URL after regis
 
 ### First start
 
-1. On first start, `config.yaml` is created in the same folder as the app. It starts with one camera, `cam1` (the main camera), and the sender and reader usernames and passwords are generated randomly.
+1. On first start, `config.yaml` is created in the same folder as the app. It starts with one camera, `cam1` (named "Camera1" in an English app, "カメラ1" in a Japanese one), and the sender and reader usernames and passwords are generated randomly.
 2. The management password starts empty. On the same PC, open `http://127.0.0.1:8787/` (or your `admin.port`) in a browser and enter a password of at least 8 characters twice. On Windows, you can start from "Open admin page" in the window. On Linux / macOS, you can also set `admin.password` in `config.yaml` and restart. LAN, VPN and Basic authentication are unavailable until the password is set.
 3. After you log in, continue to "Prepare OBS and sending" below.
 
@@ -99,7 +99,7 @@ The command prints the `systemctl` steps and the management page URL after regis
 1. In OBS, enable the server in "Tools → WebSocket Server Settings". Put its password in the management page's Settings ("OBS" group), or in `obs.password` in `config.yaml`.
 2. Create a standby scene in OBS and put its name in the standby scene field of Settings ("OBS" group), or in `obs.standby_scene` in `config.yaml`. You do not need to list monitored scenes (scenes showing camera video). The app finds them automatically from OBS (scenes containing camera media sources).
    - Give the standby scene an obvious name, such as "⚠Connection standby". This makes it easy to notice in IRL Link when OBS enters standby.
-3. Set the number and names of the cameras in the management page's "Cameras" (or under `cameras` in `config.yaml`; see "Multiple cameras" below). The initial configuration has one camera, `cam1` (the main camera).
+3. Set the number and names of the cameras in the management page's "Cameras" (or under `cameras` in `config.yaml`; see "Multiple cameras" below). The initial configuration has one camera, `cam1` ("Camera1" in an English app, "カメラ1" in a Japanese one).
 4. In OBS, create **one media source per camera** and enter its OBS URL, shown at startup (`rtsp://…/live/<id>`). The media source name is up to you. The app finds a camera's source by matching the URL path to that camera's path (`live/<id>`). If you upgraded from an earlier version (where the path was just `<id>`), change the OBS media source URL once to `…/live/<id>`. The old form will not show video, and `status.warnings` will say “URL is in the old format”.
    - Turn off “Local File” and add `rtsp_transport=tcp` to the FFmpeg options.
    - Enable “Use hardware decoding”. If it is disabled, OBS may fail to keep up with decoding, causing delayed or choppy video. The app log may repeatedly show MediaMTX's `reader is too slow, discarding N frames`. This occurred in a Windows check when two sources read one 720p30 camera. Two or more cameras increase the load further.
@@ -163,12 +163,12 @@ Templates are saved in `sources.yaml` (in the same folder as `config.yaml`), and
 ## Open the management page from outside with Tailscale
 
 1. Install Tailscale on the streaming PC and phone. Connect both with the same account.
-2. In the management page's Settings ("Admin page and MediaMTX" group), turn on "Allow LAN access" and save (or set `admin.lan` to `true` in `config.yaml` and restart the app; the default `admin.port` is `8787`). You need this for the "Open on phone" QR code as well.
+2. In the management page's Settings ("Admin page" group), turn on "Allow LAN access" and save (or set `admin.lan` to `true` in `config.yaml` and restart the app; the default `admin.port` is `8787`). You need this for the "Open on phone" QR code as well.
 3. On the phone, open `http://<streaming PC Tailscale address>:<admin.port>/` in a browser. Log in as `admin` with the management password. Set the password on the streaming PC first.
 
 Do not forward the management page port on your router. Do not expose it directly to the internet. Tailscale VPN traffic is encrypted, but devices connected to the VPN can also view the management password and change settings. VPN requests are treated like requests from LAN devices, so `mediamtx.binary` and `log.dir` cannot be changed.
 
-To send video from an outdoor phone, choose the streaming PC's Tailscale address in "Destination address" at the top of the management page's "Cameras". You can copy each part of the displayed RTMP / SRT URLs.
+To send video from an outdoor phone, choose the streaming PC's Tailscale address in "Destination address (this PC)" at the top of the management page's "Cameras". You can copy each part of the displayed RTMP / SRT URLs.
 
 ## Multiple cameras
 
@@ -177,7 +177,7 @@ On the management page's "Cameras", you can add, delete and edit 1 to 8 cameras 
 ```yaml
 cameras:
   - id: cam1              # URL path. Cameras made on the management page get a free number from cam1 to cam8. 1 to 32 lowercase letters, digits, - or _. Must be unique. Do not change it after creating the camera.
-    name: Main camera     # Display name.
+    name: Camera1         # Display name.
     on_bad: standby       # When the connection is poor: standby (switch to standby scene) / hide (hide this camera's OBS sources).
   - id: cam2
     name: Sub camera

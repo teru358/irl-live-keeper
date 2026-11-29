@@ -488,3 +488,15 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 
 .app-version{margin:var(--s6) var(--s4) var(--s4);font-size:var(--fs-1);color:var(--muted);text-align:right;user-select:text}
 @media(max-width:899px){.app-version{margin-bottom:calc(var(--s8) * 2)}}
+
+/* S2-108: the copy button is at the right of its field, one field a row (44px to press); where the row is too narrow the button goes under the field. */
+.sender-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.sender-row>.password-control,.sender-row>.sender-input{flex:1 1 10em;min-width:0;width:auto}
+.sender-row>.sender-input{display:flex}
+.sender-row>.sender-input input{flex:1;width:100%;min-width:0}
+.sender-table .sender-row .copy{flex:none;margin:0;min-height:var(--h-tap);min-width:var(--h-tap);padding:var(--s2) var(--s3);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer}
+/* The bar of a save that is done: it stops sticking and the notice fades out (no fade under reduced motion). */
+.save-bar.closing .notice{opacity:0;transition:opacity .4s ease}
+@media (prefers-reduced-motion: reduce){.save-bar.closing .notice{transition:none}}
+/* On a phone the name of a field is above it, so that the field and its copy button share the whole width. */
+@media(max-width:599px){.sender-table,.sender-table tbody,.sender-table .sender-field,.sender-table th,.sender-table td{display:block;width:100%;box-sizing:border-box}.sender-table th{padding-bottom:0}.sender-table td{border-bottom:1px solid var(--line)}}

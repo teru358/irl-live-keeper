@@ -74,7 +74,7 @@ test('the common settings are unsaved when a value of their groups differs from 
 test('the common settings have three parts under small headings, in the order of the switch, MediaMTX and the destination',()=>{
  const view=text(commonView(html,{open:false,onToggle(){},unsaved:false,t:tja,parts:[{key:'switch',title:tja('setting_switch'),body:'A'},{key:'mediamtx',title:tja('settings_common_mediamtx'),body:'B'},{key:'stream',title:tja('settings_common_publish'),body:'C'}]}));
  const at=word=>view.indexOf('<h4>'+word+'</h4>');
- assert.ok(at('切替')>0&&at('MediaMTX の受付')>at('切替')&&at('送り先')>at('MediaMTX の受付'));
+ assert.ok(at('切替')>0&&at('MediaMTX の受付')>at('切替')&&at('送信先')>at('MediaMTX の受付'));
  assert.equal(ui.en.settings_common_publish,'Destination');
  for(const key of ['settings_common','settings_common_mediamtx','settings_common_publish']){assert.ok(ui.ja[key]&&ui.en[key],key);}
 });

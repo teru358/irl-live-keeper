@@ -273,7 +273,7 @@ mediamtx:
 cameras:                     # 1〜8台。番号の順に表示する
   - id: cam1                 # cam1〜cam8。重複不可。画面が空いている最小番号を付ける。作ったあとは変更不可
     publish_pass: "*"
-    name: メインカメラ        # 表示名（日本語可）。1〜32 文字
+    name: __CAM1_NAME__        # 表示名（日本語可）。1〜32 文字。初回は本体の言語で、日本語なら カメラ1、英語なら Camera1
     on_bad: standby          # 回線が悪いとき: standby（待機シーンへ送る）/ hide（このカメラのソースを OBS で隠す）
     # switch:                # 省略可。書いた項目だけ共通の switch を上書きする（fail_kbps、low_sec、recover_kbps、recover_sec、down_sec）
     #   fail_kbps: 400
@@ -319,8 +319,22 @@ gui:
 
 // Generate は既定値の config.yaml を path に書き出して読み込み直す。
 // パスワード類はランダムに作る。既にファイルがあるときは上書きせずエラーにする。
+// 最初のカメラの名前は、作るときの本体の言語（language: auto と同じく OS の言語）に合わせる。
 func Generate(path string) (*Config, error) {
-	content := defaultTemplate
+	return GenerateFor(path, i18n.Resolve("auto", i18n.OSLang))
+}
+
+// FirstCameraName は初回に作る cam1 の表示名。日本語なら「カメラ1」、英語なら「Camera1」。
+func FirstCameraName(lang i18n.Lang) string {
+	if lang == i18n.JA {
+		return "カメラ1"
+	}
+	return "Camera1"
+}
+
+// GenerateFor は Generate を、本体の言語 lang で行う。
+func GenerateFor(path string, lang i18n.Lang) (*Config, error) {
+	content := strings.Replace(defaultTemplate, "__CAM1_NAME__", FirstCameraName(lang), 1)
 	for strings.Contains(content, `"*"`) {
 		s, err := randomSecret()
 		if err != nil {

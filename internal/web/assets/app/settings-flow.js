@@ -59,7 +59,7 @@ export const confirmReload=(s,ask,t)=>!dirty(s)||ask(t('settings_discard'));
 // The saved result: restarting to apply means no read now (the application is going away). The settings and
 // the destinations are read again when the status says applied or reverted. Immediate apply reads at once.
 // A restart alone changes no saved value, so the baseline stays.
-export async function finishAccept({action,result,values,preview,updateOBS,t,update,dispatch,load,closeDialog,page,go=()=>{}}){
+export async function finishAccept({action,result,values,preview,updateOBS,t,update,dispatch,load,closeDialog,page,go=()=>{},done=()=>{}}){
  update(x=>{if(action!=='restart'){x.baseline=JSON.stringify(values);x.removedCameraIDs=[];x.removedRows={};}clearNotice(x);x.notice=t(action==='restart'?'settings_restart_accepted':'settings_saved');if(preview.obs_url_changes&&!updateOBS)x.notice=t('settings_pending_urls');});
  closeDialog();
  if(action==='restart'||result.apply==='restart'){
@@ -70,5 +70,34 @@ export async function finishAccept({action,result,values,preview,updateOBS,t,upd
  dispatch('keeper-settings-refresh',page);
  await load();
  update(x=>{x.notice=t('settings_applied');});
+ done(t('settings_applied'));
  return 'applied';
+}
+// The notice of a save that is done, 「保存して反映しました。」, is shown for a few seconds and then the bar is closed (S2-108): it stops sticking and the text fades
+// (CSS, .save-bar.closing; no fade under prefers-reduced-motion), then the notice is gone. The notice that is closing is kept as text (closingNotice), so another
+// notice (a failure, the next edit) is never taken for it. A notice that is replaced or cleared meanwhile (the user edits a field) leaves the timers with nothing to do.
+export const SAVED_BAR_MS=3000,BAR_FADE_MS=400;
+export const barClosing=s=>!!s.notice&&s.notice===s.closingNotice;
+export function createBarCloser({get,update,setTimer=setTimeout,delay=SAVED_BAR_MS,fade=BAR_FADE_MS}){
+ let token=0;
+ return {
+  schedule(text){
+   const mine=++token;
+   update(s=>{s.closingNotice='';});
+   setTimer(()=>{
+    if(mine!==token||get().notice!==text||dirty(get()))return;
+    update(s=>{s.closingNotice=text;});
+    setTimer(()=>{if(mine===token&&get().notice===text)update(s=>{s.notice='';s.noticeNetwork=false;s.closingNotice='';});},fade);
+   },delay);
+  },
+  cancel(){token++;},
+ };
+}
+// A save that restarts the application is answered at once with 「保存を受け付けました。」; when the status says that it was applied, the notice becomes
+// 「保存して反映しました。」 (and the caller closes the bar). Returns true when it did.
+export function restartSaveDone(s,status,t){
+ if(status.apply?.state!=='applied'||s.notice!==t('settings_saved'))return false;
+ s.notice=t('settings_applied');
+ s.noticeNetwork=false;
+ return true;
 }

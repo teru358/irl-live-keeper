@@ -249,7 +249,7 @@ test('the phone window: the buttons are .btn, the fields are .settings-field wit
 });
 test('the address of the destination is a field of the settings form, and its notes are .warn',()=>{
  const main=read('app/main.js');
- assert.match(main,/<div class="settings-field"><label for="camera-address-select">\$\{t\('sender_address'\)\}<\/label><select id="camera-address-select"/);
+ assert.match(main,/<div class="settings-field"><label for="camera-address-select">\$\{t\('sender_address'\)\}<\/label><small class="settings-help" id="camera-address-help">\$\{t\('sender_address_help'\)\}<\/small><select id="camera-address-select"/);
  assert.match(main,/<p class="warn">\$\{s\.senderNotice\}<\/p>/);
  assert.match(main,/\.map\(m=>html`<p class="warn">\$\{m\}<\/p>`\)/);
 });

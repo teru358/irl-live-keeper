@@ -8,6 +8,7 @@ const shapes={
  status:svg`<path d="M2 12h5l3-8 4 16 3-8h5"/>`,
  cameras:svg`<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/>`,
  sources:svg`<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>`,
+ phone:svg`<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>`,
  settings:svg`<path stroke-linejoin="round" d="M10.1 4.9L10.3 2.2L13.7 2.2L13.9 4.9L15.7 5.6L17.7 3.8L20.2 6.3L18.4 8.3L19.1 10.1L21.8 10.3L21.8 13.7L19.1 13.9L18.4 15.7L20.2 17.7L17.7 20.2L15.7 18.4L13.9 19.1L13.7 21.8L10.3 21.8L10.1 19.1L8.3 18.4L6.3 20.2L3.8 17.7L5.6 15.7L4.9 13.9L2.2 13.7L2.2 10.3L4.9 10.1L5.6 8.3L3.8 6.3L6.3 3.8L8.3 5.6Z"/><circle cx="12" cy="12" r="3"/>`,
 };
 export const iconNames=Object.keys(shapes);

@@ -1,6 +1,7 @@
+import {canonStream} from './ports.js';
 // What the camera page folds (spec v0.38, S2-100): the common settings, each camera card, and the switch of each card (DOM-free, so Node can run it).
 // The open state is kept in the draft store (s.fold), so it stays while the pages are changed; a reload starts again from the beginning.
-// The destination of a card is drawn by main.js; its open state stays in its own element (main.js opens it when 「送り先 ›」 brings the user here).
+// The destination of a card is drawn by main.js; its open state stays in its own element (main.js opens it when 「送信先 ›」 brings the user here).
 export const emptyFold=()=>({init:false,common:false,cards:{},sw:{}});
 const fold=s=>s.fold??=emptyFold();
 export const cardOpen=(s,id)=>!!s.fold?.cards?.[id];
@@ -40,10 +41,12 @@ export function openFieldFolds(s,errors){
 }
 const baselineOf=s=>{try{return JSON.parse(s.baseline||'null')||{};}catch(_){return {};}};
 // 「未保存」 of the common settings: a value of the groups that the common settings hold differs from the saved one.
+// A publish port that shows the receiving port is not a change (ports.js).
 export function commonUnsaved(s){
  if(!s.data)return false;
- const base=baselineOf(s);
- return ['switch','mediamtx','stream'].some(k=>JSON.stringify(s.values?.[k])!==JSON.stringify(base[k]));
+ const base=baselineOf(s),receiving=s.data.values?.mediamtx;
+ const of=(values,k)=>k==='stream'?canonStream(values?.[k],receiving):values?.[k];
+ return ['switch','mediamtx','stream'].some(k=>JSON.stringify(of(s.values,k))!==JSON.stringify(of(base,k)));
 }
 // 「未保存」 of one card: a new card, or one whose row differs from the saved row.
 export function cameraUnsaved(s,id){
