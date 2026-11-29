@@ -109,7 +109,7 @@
     "config.validation_17": "Use minimize, confirm or quit (current {a}).",
     "config.validation_18": "Use a value greater than {a}.fail_kbps ({b}) (current {c}).",
     "config.validation_19": "Use 1 or more (current {a}).",
-    "config.validation_20": "Use {a}.low_sec ({b}) or less (current {c}).",
+    "config.validation_20": "Use the seconds before LOW ({b}) or less (current {c}).",
     "config.validation_21": "Use {a} to {b} cameras (current {c}).",
     "config.validation_23": "Use cam1 through cam8 (current {a}).",
     "config.validation_24": "The ID {b} is also used by cameras[{a}].id. Use different IDs.",

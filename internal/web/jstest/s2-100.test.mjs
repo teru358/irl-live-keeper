@@ -28,8 +28,8 @@ test('the heading of a card: 「カメラ N」 and the name, the small ID, the s
  assert.deepEqual(info('cam1'),{title:cameraHeading(saved[0],tja),id:'cam1',state:'LOW',protocol:'SRT',unsaved:false});
  assert.equal(info('cam2').title,cameraHeading({id:'cam2',name:'裏'},tja));
  assert.equal(info('cam2').unsaved,true);
- // a card that is added is unsaved too; a camera that has no status is DOWN
- assert.equal(info('cam3').unsaved,true);assert.equal(info('cam3').state,'DOWN');
+ // a card that is added is unsaved too; a camera that has no status (not saved yet) shows no state
+ assert.equal(info('cam3').unsaved,true);assert.equal(info('cam3').state,'');
  const heading=text(cardHeading(html,info('cam2'),tja));
  assert.match(heading,/^<summary>/);
  assert.match(heading,/<h4 class="card-title">カメラ 2（裏）<\/h4><small class="card-id">cam2<\/small><span class="card-state" data-state=OK><span class="state">OK<\/span><\/span><span class="card-proto">RTMP<\/span><small class="mark-unsaved">未保存<\/small>/);
@@ -37,12 +37,16 @@ test('the heading of a card: 「カメラ N」 and the name, the small ID, the s
  // no button is in a summary (it is the button that folds)
  assert.ok(!/<button|<a /.test(heading));
 });
-test('the way of sending is what the status says; with no connection it is the one the destination shows first',()=>{
- assert.equal(cardProtocol({protocol:'srt'},{rtmp_enabled:true}),'SRT');
- assert.equal(cardProtocol({protocol:'RTMP'},{}),'RTMP');
- assert.equal(cardProtocol({state:'DOWN'},{rtmp_enabled:true,srt_enabled:true}),'RTMP');
- assert.equal(cardProtocol(undefined,{rtmp_enabled:false,srt_enabled:true}),'SRT');
- assert.equal(cardProtocol(undefined,{}),'');
+test('the way of sending is only what the status says it receives now; a camera that is not in the status (added, not saved) shows no state and no way',()=>{
+ assert.equal(cardProtocol({protocol:'srt'}),'SRT');
+ assert.equal(cardProtocol({protocol:'RTMP'}),'RTMP');
+ assert.equal(cardProtocol({state:'DOWN'}),'');
+ assert.equal(cardProtocol(undefined),'');
+ const s={values:{cameras:[{id:'cam1',name:''},{id:'cam3',name:''}]},saved:{cameras:[{id:'cam1',name:''}]},cameraStatus:{cam1:{state:'DOWN'}},fold:emptyFold()};
+ const fresh=cardSummary(s,s.values.cameras[1],tja,cameraHeading);
+ assert.deepEqual([fresh.state,fresh.protocol],['','']);
+ assert.ok(!text(cardHeading(html,fresh,tja)).includes('DOWN'));
+ assert.equal(cardSummary(s,s.values.cameras[0],tja,cameraHeading).state,'DOWN');
 });
 test('a card that is deleted shows 「保存すると削除します」 and 「取り消す」 with no fold',()=>{
  const out=text(pendingCard(html,{id:'cam1',title:'カメラ 1（メイン）',note:tja('settings_remove_pending'),undo(){},undoLabel:'x',undoText:tja('settings_remove_undo')}));

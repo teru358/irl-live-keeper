@@ -581,7 +581,7 @@ func checkThresholds(sw Switch, prefix string, add func(field string, reason i18
 		}
 	}
 	if sw.DownSec > sw.LowSec {
-		add(prefix+".down_sec", i18n.New("config.validation_20", "a", fmt.Sprintf("%s", prefix), "b", fmt.Sprintf("%d", sw.LowSec), "c", fmt.Sprintf("%d", sw.DownSec)))
+		add(prefix+".down_sec", i18n.New("config.validation_20", "b", fmt.Sprintf("%d", sw.LowSec), "c", fmt.Sprintf("%d", sw.DownSec)))
 	}
 }
 

@@ -53,18 +53,15 @@ export function cameraUnsaved(s,id){
  const saved=baselineOf(s).cameras?.find(c=>c.id===id);
  return !saved||JSON.stringify(saved)!==JSON.stringify(row);
 }
-// The way a camera sends: what the status says now; with no connection, the one that its destination shows first (RTMP when it is enabled, else SRT).
-export function cardProtocol(status,mediamtx={}){
+// The way a camera sends: only what the status says it is receiving now (a camera that sends nothing shows no way, so the heading does not read as if it received RTMP).
+export function cardProtocol(status){
  const live=String(status?.protocol||'').toLowerCase();
- if(live==='srt'||live==='rtmp')return live.toUpperCase();
- if(mediamtx.rtmp_enabled)return 'RTMP';
- if(mediamtx.srt_enabled)return 'SRT';
- return '';
+ return live==='srt'||live==='rtmp'?live.toUpperCase():'';
 }
 // What the folded heading of a card shows.
 export function cardSummary(s,row,t,heading){
  const status=s.cameraStatus?.[row.id];
- return {title:heading(row,t),id:row.id,state:status?.state||'DOWN',protocol:cardProtocol(status,s.values?.mediamtx),unsaved:cameraUnsaved(s,row.id)};
+ return {title:heading(row,t),id:row.id,state:status?.state||'',protocol:cardProtocol(status),unsaved:cameraUnsaved(s,row.id)};
 }
 // The order of the fields in a card (audit D-7): the name, what happens when the connection is bad, the switch (a fold); then the destination, and the delete button at the bottom.
 // The ID is in the heading (not a field), so it is left out here.
@@ -72,7 +69,7 @@ export const cardKeys=row=>[...new Set(['name','on_bad','switch',...Object.keys(
 const mark=(html,unsaved,t)=>unsaved?html`<small class="mark-unsaved">${t('settings_unsaved')}</small>`:'';
 // The heading of a folded card: 「カメラ N」 and the name, the small ID, the state, the way of sending, 「未保存」. No button is in it (a summary is the button that folds).
 export function cardHeading(html,info,t){
- return html`<summary><span class="sum-row"><h4 class="card-title">${info.title}</h4><small class="card-id">${info.id}</small><span class="card-state" data-state=${info.state}><span class="state">${info.state}</span></span>${info.protocol?html`<span class="card-proto">${info.protocol}</span>`:''}${mark(html,info.unsaved,t)}</span></summary>`;
+ return html`<summary><span class="sum-row"><h4 class="card-title">${info.title}</h4><small class="card-id">${info.id}</small>${info.state?html`<span class="card-state" data-state=${info.state}><span class="state">${info.state}</span></span>`:''}${info.protocol?html`<span class="card-proto">${info.protocol}</span>`:''}${mark(html,info.unsaved,t)}</span></summary>`;
 }
 // A card that the save deletes does not fold: its heading, 「保存すると削除します」 and 「取り消す」 are always shown.
 export function pendingCard(html,{id,title,note,undo,undoLabel,undoText}){
