@@ -7,8 +7,10 @@
 export const MIN_PASSWORD=8;
 // The key of the text that says what is wrong, or '' when nothing is.
 export const setupProblem=({password,confirmation})=>[...password].length<MIN_PASSWORD?'setup_short':password!==confirmation?'setup_mismatch':'';
-// The person typed in a field of the form (state s is changed): the answer on the screen is cleared only when the form has nothing wrong any more.
-export function typed(s,key,value,setup){
+// The person typed in a field of the form (state s is changed). Only while an answer is on the screen (the button made it), the problem is looked at on every key:
+// no problem: the answer is cleared (once); another problem (「8文字以上」 -> 「一致しない」): the text is replaced; the same problem: the same text is assigned,
+// so the DOM is not touched. Before the button is pressed nothing is shown. t gives the text of a problem key.
+export function typed(s,key,value,setup,t){
  s[key]=value;
- if(setup&&s.error&&!setupProblem(s))s.error='';
+ if(setup&&s.error){const problem=setupProblem(s);s.error=problem?t(problem):'';}
 }

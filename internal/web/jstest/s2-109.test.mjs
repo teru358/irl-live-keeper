@@ -209,35 +209,54 @@ test('the first password: 8 characters (code points) and the same twice; the fir
  assert.equal(tja('setup_short'),'8文字以上にしてください。');assert.equal(ten('setup_short'),'Use at least 8 characters.');
  assert.equal(tja('setup_mismatch'),'入力が一致しません。');
 });
-test('the answer of the first password stays while the person types and clears, and goes once, when the form is right',()=>{
+test('the answer of the first password follows the problem: the same problem leaves the text alone, another one replaces it, none clears it once',()=>{
  // The state of the form after 「パスワードを決める」 was pressed with a wrong form: the answer is written once.
- const s={password:'abcdefgh',confirmation:'abcdefgx',error:'入力が一致しません。'};
- const history=[s.error];
- const type=(key,value)=>{typed(s,key,value,true);history.push(s.error);};
- // typing and clearing in the second field, and in the first: the same text each time (no clear-and-write again)
- type('confirmation','abcdefg');type('confirmation','abcdef');type('confirmation','');type('confirmation','a');
- type('password','abcdefg');type('password','');type('password','abcdefgh');
- assert.ok(history.every(x=>x==='入力が一致しません。'),'it did not change once: '+JSON.stringify(history));
- // when the form is right, it is cleared once; typing more does not bring it back
- type('confirmation','abcdefgh');
- assert.equal(s.error,'');
- type('confirmation','abcdefghi');type('confirmation','abcdefgh');
- assert.equal(s.error,'');
- // a form with no answer on the screen is not given one by typing (the answer is made by the button)
+ const s={password:'abcdefgh',confirmation:'abcdefgx',error:tja('setup_mismatch')};
+ const seen=[];
+ const type=(key,value)=>{typed(s,key,value,true,tja);seen.push(s.error);};
+ // the same problem (mismatch) while typing: the text is the same each time
+ type('confirmation','abcdefgy');type('confirmation','abcdefgz');
+ assert.ok(seen.every(x=>x===tja('setup_mismatch')));
+ // the problem changes to 「8文字以上」: the text is replaced, once, and stays while the person keeps typing short ones
+ seen.length=0;
+ type('password','abcdefg');type('password','abc');type('password','');
+ assert.ok(seen.every(x=>x===tja('setup_short')),JSON.stringify(seen));
+ // and back to 「一致しない」
+ type('password','abcdefgh');assert.equal(s.error,tja('setup_mismatch'));
+ // no problem: cleared once; typing more (still right) does not bring it back
+ type('confirmation','abcdefgh');assert.equal(s.error,'');
+ type('confirmation','abcdefghi');type('confirmation','abcdefgh');assert.equal(s.error,'');
+ // nothing is shown by typing before the button was pressed
  const fresh={password:'',confirmation:'',error:''};
- typed(fresh,'password','a',true);assert.equal(fresh.error,'');
+ typed(fresh,'password','a',true,tja);assert.equal(fresh.error,'');
  // the login page (not the first password) keeps its answer until the next press
  const login={password:'x',confirmation:'',error:'パスワードが違います'};
- typed(login,'password','xy',false);assert.equal(login.error,'パスワードが違います');
+ typed(login,'password','xy',false,tja);assert.equal(login.error,'パスワードが違います');
+});
+test('while the problem stays the same, a typed key does not touch the DOM of the answer (the value assigned is the same string)',()=>{
+ const s={password:'abcdefgh',confirmation:'x',error:tja('setup_mismatch')};
+ const before=s.error;
+ for(const v of ['xy','xyz','abcdefg'])typed(s,'confirmation',v,true,tja);
+ assert.equal(s.error,before);
+ assert.ok(!read('app/shell.js').includes("document.querySelector('#login-error').textContent"),'no writing into the element by hand');
 });
 test('the form of the first password has no validation of the browser, and the answer is one place that is read as an alert',()=>{
  const shell=read('app/shell.js');
  assert.match(shell,/<form id="login" novalidate @submit=\$\{login\}>/);
  assert.ok(!shell.includes('minlength'),'the bubble of minlength is the browser\'s, and comes and goes with the keys');
  assert.match(shell,/<p id="login-error" class="warn" role="alert">\$\{s\.error\}<\/p>/);
- assert.match(shell,/typed\(x,'password',e\.target\.value,boot\.setup\)/);
- assert.match(shell,/typed\(x,'confirmation',e\.target\.value,boot\.setup\)/);
+ assert.match(shell,/typed\(x,'password',e\.target\.value,boot\.setup,t\)/);
+ assert.match(shell,/typed\(x,'confirmation',e\.target\.value,boot\.setup,t\)/);
  // the check is made on the press (login()), before the request; the field that is wrong takes the focus
  assert.match(shell,/if\(boot\.setup\)\{const problem=setupProblem\(s\);if\(problem\)\{change\(x=>\{x\.error=t\(problem\);\}\);/);
  assert.match(shell,/problem==='setup_short'\?'#password':'#password-confirm'/);
+});
+
+test('after a save the focus goes to the heading of the page (the save button is gone), on all three pages',()=>{
+ const src=read('app/settings.js');
+ assert.match(src,/import \{focusHeading\} from '\.\/navigation\.js';/);
+ assert.match(src,/if\(s\.action==='save'\)setTimeout\(\(\)=>focusHeading\(root\),50\);/);
+ // the heading is the h2 of the panel of the page; it stays when the bar closes after 3 seconds
+ assert.match(src,/<h2 id=\$\{page\+'-heading'\}>/);
+ assert.match(read('app/navigation.js'),/heading\.setAttribute\('tabindex','-1'\);\s*heading\.focus\(\);/);
 });
