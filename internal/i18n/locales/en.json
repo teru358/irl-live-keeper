@@ -469,7 +469,7 @@
     "phone_create": "Create QR code",
     "phone_lifetime": "This QR can be used once within 60 seconds.",
     "phone_expired": "Expired. Create a new QR code.",
-    "setting_language_help": "Language for the small window and the startup output. The admin page uses it when no language is chosen on the page.",
+    "setting_language_help": "Language for the small window, the startup output and the admin page. Auto follows the OS (the browser, for the admin page).",
     "setting_lan_help": "Allow devices on the network to open the admin page.",
     "setting_binary_help": "Path to the MediaMTX executable to launch.",
     "setting_rtmp_port_help": "MediaMTX port that receives RTMP streams.",

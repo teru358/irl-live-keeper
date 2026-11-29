@@ -469,7 +469,7 @@
     "phone_create": "QR を作る",
     "phone_lifetime": "QR は1回だけ、60秒間使えます。",
     "phone_expired": "期限が切れました。QR を作り直してください。",
-    "setting_language_help": "小さな窓と起動時の表示の言語です。管理ページは、ページで言語を選んでいなければこの言語になります。",
+    "setting_language_help": "小さな窓、起動時の表示、管理ページの言語です。「自動」なら、OS（管理ページはブラウザ）の言語に合わせます。",
     "setting_lan_help": "同じネットワークの機器から管理ページを開けるようにします。",
     "setting_binary_help": "起動する MediaMTX の実行ファイルを指定します。",
     "setting_rtmp_port_help": "MediaMTX が RTMP の送信を受け付けるポートです。",
