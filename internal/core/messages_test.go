@@ -37,8 +37,8 @@ func TestLastErrorNamesTheCamera(t *testing.T) {
 		d.Cameras = []Camera{{ID: "cam1", Name: "Front"}, {ID: "cam2"}}
 	})
 	for _, tc := range []struct{ id, ja, en string }{
-		{"cam1", "Front（cam1） の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Front (cam1) failed three times in a row."},
-		{"cam2", "カメラ 2（cam2） の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Camera 2 (cam2) failed three times in a row."},
+		{"cam1", "Front（cam1）の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Front (cam1) failed three times in a row."},
+		{"cam2", "カメラ 2（cam2）の項目を隠す・戻す操作が、続けて3回失敗しました。", "Hiding or restoring items for Camera 2 (cam2) failed three times in a row."},
 	} {
 		h.core.prevSwErr = nil
 		h.core.noteSwitcherError(&switcher.ErrorInfo{At: time.Now(), Localized: i18n.New("switch.item_failed", "camera", tc.id)})

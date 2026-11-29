@@ -49,7 +49,7 @@
     "switch.rejected": "{purpose} は実行の直前に状況が変わったため、取りやめました。",
     "camera.named": "{name}（{id}）",
     "camera.unnamed": "カメラ {n}（{id}）",
-    "switch.item_failed": "{camera} の項目を隠す・戻す操作が、続けて3回失敗しました。",
+    "switch.item_failed": "{camera}の項目を隠す・戻す操作が、続けて3回失敗しました。",
     "switch.restore_failed": "表示に戻せなかった項目があります。もう一度押してください。",
     "switch.persist_failed": "隠した項目を記録できないため、隠すのを止めました。",
     "switch.no_target": "切替先が OBS にないため、待機のままです。",
