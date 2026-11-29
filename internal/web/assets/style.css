@@ -1,7 +1,7 @@
 
 :root {
   --bg: #F5F7F6; --surface: #FFFFFF; --ink: #16202A; --muted: #5B6773; --line: #CFD6DC; --btn-line: #7E8A95;
-  --ok: #0F7F62; --low: #9E6300; --down: #C2352C; --live: #2457D6; --live-ink: #FFFFFF; --act: #2457D6; --act-ink: #FFFFFF;
+  --ok: #0F7F62; --low: #9E6300; --down: #C2352C; --live: #2457D6; --live-ink: #FFFFFF; --act: #2457D6; --act-ink: #FFFFFF; --standby-ink: #FFFFFF;
   --track: #E3E8EC; --field-line: #7A8794;
   --top-h: 65px;
   color-scheme: light;
@@ -9,14 +9,14 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49; --btn-line: #66737F;
-    --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622;
+    --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622; --standby-ink: #0E1622;
     --track: #24313F; --field-line: #6B7B8C;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49; --btn-line: #66737F;
-  --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622;
+  --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622; --standby-ink: #0E1622;
   --track: #24313F; --field-line: #6B7B8C;
   color-scheme: dark;
 }
@@ -130,6 +130,9 @@ main h3 { font-size: var(--fs-4); line-height: 1.4; font-weight: 700; margin: va
 .hint { font-size: var(--fs-2); color: var(--muted); margin: var(--s2) 0 0; }
 .btn.live { background: var(--live); border-color: var(--live); color: var(--live-ink); }
 .btn.stop { color: var(--down); }
+/* 手動の待機のボタン（S2-101b）: 待機のシーンの紫の塗り。押せない理由があるときだけ灰色（忙しい間はふつうの半透明） */
+.btn.standby { background: var(--k-standby); border-color: var(--k-standby); color: var(--standby-ink); }
+.btn.standby[data-unavailable]:disabled { background: var(--track); border-color: var(--btn-line); color: var(--muted); opacity: 1; }
 
 /* 詳しい状態と警告 */
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; }
@@ -176,7 +179,8 @@ body[data-tab="scene"] .scene { min-height: calc(var(--h-btn-lg) + var(--s4)); f
 /* 待機はシーンの一覧の中で扱う: 最後に横長の「待機にする」、待機中は上に帯と「戻る」 */
 .standby-banner { display: none; margin-bottom: var(--s3); padding: var(--s3); border: 2px solid var(--k-standby); border-radius: var(--r-md); background: var(--surface); }
 .standby-banner p { margin: 0 0 var(--s2); }
-.standby-banner .btn { width: 100%; }
+.standby-banner p { font-weight: 700; margin: 0; }
+.standby-return { margin-left: var(--s3); font-weight: 400; }
 body.in-standby .standby-banner { display: block; }
 .standby-chip { color: var(--ink); background: var(--surface); border-color: var(--k-standby); font-weight: 700; }
 

@@ -126,3 +126,9 @@ camera-fold.js（DOM を持たない。html は渡す）が、共通の設定・
 「未保存」の印は、カードは保存済みの行との違い（新しいカードも）、共通の設定は switch・mediamtx・stream の違い（commonUnsaved、cameraUnsaved）。送り方は status の protocol、なければ送り先が先に出すほう（RTMP が使えれば RTMP）。
 カードの中の順は cardKeys（名前、回線が悪いときの動き、切替）、そのあと送り先、線で区切って底の右に「削除する」。ID は見出しの横の小さな字。切替と送り先は同じ `.fold`。
 600px 以上で、数の欄とスイッチ（`.settings-field.compact`）を2列（900px 以上は3列）にする。`<section>` は広い画面で block に固定されるので、共通の設定の部分は `<div>`。
+
+## 手動の待機のボタン
+
+standby-control.js（DOM 非依存）が、操作の節の1つのボタン（`#manual-button`。持ち主が manual なら「復帰」＝`standby/off`、none / auto なら「待機へ切替」＝`standby/on`）の名前・押せるか・理由・説明の行と、シーンのタブの帯（状態と戻り先の名前の字だけ。ボタンはない）を決める。
+OBS 未接続・配信していないときは持ち主を問わず押せず、none では今のシーンが監視対象（`obs.scene_class` が monitored）のときだけ押せる。押せない理由は `#manual-reason`（`aria-describedby`）。
+断りの理由は API の `reason`（`api.invalid` の中の `api.reason_*`）で見分け、切替の途中（`api.reason_switch_in_process`）は専用の文を出す。

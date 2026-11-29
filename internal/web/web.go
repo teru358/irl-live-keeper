@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/teru358/irl-live-keeper/internal/core"
@@ -249,7 +250,12 @@ func equalHashed(a, b string) int {
 }
 
 func writeError(w http.ResponseWriter, status int, lang i18n.Lang, message i18n.Msg) {
-	writeJSON(w, status, map[string]string{"error": i18n.Render(lang, message), "code": message.Code})
+	body := map[string]string{"error": i18n.Render(lang, message), "code": message.Code}
+	// 受け付けられない理由（api.invalid の中の reason）の文の名前。画面が理由で知らせを分ける（S2-101b）。
+	if reason, ok := message.Values["reason"].(i18n.Msg); ok && strings.HasPrefix(reason.Code, "api.reason_") {
+		body["reason"] = reason.Code
+	}
+	writeJSON(w, status, body)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

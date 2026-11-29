@@ -29,6 +29,19 @@ func TestErrorLanguages(t *testing.T) {
 	}
 }
 
+// 受け付けられない理由の文の名前が reason に入る（切替の実行中の知らせを画面が分けるため。S2-101b）。
+func TestInvalidStateReasonCode(t *testing.T) {
+	r := httptest.NewRequest("POST", "/api/standby/on?lang=ja", nil)
+	r.SetBasicAuth("admin", testPass)
+	r.Header.Set(headerName, "1")
+	w := httptest.NewRecorder()
+	New(&fakeBackend{err: switcher.ErrInvalidState{Reason: switcher.ReasonSwitchInProcess}}, testPass).ServeHTTP(w, r)
+	body := decodeBody(t, w)
+	if w.Code != 409 || body["code"] != "api.invalid" || body["reason"] != "api.reason_switch_in_process" {
+		t.Errorf("応答: %v", body)
+	}
+}
+
 func TestInvalidStateLanguages(t *testing.T) {
 	for _, tc := range []struct{ lang, want string }{
 		{"ja", "受け付けられません: 配信中"}, {"en", "Cannot accept: Streaming"}, {"", "Cannot accept: Streaming"},

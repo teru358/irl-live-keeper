@@ -1,4 +1,4 @@
-export function apiError(data,status,fallback){const error=Error(data.error||fallback);error.code=data.code;error.line=data.line;error.column=data.column;error.used_by=data.used_by;error.fields=status===422?(data.fields||{}):data.fields;error.status=status;return error;}
+export function apiError(data,status,fallback){const error=Error(data.error||fallback);error.code=data.code;error.line=data.line;error.column=data.column;error.used_by=data.used_by;error.reason=data.reason;error.fields=status===422?(data.fields||{}):data.fields;error.status=status;return error;}
 // A request that never got an answer (fetch rejects with a TypeError): say it with the text table, not the browser's English.
 export function networkError(t){const error=Error(t('disconnected'));error.code='api.unreachable';error.network=true;return error;}
 export function createAPI({lang,t,login},fetcher=fetch,redirect=url=>location.replace(url)){

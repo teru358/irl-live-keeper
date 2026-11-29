@@ -177,9 +177,7 @@ test('the name of a camera in the status is not broken in the middle of a word, 
 
 // ---- 7: the manual standby hint, 8: the title of the camera save window ----
 test('the hint of the manual standby does not name a tab (the wide page has none)',()=>{
- assert.equal(ui.ja.manual_hold_hint,'シーンは変えずに、自動で戻らないようにします。戻るときは、シーン一覧の「〜に戻る」を押します。');
- assert.equal(ui.en.manual_hold_hint,'Keep this scene and stop automatic return. To go back, press "Return to …" in the scene list.');
- assert.ok(!/タブ|tab/i.test(ui.ja.manual_hold_hint+ui.en.manual_hold_hint));
+ for(const key of ['manual_on_hint','manual_off_hint'])assert.ok(!/タブ|tab/i.test(ui.ja[key]+ui.en[key]),key);
 });
 test('the save window of the camera page says 「カメラの設定」; the other windows keep their titles',()=>{
  assert.equal(confirmationTitle('save',{},tja,'cameras'),'カメラの設定を保存しますか？');
