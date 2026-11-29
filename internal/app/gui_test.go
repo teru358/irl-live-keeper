@@ -31,7 +31,7 @@ func TestWindowOnceURL(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, u, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if i == 0 && (w.Code != 303 || len(w.Result().Cookies()) == 0) {
+		if i == 0 && (w.Code != 200 || len(w.Result().Cookies()) == 0) {
 			t.Fatal(w.Code)
 		}
 		if i == 1 && (w.Header().Get("Location") != "/?login" || len(w.Result().Cookies()) != 0) {

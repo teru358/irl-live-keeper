@@ -39,12 +39,12 @@ func TestPhoneLink(t *testing.T) {
 		t.Fatal(result.URL, err)
 	}
 	token := u.Query().Get("t")
-	for index, want := range []int{303, 303} {
+	for index, want := range []int{200, 303} {
 		r := httptest.NewRequest("GET", "/auth/once?t="+token, nil)
 		r.RemoteAddr = "192.168.1.8:42"
 		response := httptest.NewRecorder()
 		h.ServeHTTP(response, r)
-		if response.Code != want || (index == 0 && response.Header().Get("Location") != "/") || (index == 1 && response.Header().Get("Location") != "/?login") {
+		if response.Code != want || (index == 0 && (response.Header().Get("Location") != "" || !strings.Contains(response.Body.String(), `url=/"`))) || (index == 1 && response.Header().Get("Location") != "/?login") {
 			t.Fatalf("合言葉の使用 %d: %d %s", index, response.Code, response.Body.String())
 		}
 	}

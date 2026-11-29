@@ -472,6 +472,7 @@
     "settings_scene_missing": "OBS にありません",
     "sender_copy_all": "URL をコピーする（パスワード入り）",
     "phone_open": "スマホで開く",
+    "once_open": "管理ページを開く",
     "phone_hint": "屋外で使うアドレスを選び、出かける前に読み取ってください。ログインはアドレスごとに別で、7日間有効です。",
     "phone_disabled": "設定で「LAN から開く」をオンにしてください。",
     "phone_create": "QR を作る",

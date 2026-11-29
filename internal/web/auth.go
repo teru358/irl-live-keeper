@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net"
@@ -341,7 +343,10 @@ func NewWithLogger(b Backend, password string, port int, a *Auth, events *Events
 					return
 				}
 				log.Info("admin login", "source", sourceKind(r), "auth", "passphrase")
-				http.Redirect(w, r, "/", 303)
+				// 外のアプリから始まった移動の 303 は「外から始まった移動」のまま移り先まで続き、SameSite=Strict の Cookie が付かない。
+				// 同じオリジンの HTML から移れば、移り先の要求は同じサイトから始まる。スクリプトは使わず（JS が切れていても動く）、meta refresh とリンクにする。
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				fmt.Fprintf(w, `<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="0;url=/"><title>IRL Live Keeper</title></head><body><p><a href="/">%s</a></p></body></html>`, lang, html.EscapeString(i18n.UI(lang)["once_open"]))
 			} else {
 				http.Redirect(w, r, "/?login", 303)
 			}

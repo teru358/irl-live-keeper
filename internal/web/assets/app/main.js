@@ -12,6 +12,7 @@ import {confirmSpec} from './confirm-dialog.js';
 import {streamControl,startScene,streamConfirm} from './stream-control.js';
 import {standbyControl,standbyBanner,standbyNotice} from './standby-control.js';
 import {createStore} from './store.js';
+import {enterIfLoggedIn} from './login-check.js';
 import {createAPI} from './api.js';
 import {createI18n} from './i18n.js';
 import {applyEvent,connectEvents} from './events.js';
@@ -19,6 +20,7 @@ import {isOnline,setNotice,clearNotice,clearNetworkNotice,applyKey,reloadAfterAp
 const boot=JSON.parse(document.querySelector('#bootstrap').textContent);
 const i18n=createI18n(boot), {lang,t}=i18n, request=createAPI({lang,t,login:boot.login});
 const shell=mountShell(boot,i18n,request);
+if(boot.login&&!boot.setup)enterIfLoggedIn();
 if(!boot.login){mountSettings(t,request);mountSettings(t,request,'cameras');mountPhone(t,request);mountSources(t,request,lang);}
 const store=createStore({status:null,statusVersion:0,readings:{},flashes:{},cameraStates:{},scenes:[],pendingScene:'',disconnected:false,restarting:false,since:0,notice:'',noticePlace:'',busy:'',sender:null,host:'',camera:'',openSender:'',protocols:{},visible:{},copied:{},senderNotice:'',noticeNetwork:false});
 const update=fn=>store.update(fn), notice=(e,place='')=>update(s=>{setNotice(s,e);s.noticePlace=place;});
