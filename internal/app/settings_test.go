@@ -69,7 +69,7 @@ func (f *fakeOldMatchWriter) SetMediaInputURL(uuid, url string) error {
 	return f.fakeMediaURLWriter.SetMediaInputURL(uuid, url)
 }
 
-func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
 	var written []string
 	local := false
 	uuids := make([]string, 0, len(f.inputs))
@@ -79,6 +79,9 @@ func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scene
 	sort.Strings(uuids) // 処理の順を固定する
 	for _, uuid := range uuids {
 		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
+			if before != nil {
+				before(uuid)
+			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
 			written = append(written, uuid)
@@ -401,7 +404,7 @@ func TestOBSURLRewriteOnlySharedIDs(t *testing.T) {
 				"removed": "rtsp://h:8554/before/cam2", "new": "rtsp://h:8554/before/cam4", "other-app": "rtsp://h:8554/after/cam1",
 			}}
 			if connected {
-				a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next})
+				a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next, MarkerGen: a.obsInputGen})
 			} else {
 				m = &scenemap.Map{Inputs: map[string]scenemap.Input{}}
 			}
@@ -434,7 +437,7 @@ func TestOBSURLRewriteWhenCameraCountChanges(t *testing.T) {
 	a := &App{}
 	(&pageBackend{app: a}).ApplySaved(old, &next, settings.ClassifyChanges(old, &next, true), true)
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"deleted": {CameraID: "cam1"}, "retained": {CameraID: "cam3"}}}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next})
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next, MarkerGen: a.obsInputGen})
 	if len(a.obsInputUUIDs) != 1 || len(a.obsInputUUIDs["cam3"]) != 1 || a.obsInputUUIDs["cam3"][0] != "retained" {
 		t.Fatalf("pinned=%v", a.obsInputUUIDs)
 	}

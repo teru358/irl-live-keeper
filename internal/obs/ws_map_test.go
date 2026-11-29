@@ -625,7 +625,7 @@ func TestSetMediaInputURLByOldMatchRewritesOnlyRecognisedInputs(t *testing.T) {
 	paths := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
 	cred := scenemap.Credentials{User: "reader", Pass: "old"}
 	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
-	wrote, err := h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL)
+	wrote, err := h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL, nil)
 	slices.Sort(wrote)
 	if err != nil || !slices.Equal(wrote, []string{"own1", "own2"}) {
 		t.Fatalf("wrote=%v err=%v", wrote, err)
@@ -643,7 +643,7 @@ func TestSetMediaInputURLByOldMatchRewritesOnlyRecognisedInputs(t *testing.T) {
 	}
 	// やり直し: 書き換え済みの入力は保存の前の条件に合わないので外れ、何も書かず found も false
 	before := len(h.s.requestsOf("SetInputSettings"))
-	wrote, err = h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL)
+	wrote, err = h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL, nil)
 	if err != nil || len(wrote) != 0 || len(h.s.requestsOf("SetInputSettings")) != before {
 		t.Fatalf("retry: wrote=%v err=%v writes=%d", wrote, err, len(h.s.requestsOf("SetInputSettings"))-before)
 	}

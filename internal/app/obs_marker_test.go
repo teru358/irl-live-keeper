@@ -55,7 +55,7 @@ type failOnceWriter struct {
 	failUUID string
 }
 
-func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
 	var written []string
 	local := false
 	uuids := make([]string, 0, len(f.inputs))
@@ -67,6 +67,9 @@ func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.
 		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
 			if uuid == f.failUUID {
 				return written, os.ErrDeadlineExceeded
+			}
+			if before != nil {
+				before(uuid)
 			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
@@ -104,13 +107,13 @@ type hookWriter struct {
 	hook func()
 }
 
-func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
 		h()
 	}
-	return f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL)
+	return f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL, before)
 }
 
 // A->B を保存して OBS 未接続のまま B->C を保存したら、探す条件は A のまま、書き換え先は C。
@@ -241,8 +244,8 @@ type afterWriter struct {
 	after func()
 }
 
-func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
-	w, err := f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL)
+func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+	w, err := f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL, before)
 	if f.after != nil {
 		h := f.after
 		f.after = nil

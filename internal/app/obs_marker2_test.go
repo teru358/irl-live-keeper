@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -10,14 +11,16 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/switcher"
 )
 
-// ownedWriter は SetMediaInputURLIfOwned を持つ偽の書き手。入力の今の URL が、本体が最後に書いた URL か、
-// 保存の前の条件に合うときだけ書き換える（実際の WS と同じ規則）。
+// ownedWriter は SetMediaInputURLIfOwned を持つ偽の書き手。入力の今の URL が、本体が送った URL か、
+// 保存の前の条件に合うときだけ書き換える（実際の WS と同じ規則）。lose が true の間は、書き換えは OBS に届くが
+// 応答が失われて失敗になる。
 type ownedWriter struct {
 	fakeOldMatchWriter
 	hook func(uuid string) // 応答を待っている間に起きること
+	lose bool
 }
 
-func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid, lastWritten string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) (bool, error) {
+func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func()) (bool, bool, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -25,13 +28,22 @@ func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid, lastWritten string, path
 	}
 	local := false
 	cur := f.inputs[uuid]
+	if cur == newURL {
+		return true, true, nil
+	}
 	got, ok := scenemap.MatchCamera(cur, &local, port, paths, cred)
-	if !(lastWritten != "" && cur == lastWritten) && !(ok && got == id) {
-		return false, nil
+	if !slices.Contains(sent, cur) && !(ok && got == id) {
+		return false, false, nil
+	}
+	if before != nil {
+		before()
 	}
 	f.calls = append(f.calls, [2]string{uuid, newURL})
 	f.inputs[uuid] = newURL
-	return true, nil
+	if f.lose {
+		return true, false, os.ErrDeadlineExceeded
+	}
+	return true, false, nil
 }
 
 // 更新処理が OBS の応答を待つ間に、URL を変える保存を「OBS 書き換えなし」で行って印を消しても、
@@ -109,16 +121,81 @@ func TestOBSInputCaptureOnlyForMarkedCameras(t *testing.T) {
 	old.Cameras = []config.Camera{{PublishPass: "publishpass", ID: "cam1"}, {PublishPass: "publishpass", ID: "cam2"}}
 	next := markerConfig("b")
 	next.Cameras = old.Cameras
-	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://x/b/cam1"}, updateOBSInput: true}
+	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://x/b/cam1"}, updateOBSInput: true, obsInputGen: 1}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"one": {CameraID: "cam1"}, "two": {CameraID: "cam2"}}}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next})
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
 	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"one"}) || len(a.obsInputUUIDs) != 1 {
 		t.Fatalf("set = %v", a.obsInputUUIDs)
 	}
 	// 印がまったくないとき（URL を変えない保存）は、何も控えない
 	a = &App{}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next})
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
 	if len(a.obsInputUUIDs) != 0 {
 		t.Fatalf("set without a marker = %v", a.obsInputUUIDs)
+	}
+}
+
+// 書き換えは OBS に届いたが応答が失われて失敗したとき、本体が送った URL を覚えているので、次の保存のあとの
+// 再接続でも、次の保存がなくても、その入力を用途の変更と見なさず、今の書き換え先へ書き換える（取り残さない）。
+func TestOBSInputLostResponseDoesNotStrandInput(t *testing.T) {
+	for _, nextSave := range []bool{true, false} {
+		a0, b0, c0 := markerConfig("a"), markerConfig("b"), markerConfig("c")
+		a := &App{}
+		be := &pageBackend{app: a}
+		be.ApplySaved(a0, b0, settings.ChangeSummary{}, true)
+		f := &ownedWriter{fakeOldMatchWriter: fakeOldMatchWriter{inputs: map[string]string{"x": "rtsp://reader:readpass1@h:8554/a/cam1"}}}
+		m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}
+		a.obsInputUUIDs = map[string][]string{"cam1": {"x"}}
+		f.lose = true
+		a.updateOBSInputs(f, switcher.OBSConnected{Map: m}) // x は B になるが応答が失われる
+		bURL := a.obsInputURLs["cam1"]
+		if f.inputs["x"] != bURL || len(a.obsInputURLs) != 1 || a.obsInputWarning.Load().Code != "app.obs_url_pending" {
+			t.Fatalf("nextSave=%v inputs=%v", nextSave, f.inputs)
+		}
+		f.lose = false
+		want := bURL
+		if nextSave {
+			be.ApplySaved(b0, c0, settings.ChangeSummary{}, true)
+			want = a.obsInputURLs["cam1"]
+		}
+		a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+		if f.inputs["x"] != want || len(a.obsInputURLs) != 0 || a.obsInputWarning.Load().Code != "" {
+			t.Fatalf("nextSave=%v: x=%q want %q warning=%v", nextSave, f.inputs["x"], want, a.obsInputWarning.Load())
+		}
+	}
+}
+
+// 印を作らない保存（OBS 用 URL が変わらない保存）では UUID を控えない。印を作った保存でも、世代が進んだあとは控えない。
+func TestOBSInputCaptureOnlyForTheSaveThatMadeTheMarker(t *testing.T) {
+	old, next := markerConfig("a"), markerConfig("b")
+	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"one": {CameraID: "cam1"}}}
+	a := &App{}
+	be := &pageBackend{app: a}
+	be.ApplySaved(old, next, settings.ChangeSummary{}, true)
+	first := a.pendingSettings
+	unrelated := *next
+	unrelated.Log.KeepDays = 99
+	be.ApplySaved(next, &unrelated, settings.ChangeSummary{}, true) // URL は変わらない。印は残るが、この保存は印を作っていない
+	if a.pendingSettings.MarkerGen != 0 {
+		t.Fatalf("MarkerGen = %d", a.pendingSettings.MarkerGen)
+	}
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, a.pendingSettings)
+	if len(a.obsInputUUIDs) != 0 {
+		t.Fatalf("a save that did not make the marker captured: %v", a.obsInputUUIDs)
+	}
+	// 印を作った保存は控える（同じ世代のとき）
+	if first.MarkerGen == 0 || first.MarkerGen != a.obsInputGen {
+		t.Fatalf("first.MarkerGen=%d gen=%d", first.MarkerGen, a.obsInputGen)
+	}
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, first)
+	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"one"}) {
+		t.Fatalf("set = %v", a.obsInputUUIDs)
+	}
+	// 世代が進んだあと（別の保存が印を置き換えた）は控えない
+	a.obsInputUUIDs = nil
+	be.ApplySaved(next, markerConfig("c"), settings.ChangeSummary{}, true)
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, first)
+	if len(a.obsInputUUIDs) != 0 {
+		t.Fatalf("an old save captured: %v", a.obsInputUUIDs)
 	}
 }

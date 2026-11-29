@@ -24,19 +24,22 @@ func TestSetMediaInputURLIfOwned(t *testing.T) {
 	paths := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
 	cred := scenemap.Credentials{User: "reader", Pass: "old"}
 	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
+	sentMid := []string{"rtsp://reader:mid@relay:8554/live/cam1"}
 	for _, tt := range []struct {
-		uuid, last string
-		owned      bool
+		uuid        string
+		sent        []string
+		owned, done bool
 	}{
-		{"old", "", true}, // 保存の前の条件に合う
-		{"written", "rtsp://reader:mid@relay:8554/live/cam1", true},  // 本体が最後に書いた URL のまま
-		{"written", "rtsp://reader:zzz@relay:8554/live/cam1", false}, // 書いた URL と違い、条件にも合わない
-		{"elsewhere", "rtsp://reader:mid@relay:8554/live/cam1", false},
-		{"file", "", false},
+		{"old", nil, true, false},         // 保存の前の条件に合う
+		{"written", sentMid, true, false}, // 本体が送った URL のまま
+		{"written", []string{"rtsp://reader:zzz@relay:8554/live/cam1"}, true, true}, // 前の回で書き換え済み（今の書き換え先と同じ）
+		{"elsewhere", sentMid, false, false},                                        // 利用者が別の用途に変えた
+		{"file", nil, false, false},
 	} {
-		owned, err := h.w.SetMediaInputURLIfOwned("cam1", tt.uuid, tt.last, paths, 8554, cred, newURL)
-		if err != nil || owned != tt.owned {
-			t.Fatalf("%s: owned=%v err=%v", tt.uuid, owned, err)
+		called := false
+		owned, done, err := h.w.SetMediaInputURLIfOwned("cam1", tt.uuid, tt.sent, paths, 8554, cred, newURL, func() { called = true })
+		if err != nil || owned != tt.owned || done != tt.done || called != (tt.owned && !tt.done) {
+			t.Fatalf("%s: owned=%v done=%v called=%v err=%v", tt.uuid, owned, done, called, err)
 		}
 	}
 	written := map[string]int{}
