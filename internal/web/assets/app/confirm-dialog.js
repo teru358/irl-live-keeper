@@ -1,11 +1,14 @@
 // The confirmation window (spec v0.37, chapter 14). The title ends with 「〜しますか？」, the buttons are 「はい」「いいえ」, and what happens
-// is written under the title. An operation that ends or deletes something gets a red 「はい」 and opens with the focus on 「いいえ」;
-// the others get a blue 「はい」. The decision (confirmSpec) has no DOM; this file imports no lit-html, so Node can run it with fakes.
+// is written under the title. An operation that deletes or discards something, or restarts the app, gets a red 「はい」 and opens with the focus on 「いいえ」;
+// the others get a blue 「はい」 (ending the stream is blue too, and opens on 「いいえ」). The decision (confirmSpec) has no DOM; this file imports no lit-html, so Node can run it with fakes.
 // The lit-html renderer is handed in (html, render) by the pages.
 
-// spec: {title, lines, danger, yesLabel, noLabel, yesClass, focus}. title and lines are translated texts.
-export function confirmSpec(t,{title,lines=[],danger=false}){
- return {title,lines:lines.filter(Boolean),danger:!!danger,yesLabel:t('confirm_yes'),noLabel:t('confirm_no'),yesClass:danger?'btn stop':'btn primary',focus:danger?'no':'yes'};
+// spec: {title, lines, danger, tone, yesLabel, noLabel, yesClass, focus}. title and lines are translated texts.
+// The colour of 「はい」 and the first focus are decided apart (S2-99): danger (deletes, discards, restarts) is a red 「はい」 and the focus on 「いいえ」;
+// tone ('stop' red, 'primary' blue) and focus ('yes', 'no') say otherwise when they are given. Ending the stream is blue (the colour of the stream button) with the focus on 「いいえ」.
+export function confirmSpec(t,{title,lines=[],danger=false,tone,focus}){
+ const red=(tone??(danger?'stop':'primary'))==='stop';
+ return {title,lines:lines.filter(Boolean),danger:!!danger,tone:red?'stop':'primary',yesLabel:t('confirm_yes'),noLabel:t('confirm_no'),yesClass:red?'btn stop':'btn primary',focus:focus??(danger?'no':'yes')};
 }
 
 // The inside of a window. ids = {title, lines, yes, no} (the window is named by its title with aria-labelledby); extra is more content between

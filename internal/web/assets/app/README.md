@@ -73,7 +73,7 @@ network の知らせは、つながり直したとき（keeper-reconnected）に
 
 ## 確認の窓と配信のボタン
 
-確認の窓は confirm-dialog.js が決める（DOM を持たない）。confirmSpec が題（「〜しますか？」）、題の下の行、「はい」の色（終わらせる・消すは赤の `.btn.stop`、ほかは青の `.btn.primary`）、開いたときのフォーカス（赤は「いいえ」）を返し、confirmContent が中身、showConfirm が showModal・最初のフォーカス・閉じたあとの元のボタンへの戻しを担当する。
+確認の窓は confirm-dialog.js が決める（DOM を持たない）。confirmSpec が題（「〜しますか？」）、題の下の行、「はい」の色（消す・捨てる・本体の再起動は赤の `.btn.stop`、ほかは青の `.btn.primary`）、開いたときのフォーカス（赤は「いいえ」）を返す。色とフォーカスは別に決められる（`tone`: 'stop' / 'primary'、`focus`: 'yes' / 'no'。指定がなければ `danger` に従う）。配信終了は青の「はい」でフォーカスは「いいえ」（配信のボタンと同じ青）。confirmContent が中身、showConfirm が showModal・最初のフォーカス・閉じたあとの元のボタンへの戻しを担当する。
 Escape は「いいえ」と同じ。ブラウザの `confirm()` は使わない。1つの質問だけの窓は confirm.js の askConfirm(spec, opener)（true なら「はい」）。
 設定とカメラの窓（`#settings-confirm`、`#cameras-confirm`）は要素を残し、同じ中身と同じ決め方（settings-state.js の confirmationSpec）を使う。
 元のボタンは忙しい間 disabled になるので、押した時点で控え、使えるようになってから戻す。
@@ -111,3 +111,8 @@ navigation.js（DOM を持たない。window と要素は渡す）が、ペー�
 操作の誤りは操作の近く: 状態は main.js の `notice(e, place)` の place（`ops` は「注意」の節、`scenes` はシーンの節、空は上）。ログインはカードの中のボタンの上（`#login-error`、入力欄に `aria-describedby` と `aria-invalid`）。ソースの編集の誤りは「HTML 本文」の見出しの下。
 状態の「注意」は、注意か操作の誤りがあるときだけ出す。「すべて表示に戻す」は「カメラの表示」の節。「送り先」はカメラの名前の行の右の字だけのリンク（`<a href="#cameras">`、44px）。
 ソースのプレビューの箱は、おすすめの幅と高さの比（`previewRatio`）。左右の分割では `position: sticky`。
+
+## アイコンと見た目の変数
+
+icons.js の icon(name, cls) が、下のタブ（cls は `ti`）とメニュー（`ni`）の SVG を返す。eye.js と同じ 24 の枠、線の太さ 2、currentColor、`aria-hidden`。外部のアイコンの集まりは使わない。
+style.css の `:root` に、角（`--r-*`）、文字（`--fs-*`）、余白（`--s*`、4 の倍数）、z-index（`--z-*`）、高さ（`--h-*`）、選んでいる印の太さ（`--sel`）、乗せた・押した見た目の重ね（`--veil-*`）、フォーカスの輪（`--focus`）を置く。カードは1つの規則（`--card-pad`）。
