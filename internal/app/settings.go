@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -23,17 +24,22 @@ import (
 
 // updateOBSInputs handles a main-connection notification. Aux calls run with
 // no App.mu held, so a slow OBS response cannot block settings or status reads.
+//
+// The inputs to rewrite are found in two ways only: (a) the input UUIDs kept from the map before the save,
+// (b) the inputs of OBS now that the settings before the save (credentials, app, rtsp_port, id) recognised as
+// the source of the camera (MatchCamera, is_local_file false, ffmpeg_source). An input that does not match the
+// settings before the save is never touched. A retry searches again, so an input already rewritten falls out.
 func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	a.mu.Lock()
+	gen := a.obsInputGen
 	targets := make(map[string]string, len(a.obsInputURLs))
 	for id, url := range a.obsInputURLs {
 		targets[id] = url
 	}
-	oldURLs := make(map[string]string, len(a.obsInputOldURLs))
-	for id, url := range a.obsInputOldURLs {
-		oldURLs[id] = url
+	olds := make(map[string]obsOldMatch, len(a.obsInputOld))
+	for id, m := range a.obsInputOld {
+		olds[id] = m
 	}
-	oldMatch := a.obsInputOld
 	pinned := make(map[string][]string, len(a.obsInputUUIDs))
 	for id, uuids := range a.obsInputUUIDs {
 		pinned[id] = append([]string(nil), uuids...)
@@ -46,6 +52,9 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	if !ok {
 		return
 	}
+	byMatch, canMatch := client.(interface {
+		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) (bool, error)
+	})
 	ids := make([]string, 0, len(targets))
 	for id := range targets {
 		ids = append(ids, id)
@@ -53,77 +62,48 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	sort.Strings(ids)
 	missing, failed := false, false
 	for _, id := range ids {
-		uuids := pinned[id]
-		if len(uuids) > 0 {
-			present := uuids[:0]
-			for _, uuid := range uuids {
-				if _, ok := connected.Map.Inputs[uuid]; ok {
-					present = append(present, uuid)
-				}
-			}
-			uuids = present
-		}
-		if len(uuids) == 0 {
-			for uuid, in := range connected.Map.Inputs {
-				// 今の設定でそのカメラのソースと認められた入力だけ（資格情報が違うものは対象にしない）
-				if in.CameraID == id {
-					uuids = append(uuids, uuid)
-				}
+		var uuids []string
+		for _, uuid := range pinned[id] {
+			if _, ok := connected.Map.Inputs[uuid]; ok {
+				uuids = append(uuids, uuid)
 			}
 		}
 		sort.Strings(uuids)
-		if len(uuids) == 0 {
-			if byMatch, ok := client.(interface {
-				SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) (bool, error)
-			}); ok && oldMatch != nil {
-				found, err := byMatch.SetMediaInputURLByOldMatch(id, oldMatch.Paths, oldMatch.Port, oldMatch.Cred, targets[id])
-				if err != nil {
-					a.windowLogMessage("obs media input update failed", "camera", id)
-					failed = true
-					continue
-				}
-				if found {
-					a.windowLogMessage("obs media input updated", "camera", id, "count", 1)
-					a.dropOBSInputMarker(id)
-					continue
-				}
-			}
-			if oldURL := oldURLs[id]; oldURL != "" {
-				if lookup, ok := client.(interface {
-					SetMediaInputURLByOldURL(string, string) (bool, bool, error)
-				}); ok {
-					found, media, err := lookup.SetMediaInputURLByOldURL(oldURL, targets[id])
-					if err != nil {
-						a.windowLogMessage("obs media input update failed", "camera", id)
-						failed = true
-						continue
-					}
-					if found && media {
-						a.windowLogMessage("obs media input updated", "camera", id, "count", 1)
-						a.dropOBSInputMarker(id)
-						continue
-					}
-				}
-			}
-			missing = true
-			a.dropOBSInputMarker(id)
-			continue
-		}
-		inputFailed := false
+		updated, inputFailed := 0, false
 		for _, uuid := range uuids {
 			if err := provider.SetMediaInputURL(uuid, targets[id]); err != nil {
 				a.windowLogMessage("obs media input update failed", "camera", id)
-				failed = true
 				inputFailed = true
 				continue
 			}
+			updated++
 		}
-		if !inputFailed {
-			a.windowLogMessage("obs media input updated", "camera", id, "count", len(uuids))
-			a.dropOBSInputMarker(id)
+		if old, ok := olds[id]; ok && canMatch {
+			found, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id])
+			if err != nil {
+				a.windowLogMessage("obs media input update failed", "camera", id)
+				inputFailed = true
+			}
+			if found {
+				updated++
+			}
+		}
+		switch {
+		case inputFailed:
+			failed = true // 印を残す。次の接続で探し直す（書き換え済みの入力は保存の前の条件に合わないので外れる）
+		case updated > 0:
+			a.windowLogMessage("obs media input updated", "camera", id, "count", updated)
+			a.dropOBSInputMarker(id, gen)
+		default:
+			missing = true
+			a.dropOBSInputMarker(id, gen)
 		}
 	}
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.obsInputGen != gen {
+		return // 処理の間に新しい保存が印を置き換えた。注意の文は新しい印のもの
+	}
 	switch {
 	case failed:
 		a.obsInputWarning.Store(i18n.New("app.obs_url_pending"))
@@ -132,14 +112,18 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	default:
 		a.obsInputWarning.Store(i18n.Msg{})
 	}
-	a.mu.Unlock()
 }
 
-func (a *App) dropOBSInputMarker(id string) {
+// dropOBSInputMarker は、書き換えを済ませた（探しても無かった）カメラの印を消す。世代が違えば（処理の間に
+// 新しい保存が印を置き換えた）何もしない。
+func (a *App) dropOBSInputMarker(id string, gen uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.obsInputGen != gen {
+		return
+	}
 	delete(a.obsInputURLs, id)
-	delete(a.obsInputOldURLs, id)
+	delete(a.obsInputOld, id)
 	delete(a.obsInputUUIDs, id)
 	if len(a.obsInputURLs) == 0 {
 		a.updateOBSInput = false
@@ -147,7 +131,16 @@ func (a *App) dropOBSInputMarker(id string) {
 	}
 }
 
+// clearOBSInputMarker は書き換えの印をすべて消し、世代を進める。App.mu を持って呼ぶ。
+func (a *App) clearOBSInputMarker() {
+	a.obsInputGen++
+	a.updateOBSInput = false
+	a.obsInputURLs, a.obsInputOld, a.obsInputUUIDs = nil, nil, nil
+	a.obsInputWarning.Store(i18n.Msg{})
+}
+
 // captureOBSInputUUIDs preserves save-time inputs for IDs present before and after saving.
+// 前の保存の印が残っているカメラは、控えを足す（書き換えていない入力の控えを失わない）。
 func (a *App) captureOBSInputUUIDs(g *generation, saved *savedSettings) {
 	if saved.Old == nil || saved.Next == nil {
 		return
@@ -166,15 +159,16 @@ func (a *App) captureOBSInputUUIDs(g *generation, saved *savedSettings) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.obsInputUUIDs = make(map[string][]string)
+	if a.obsInputUUIDs == nil {
+		a.obsInputUUIDs = make(map[string][]string)
+	}
 	for _, oldCam := range saved.Old.Cameras {
 		if !nextIDs[oldCam.ID] {
 			continue
 		}
-		newID := oldCam.ID
 		for uuid, in := range m.Inputs {
-			if in.CameraID == oldCam.ID {
-				a.obsInputUUIDs[newID] = append(a.obsInputUUIDs[newID], uuid)
+			if in.CameraID == oldCam.ID && !slices.Contains(a.obsInputUUIDs[oldCam.ID], uuid) {
+				a.obsInputUUIDs[oldCam.ID] = append(a.obsInputUUIDs[oldCam.ID], uuid)
 			}
 		}
 	}
@@ -218,61 +212,81 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 		kind = ApplyRestart
 	}
 	b.app.apply = Apply{State: ApplyApplying, Kind: kind}
-	// The marker belongs to the process and the latest saved URL. A later unchecked
-	// save cancels it; a checked save replaces it with the current camera URLs.
-	b.app.updateOBSInput = updateOBSInput
-	if !updateOBSInput {
-		b.app.obsInputURLs = nil
-		b.app.obsInputOldURLs = nil
-		b.app.obsInputOld = nil
-		b.app.obsInputUUIDs = nil
-		b.app.obsInputWarning.Store(i18n.Msg{})
-	} else {
-		host, _, _ := choosePublishHost("", systemInterfaces)
-		urls := buildCameraURLs(next, host)
-		b.app.obsInputURLs = make(map[string]string, len(urls))
-		b.app.obsInputOldURLs = make(map[string]string)
-		b.app.obsInputUUIDs = nil
-		b.app.obsInputOld = newOBSOldMatch(old)
-		oldURLs := make(map[string]string)
-		if old != nil {
-			for _, u := range buildCameraURLs(old, "") {
-				oldURLs[u.ID] = u.OBSRead
-			}
+	// The marker belongs to the process. A save that does not change an OBS URL keeps the pending marker.
+	// A save that changes one replaces it (an unchecked save clears it). The conditions of the settings before
+	// the save are those of the first save that is not rewritten yet (A->B pending, then B->C: still A).
+	oldURLs := make(map[string]string)
+	if old != nil {
+		for _, u := range buildCameraURLs(old, "") {
+			oldURLs[u.ID] = u.OBSRead
 		}
-		for _, u := range urls {
-			if oldURL, ok := oldURLs[u.ID]; ok {
-				b.app.obsInputURLs[u.ID] = u.OBSRead
-				b.app.obsInputOldURLs[u.ID] = oldURL
-			}
-		}
-		b.app.updateOBSInput = len(b.app.obsInputURLs) > 0
-		if !b.app.updateOBSInput {
-			b.app.obsInputWarning.Store(i18n.Msg{})
-			return
-		}
-
-		b.app.obsInputWarning.Store(i18n.New("app.obs_url_pending"))
 	}
+	changed, changedIDs := old == nil, map[string]bool{}
+	for _, u := range buildCameraURLs(next, "") {
+		if oldURL, ok := oldURLs[u.ID]; ok && oldURL != u.OBSRead {
+			changed, changedIDs[u.ID] = true, true
+		}
+	}
+	if !changed {
+		return
+	}
+	if !updateOBSInput {
+		b.app.clearOBSInputMarker()
+		return
+	}
+	host, _, _ := choosePublishHost("", systemInterfaces)
+	prevURLs, prevOld, prevUUIDs := b.app.obsInputURLs, b.app.obsInputOld, b.app.obsInputUUIDs
+	b.app.obsInputGen++
+	b.app.obsInputURLs = make(map[string]string)
+	b.app.obsInputOld = make(map[string]obsOldMatch)
+	b.app.obsInputUUIDs = nil
+	for _, u := range buildCameraURLs(next, host) {
+		_, shared := oldURLs[u.ID]
+		_, pending := prevURLs[u.ID]
+		if !shared || (!changedIDs[u.ID] && !pending) {
+			continue
+		}
+		b.app.obsInputURLs[u.ID] = u.OBSRead
+		if cond, ok := prevOld[u.ID]; ok && pending {
+			b.app.obsInputOld[u.ID] = cond
+		} else if cond, ok := newOBSOldMatch(old, u.ID); ok {
+			b.app.obsInputOld[u.ID] = cond
+		}
+		if pending && len(prevUUIDs[u.ID]) > 0 {
+			if b.app.obsInputUUIDs == nil {
+				b.app.obsInputUUIDs = make(map[string][]string)
+			}
+			b.app.obsInputUUIDs[u.ID] = append([]string(nil), prevUUIDs[u.ID]...)
+		}
+	}
+	b.app.updateOBSInput = len(b.app.obsInputURLs) > 0
+	if !b.app.updateOBSInput {
+		b.app.obsInputOld = nil
+		b.app.obsInputWarning.Store(i18n.Msg{})
+		return
+	}
+	b.app.obsInputWarning.Store(i18n.New("app.obs_url_pending"))
 }
 
-// obsOldMatch は、保存の前の設定でメディアソースの URL を照合する条件（path・RTSP のポート・読み取りの資格情報）。
+// obsOldMatch は、保存の前の設定でそのカメラのメディアソースの URL を照合する条件（path・RTSP のポート・読み取りの資格情報）。
 // 書き換えの対象は、これでそのカメラのソースと認められた入力だけ。
 type obsOldMatch struct {
-	Paths []scenemap.CameraPath
-	Port  int
-	Cred  scenemap.Credentials
+	Path string
+	Port int
+	Cred scenemap.Credentials
 }
 
-func newOBSOldMatch(c *config.Config) *obsOldMatch {
+// newOBSOldMatch は設定 c でのカメラ id の照合の条件。c にそのカメラがなければ ok は false。
+func newOBSOldMatch(c *config.Config, id string) (obsOldMatch, bool) {
 	if c == nil {
-		return nil
+		return obsOldMatch{}, false
 	}
-	m := &obsOldMatch{Port: c.MediaMTX.RTSPPort, Cred: scenemap.Credentials{User: c.Stream.ReadUser, Pass: c.Stream.ReadPass}}
 	for _, cam := range c.Cameras {
-		m.Paths = append(m.Paths, scenemap.CameraPath{ID: cam.ID, Path: c.CameraPath(cam.ID)})
+		if cam.ID == id {
+			return obsOldMatch{Path: c.CameraPath(id), Port: c.MediaMTX.RTSPPort, Cred: scenemap.Credentials{User: c.Stream.ReadUser, Pass: c.Stream.ReadPass}}, true
+		}
 	}
-	return m
+	return obsOldMatch{}, false
 }
 
 type savedSettings struct {

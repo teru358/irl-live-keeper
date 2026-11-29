@@ -2,6 +2,7 @@ package obs
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -598,5 +599,51 @@ func TestStaleCredentialsInMapAndRematch(t *testing.T) {
 	}
 	if hasWarning(h.w, "Cam1 の URL のパスワードが") {
 		t.Fatalf("書き換えたのに警告が残る: %v", h.w.Warnings())
+	}
+}
+
+// SetMediaInputURLByOldMatch は、保存の前の設定（path・ポート・資格情報）でそのカメラのソースと認められた
+// ffmpeg_source の入力だけを書き換える。新旧の入力が混ざっていても、別の資格情報・別の path・ローカルのファイルは触らない。
+func TestSetMediaInputURLByOldMatchRewritesOnlyRecognisedInputs(t *testing.T) {
+	h := newMapHarness(t, nil)
+	h.awaitConnected(1)
+	waitFor(t, "補助の接続が開く", func() bool { return h.s.accepted() == 2 })
+	local := func(uuid, name, url string) fakeInput {
+		return fakeInput{UUID: uuid, Name: name, Kind: "ffmpeg_source", Settings: map[string]any{"input": url, "is_local_file": true}}
+	}
+	h.f.update(func(f *fakeOBS) {
+		f.inputs = []fakeInput{
+			rtspInput("own1", "Own1", "rtsp://reader:old@relay:8554/live/cam1"),
+			rtspInput("own2", "Own2", "rtsp://reader:old@elsewhere:8554/live/cam1/"),
+			rtspInput("next", "Next", "rtsp://reader:old@relay:8554/next/cam1"),
+			rtspInput("foreign", "Foreign", "rtsp://other:foreign@relay:8554/live/cam1"),
+			rtspInput("nocred", "NoCred", "rtsp://relay:8554/live/cam1"),
+			rtspInput("port", "Port", "rtsp://reader:old@relay:9554/live/cam1"),
+			local("file", "File", "rtsp://reader:old@relay:8554/live/cam1"),
+		}
+	})
+	paths := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	cred := scenemap.Credentials{User: "reader", Pass: "old"}
+	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
+	found, err := h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL)
+	if err != nil || !found {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+	written := map[string]bool{}
+	for _, r := range h.s.requestsOf("SetInputSettings") {
+		var q struct {
+			InputUUID string `json:"inputUuid"`
+		}
+		_ = json.Unmarshal(r.Data, &q)
+		written[q.InputUUID] = true
+	}
+	if len(written) != 2 || !written["own1"] || !written["own2"] {
+		t.Fatalf("written = %v", written)
+	}
+	// やり直し: 書き換え済みの入力は保存の前の条件に合わないので外れ、何も書かず found も false
+	before := len(h.s.requestsOf("SetInputSettings"))
+	found, err = h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL)
+	if err != nil || found || len(h.s.requestsOf("SetInputSettings")) != before {
+		t.Fatalf("retry: found=%v err=%v writes=%d", found, err, len(h.s.requestsOf("SetInputSettings"))-before)
 	}
 }

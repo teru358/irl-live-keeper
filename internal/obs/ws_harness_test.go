@@ -208,6 +208,27 @@ func (f *fakeOBS) handle(r auxReq) auxReply {
 			}
 		}
 		return auxReply{Data: jsonString(map[string]any{"inputs": out})}
+	case "SetInputSettings":
+		var q struct {
+			InputUUID     string         `json:"inputUuid"`
+			InputSettings map[string]any `json:"inputSettings"`
+		}
+		_ = json.Unmarshal(r.Data, &q)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for i := range f.inputs {
+			if f.inputs[i].UUID == q.InputUUID {
+				merged := map[string]any{}
+				for k, v := range f.inputs[i].Settings {
+					merged[k] = v
+				}
+				for k, v := range q.InputSettings {
+					merged[k] = v
+				}
+				f.inputs[i].Settings = merged
+			}
+		}
+		return auxReply{}
 	case "GetInputSettings":
 		var q struct {
 			InputUUID string `json:"inputUuid"`

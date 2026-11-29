@@ -163,34 +163,6 @@ func (w *WS) SetMediaInputURL(uuid, url string) error {
 	return err
 }
 
-// SetMediaInputURLByOldURL supports a camera ID change after reconnect by
-// finding the old URL in OBS settings. URL values never enter errors or logs.
-func (w *WS) SetMediaInputURLByOldURL(oldURL, newURL string) (found, media bool, err error) {
-	list, err := w.aux.GetInputList("")
-	if err != nil {
-		return false, false, err
-	}
-	for _, input := range list.Inputs {
-		settings, e := w.aux.GetInputSettings(input.InputUuid)
-		if e != nil {
-			return found, media, e
-		}
-		current, _ := settings.InputSettings["input"].(string)
-		if current != oldURL {
-			continue
-		}
-		found = true
-		if settings.InputKind != ffmpegSource {
-			continue
-		}
-		media = true
-		if _, e = w.aux.SetInputSettings(input.InputUuid, map[string]any{"input": newURL}, true); e != nil {
-			return found, media, e
-		}
-	}
-	return found, media, nil
-}
-
 // SetMediaInputURLByOldMatch writes newURL to the ffmpeg sources that the settings before a save
 // (paths, port, credentials) recognised as the source of cameraID. An input with the same path but other
 // credentials is not touched. URL values never enter errors or logs.
