@@ -1,23 +1,17 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 12 件。完了分は closed/。
+未完了: 11 件。完了分は closed/。
 
-## 実装中 (1)
-
-### 不具合 (1)
-
-| id | 優先 | 起票 | 概要 |
-|---|---|---|---|
-| [phone-open-strict-cookie](open/phone-open-strict-cookie.md) | 高 | 2026-11-29 | スマホで開くの URL を外のアプリから開くと、ログインの画面になる（SameSite=Strict） |
-
-## 裁定待ち (2)
+## 実装待ち (1)
 
 ### 不具合 (1)
 
 | id | 優先 | 起票 | 概要 |
 |---|---|---|---|
 | [scene-kind-hidden-camera](open/scene-kind-hidden-camera.md) | 中 | 2026-11-29 | シーンの一覧の種類と待機先が、本体の隠したカメラで変わる（switcher と数え方が違う） |
+
+## 裁定待ち (1)
 
 ### 機能 (1)
 
