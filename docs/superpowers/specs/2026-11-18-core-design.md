@@ -1,7 +1,7 @@
 # irl-live-keeper 設計 — 全体構成と第1段階（コア）
 
 - 作成日: 2026-11-18
-- 版: v2.18（変更は末尾の変更履歴を参照）
+- 版: v2.19（変更は末尾の変更履歴を参照）
 - **複数のカメラ（v2.15）**: 4章〜10章の一部（1本の path と1つの受信状態、`stream.name`、`obs.media_source`、`obs.monitored_scenes`、`LinkChanged`、分類、AutoFail と AutoRecover の条件など）は、`docs/superpowers/specs/2026-11-21-multi-camera-design.md`（第2段階の区切り0）で置き換える。置き換える箇所はその文書の第10節の表。食い違うときはその文書を優先する
 - 状態: ユーザー承認済みの設計（セクション1〜5）を文書化したもの。v2.0 でシーンのモデルを 2026-11-19 のユーザーの裁定に合わせて書き直した（6章の末尾に「実装前に決めたこと」がある）
 - 対象バージョン: MediaMTX v1.21.4（2026-11-15 リリース）、obs-websocket v5
@@ -144,7 +144,7 @@ gui:
 - `stream.name`、`publish_user`、`publish_pass`、`read_user`、`read_pass` は空でなく、`[A-Za-z0-9_-]` の文字だけからなる（URL の区切り文字 `:`、`&`、`#` などで送信用 URL が壊れ、ログの置き換えも効かなくなるため）。生成する値もこの範囲で作る
 - `publish_pass` と `read_pass` は8文字以上
 - `publish_user` と `read_user` は `any` でない（MediaMTX は `any` を資格情報の照合なしで通すため）。また互いに異なる
-- `obs.standby_scene` は空でなく、`obs.monitored_scenes` に含まれない
+- `obs.standby_scene` は `obs.monitored_scenes` に含まれない（v2.19: 空を許す。空は「待機シーンを選んでいない」で、OBS に待機シーンがないときと同じに扱う。status の `warnings` に「待機シーンが選ばれていません」を出す。第2段階の spec v0.55）
 - `obs.monitored_scenes` は1つ以上で、どの名前も空でなく、互いに異なる
 - `on_stream_start.enabled` が true のとき、`on_stream_start.scene` は空でなく、`obs.standby_scene` と異なる（待機シーンで配信が始まると、持ち主が `none` の待機になり自動で戻らないため）
 - `admin.password` は空でない
@@ -475,7 +475,7 @@ v1.x で「入口 × 状態」の表を作る中で決めた規則（U-01〜U-23
 1. **配信中の `ScenesConfigured`:** 新しい設定に差し替えたうえで、次を確かめる。待機シーンの名前が変わった、または戻り先が新しい設定で使えなくなった（持ち主が `auto` で戻り先が Monitored でなくなった）ときは、持ち主を `none`、戻り先を空にする（今いるシーンはそのまま）。どちらでもなければ持ち主と戻り先を保つ。どの場合も、未完了のシーン切替のバッチは承認で却下する（設定の世代 `ConfigEpoch` を進め、シーンを切り替えるバッチの共通の条件に加える）。期待はそのまま残す（届いた `SceneChanged` を手動と誤認しないため）。そのあと通常の判定を行う
 2. **StandbyOn の受け付け:** 現在のシーンがすでに待機シーンのとき（持ち主が `none` でも）は `ErrInvalidState`（理由: すでに待機シーン）。StartScene、AutoFail、AutoRecover のどれかが未完了の間も `ErrInvalidState`（理由: 切替の実行中）。StandbyOn の有効条件に「持ち主が `none`、現在のシーンが待機シーンでない」を入れ、承認の前に待機シーンへ切り替わっていたら、`Skip` にせず却下して `last_error` に記録する（通常の列では人の切替なので `SceneEpoch` による。AutoFail が先に届く列は作れない。6章 V-13）
 3. **`OBSConnected` で配信状態が違っていたとき:** 配信の区切りとみなし、持ち主を `none`、戻り先を空にする。切断中に配信が始まっていた場合でも、配信開始時の切替は出さない（開始の瞬間はすでに過ぎていて、配信の途中で予期しない切替になるため）
-4. **初回生成の既定値:** `obs.standby_scene: Standby`、`obs.monitored_scenes: [Camera]`。OBS に存在しなければ、接続時に status の `warnings` に出る。利用者は第2段階の管理ページで、OBS のシーン一覧から選び直す
+4. **初回生成の既定値:** `obs.standby_scene: ""`（v2.19。前は `Standby`。選んでいないことが画面で分かるように）、`obs.monitored_scenes: [Camera]`。OBS に存在しなければ、接続時に status の `warnings` に出る。利用者は第2段階の管理ページで、OBS のシーン一覧から選び直す
 5. **`auto_enabled` が false のときの StandbyOff:** 受信状態を見ない。戻り先が Monitored なら `[RestartMedia, SetScene(戻り先)]`、そうでなければ `[SetScene(戻り先)]`。自動切替を切った利用者は、乱れた映像が出ることを承知している
 6. **StartScene の再送:** しない。失敗、却下、期限切れは `last_error` に記録する。ただし、手動の切替で `SceneEpoch` が進んだための却下は記録しない（人が自分でシーンを選んだ結果で、エラーではない）
 7. **開始時のシーンと待機シーンが同じ設定:** 許さない。4章の検証に「`on_stream_start.scene` は `obs.standby_scene` と異なる」を加える
@@ -790,3 +790,4 @@ goobs のラッパーは実際の OBS を相手に手動で確かめる。自動
 | 2026-11-22 | v2.16 | 6章「外部からの手動切替」に、Studio Mode を切るときの一瞬の切替は obs の層で流さない、を足した（参照のみ。規則はカメラの spec v0.17 第1節） | M-13 の Windows の確認（F-9） | 4010a28 |
 | 2026-11-22 | v2.17 | 9章の status の例のあとに、`srt.loss_rate` の単位（%）と `recv_mbps` の意味を書いた | M-9 の Windows の T-15（Larix の SRT で 0.76）、gosrt v0.13.0 のソース | c8533c2 |
 | 2026-11-22 | v2.18 | 9章の送信用 URL の `<name>` が、カメラの path（`<stream.app>/<id>`）に置き換わることを注記した | path の2段（カメラの spec v0.18） | この版の commit |
+| 2026-11-29 | v2.19 | `obs.standby_scene` の空を許し（選んでいない＝OBS に待機シーンがないのと同じ扱い、warnings に出す）、初回生成の既定値を空にした | 2026-11-29 のユーザーの見直し（初期値 Standby が選んだように見える。第2段階の spec v0.55） | この版の commit |

@@ -158,6 +158,7 @@
 | S2-108 | α版の見直し（zip を試して） | S2-96 | spec v0.50 の14章「v0.50 の決め」の全部 | Node・Go: 各点。chromium-devtools: 写し | **済み**（OBS につながった状態のシーンの選ぶ欄は実機でまだ見ていない）
 | S2-109 | シーン切替のページと設定の組み直し | S2-108 | spec v0.52 の14章「v0.52 の決め」の全部 | Node・Go: 各点。chromium-devtools: 写し | **済み**（OBS につながった状態のシーンの選ぶ欄と、初回のパスワードのブラウザの吹き出しは、Windows で見る）
 | S2-110 | S2-109 を試した見直し | S2-109 | spec v0.54 の14章「v0.54 の決め」の全部 | Node・Go: 各点。chromium-devtools: 写し | **済み**（「未保存」の印は点に。status に `obs.password_set` を足した）
+| S2-111 | 待機シーンの初期値、メディアソースの照合、OBS の設定を開く | S2-110 | spec v0.55 の14章「v0.55 の決め」、core の spec v2.19（`obs.standby_scene` の空）、カメラの spec v0.25（照合で資格情報も見る） | Go: 設定の検査、初回の生成、空の待機シーンの切替の動き（OBS にないときと同じ）、照合の表（資格情報が同じ・違う・ない・符号化）、warnings。Node: 選ぶ欄の空、ボタン。chromium-devtools: 写し | |
 | S2-96 | α版 v0.1.0-alpha.1 の準備 | S2-107、Z-11 | 版の番号を本体に埋める（ビルドで ldflags、`--version`、小さな窓、管理ページの下）。README（ja・en）を今の機能に書き直す（「開発中」の印の整理、第2段階の機能、LAN の中継 PC、配信の記録は後回し）。THIRD_PARTY_NOTICES の確かめ。Windows の zip（exe、MediaMTX v1.21.4 の公式の配布物をチェックサムで照らして改変せず同梱、`licenses/MediaMTX-LICENSE.txt`、README、LICENSE、THIRD_PARTY_NOTICES）と Linux の版を作るスクリプト。タグ `v0.1.0-alpha.1` と GitHub の Release は、出す前にユーザーに確認する | `--version` の試験、zip の中身の一覧、Windows で zip を展開して起動できること | |
 
 ## 進める順序
@@ -253,3 +254,4 @@
 | 2026-11-29 | v1.43 | S2-109 を済みにした | S2-109 の結果 | この版の commit |
 | 2026-11-29 | v1.44 | S2-110（S2-109 を試した見直し）を足した | 2026-11-29 のユーザーの見直し（spec v0.54） | この版の commit |
 | 2026-11-29 | v1.45 | S2-110 を済みにした | S2-110 の結果 | この版の commit |
+| 2026-11-29 | v1.46 | S2-111 を足した | 2026-11-29 のユーザーの見直し（spec v0.55、core v2.19、カメラ v0.25） | この版の commit |
