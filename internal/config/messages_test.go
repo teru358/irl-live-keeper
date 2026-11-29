@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"strings"
 	"testing"
@@ -46,4 +47,27 @@ func TestCameraValueIDMessage(t *testing.T) {
 		return
 	}
 	t.Fatal("missing camera ID reason")
+}
+
+// down_sec の誤りは欄のすぐ下に出るので、文に中の名前（cameras[cam1].switch や low_sec）を入れない（S2-100 の写しで見つかった）。
+func TestDownSecMessageNamesNoPath(t *testing.T) {
+	c := valid()
+	c.Cameras[0].Switch = &SwitchOverride{DownSec: ip(c.Switch.LowSec + 1)}
+	var ve *ValidationError
+	if !errors.As(c.Validate(), &ve) {
+		t.Fatal("ValidationError でない")
+	}
+	for _, f := range ve.Fields {
+		if f.Field != "cameras[cam1].switch.down_sec" {
+			continue
+		}
+		for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
+			got := i18n.Render(lang, f.Message)
+			if strings.Contains(got, "cameras") || strings.Contains(got, "low_sec") || strings.Contains(got, "{") {
+				t.Errorf("中の名前が出ている: %s", got)
+			}
+		}
+		return
+	}
+	t.Fatal("down_sec の誤りがない")
 }

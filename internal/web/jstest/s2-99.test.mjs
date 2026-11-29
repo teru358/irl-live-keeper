@@ -91,10 +91,10 @@ test('the scales are variables, and the rules use them: no px for a font size, a
 test('the cards of the camera page, the source page, the login and the destination are one make',()=>{
  const card=rules.find(r=>/\.settings-card/.test(r.selector)&&/var\(--card-pad\)/.test(r.body));
  assert.ok(card,'one rule for the card');
- for(const s of ['.settings-card','.send-cam','.source-header','.source-section','.source-cards article','#login'])assert.ok(card.selector.split(',').map(x=>x.trim()).includes(s),s);
+ for(const s of ['.settings-card','.common-fold','.source-header','.source-section','.source-cards article','#login'])assert.ok(card.selector.split(',').map(x=>x.trim()).includes(s),s);
  assert.match(card.body,/background: var\(--surface\)/);assert.match(card.body,/border: 1px solid var\(--line\)/);assert.match(card.body,/border-radius: var\(--r-md\)/);
  // nobody else gives them a radius or a padding of their own
- for(const s of ['.settings-card','.send-cam','.source-header','.source-section','.source-cards article','#login']){
+ for(const s of ['.settings-card','.common-fold','.source-header','.source-section','.source-cards article','#login']){
   for(const r of rules.filter(x=>x.selector===s))assert.doesNotMatch(r.body,/border-radius|padding:/,s);
  }
 });

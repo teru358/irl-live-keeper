@@ -116,3 +116,13 @@ navigation.js（DOM を持たない。window と要素は渡す）が、ペー�
 
 icons.js の icon(name, cls) が、下のタブ（cls は `ti`）とメニュー（`ni`）の SVG を返す。eye.js と同じ 24 の枠、線の太さ 2、currentColor、`aria-hidden`。外部のアイコンの集まりは使わない。
 style.css の `:root` に、角（`--r-*`）、文字（`--fs-*`）、余白（`--s*`、4 の倍数）、z-index（`--z-*`）、高さ（`--h-*`）、選んでいる印の太さ（`--sel`）、乗せた・押した見た目の重ね（`--veil-*`）、フォーカスの輪（`--focus`）を置く。カードは1つの規則（`--card-pad`）。
+
+## カメラのページの畳み方（S2-100）
+
+camera-fold.js（DOM を持たない。html は渡す）が、共通の設定・カメラのカード・カードの中の切替の開き方（store の `fold`）と、畳んだ見出し・カードの並びを決める。送り先は main.js が描き、開き方はその要素の `open` に任せる。
+共通の設定は `<details>` の1つ（小見出し「切替」「MediaMTX の受付」「送り先」）、カードは `<details>`。`summary` の中に押せる物は入れない（削除は中の底、「取り消す」は畳まないカードの中）。
+始めは全部を畳み、カメラが1台ならそのカードを開く（最初の読み込みだけ。initFold）。開き方は下書きと同じ store に持つので、ページを移っても保たれ、読み直すと始めに戻る。
+自分で開くとき: 「送り先 ›」（main.js の goSender が keeper-camera-open を出し、カードと送り先を開いてそこへ送る）、保存の誤りと欄の誤り（settings-flow.js の failureState / receiveErrors が openFieldFolds を呼び、そのあと focusSettingError がフォーカスする）、「追加」（add がカードを開く）。
+「未保存」の印は、カードは保存済みの行との違い（新しいカードも）、共通の設定は switch・mediamtx・stream の違い（commonUnsaved、cameraUnsaved）。送り方は status の protocol、なければ送り先が先に出すほう（RTMP が使えれば RTMP）。
+カードの中の順は cardKeys（名前、回線が悪いときの動き、切替）、そのあと送り先、線で区切って底の右に「削除する」。ID は見出しの横の小さな字。切替と送り先は同じ `.fold`。
+600px 以上で、数の欄とスイッチ（`.settings-field.compact`）を2列（900px 以上は3列）にする。`<section>` は広い画面で block に固定されるので、共通の設定の部分は `<div>`。

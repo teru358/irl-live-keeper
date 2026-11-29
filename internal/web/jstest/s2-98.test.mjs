@@ -62,7 +62,7 @@ test('two breakpoints, 600 and 900: nothing is left at 700, and the source split
  assert.ok(!/700px/.test(flat));
  assert.match(flat,/@media\(max-width:899px\)\{\.source-workspace\.horizontal\{grid-template-columns:minmax\(0,1fr\);?\}/);
  const widths=new Set([...css.matchAll(/@media[^{]*\((?:max|min)-width:\s*(\d+)px/g)].map(m=>m[1]));
- assert.deepEqual([...widths].filter(w=>!['599','899','900'].includes(w)),[]);
+ assert.deepEqual([...widths].filter(w=>!['599','600','899','900'].includes(w)),[]);
 });
 test('the low screen (landscape phone) has a smaller header, summary and tab bar',()=>{
  assert.match(flat,/@media\(max-height:480px\)and\(orientation:landscape\)and\(max-width:899px\)\{/);

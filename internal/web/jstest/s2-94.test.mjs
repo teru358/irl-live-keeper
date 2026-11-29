@@ -92,8 +92,9 @@ test('the title of a page is the largest and heaviest heading; the parts are 17p
  // the quiet small labels of the status page stay as they were
  assert.match(body('#status h2'),/font-size: var\(--fs-2\)/);assert.match(body('#status h2'),/color: var\(--muted\)/);
  const settings=read('app/settings.js');
- assert.match(settings,/<section class="settings-card" id=\$\{'camera-'\+v\.id\}><h4>/);
- assert.match(settings,/<section class="settings-card removing" id=\$\{'camera-'\+row\.id\}><h4>/);
+ const fold=read('app/camera-fold.js');
+ assert.match(fold,/<section class="settings-card camera-card" id=\$\{'camera-'\+info\.id\}>/);assert.match(fold,/<summary><span class="sum-row"><h4 class="card-title">/);
+ assert.match(fold,/<section class="settings-card removing" id=\$\{'camera-'\+id\}><div class="sum-row"><h4 class="card-title">/);
  assert.ok(!/class="settings-card"[^`]*<h3>/.test(settings.replace(/<fieldset[^]*?<\/fieldset>/g,'')));
 });
 
@@ -226,11 +227,11 @@ test('the groups of the settings are two by two on the phone; a number is narrow
 });
 test('small things: the red button is apart from the details, the state of a camera card is a tag, the mark of the menu is apart, the login card has a heading',()=>{
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('.settings-card>.btn.stop'),/margin-top:var\(--s4\)/);
- assert.match(body('.settings-card>details'),/margin-top:var\(--s3\)/);
+ assert.match(body('.card-foot'),/margin-top:var\(--s4\)/);
+ assert.match(body('.fold'),/margin-top:var\(--s3\)/);
  assert.match(body('.sheet-nav small,#menu small'),/margin-left:var\(--s2\)/);
  assert.match(body('.sheet-nav small,#menu small'),/color:var\(--low\)/);
- assert.match(read('app/settings.js'),/<p class="card-state" data-state=\$\{[^}]*\}><span class="state">/);
+ assert.match(read('app/camera-fold.js'),/<span class="card-state" data-state=\$\{info\.state\}><span class="state">/);
  assert.match(body('.card-state[data-state="LOW"] .state'),/var\(--low\)/);
  assert.match(body('.source-test-title'),/flex:0 0 100%/);
  assert.match(read('app/sources.js'),/<div class="source-page-head"><h2>\$\{t\('sources'\)\}<\/h2>\$\{s\.draft\?'':html`<button class="btn primary" @click=\$\{\(\)=>open\(\)\}>\$\{t\('src_new'\)\}<\/button>`\}<\/div>/);

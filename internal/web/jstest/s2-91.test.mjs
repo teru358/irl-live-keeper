@@ -292,10 +292,14 @@ test('a camera that was added in the draft and deleted leaves no card (nothing i
 
 test('the camera card: a red 削除 that names its camera, and a pending card without fields',()=>{
  const settings=read('settings.js');
- assert.match(settings,/<button type="button" class="btn stop" data-card-action="remove" aria-label=\$\{t\('settings_remove_camera'\)\.replace\('\{camera\}',\(\)=>cameraName\(v\)\)\} @click=\$\{\(\)=>remove\(i\)\}>\$\{t\('settings_remove'\)\}<\/button>/);
+ // S2-100: the card is drawn by camera-fold.js; settings.js gives the labels and the actions
+ const fold=read('camera-fold.js');
+ assert.match(fold,/<button type="button" class="btn stop" data-card-action="remove" aria-label=\$\{removeLabel\} @click=\$\{remove\}>\$\{removeText\}<\/button>/);
+ assert.match(settings,/removeLabel:t\('settings_remove_camera'\)\.replace\('\{camera\}',\(\)=>cameraName\(v\)\),removeText:t\('settings_remove'\)/);
  const pending=settings.slice(settings.indexOf('const pendingCard='),settings.indexOf('\n',settings.indexOf('const pendingCard=')));
- assert.match(pending,/class="warn removing-note">\$\{t\('settings_remove_pending'\)\}/);
- assert.match(pending,/data-card-action="undo" aria-label=\$\{t\('settings_remove_undo_camera'\)\.replace\('\{camera\}',\(\)=>cameraName\(row\)\)\} @click=\$\{\(\)=>undoRemove\(row\.id\)\}>\$\{t\('settings_remove_undo'\)\}/);
+ assert.match(pending,/note:t\('settings_remove_pending'\)/);
+ assert.match(pending,/undoLabel:t\('settings_remove_undo_camera'\)\.replace\('\{camera\}',\(\)=>cameraName\(row\)\),undoText:t\('settings_remove_undo'\)/);
+ assert.match(fold,/<p class="warn removing-note">\$\{note\}<\/p><button type="button" class="btn" data-card-action="undo" aria-label=\$\{undoLabel\} @click=\$\{undo\}>\$\{undoText\}<\/button>/);
  // the pending card has no field that is bound to the draft (the draft has no such camera)
  assert.ok(!pending.includes('field(s,'));
  assert.match(settings,/removeCamera\(x,id\)/);
