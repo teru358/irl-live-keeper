@@ -1,5 +1,5 @@
 // DOM-free steps of the settings page, so that Node can run them with fakes (spec chapters 5 and 7, v0.35).
-import {fieldGroup,dirty,firstErrorPath} from './settings-state.js';
+import {fieldGroup,dirty,firstErrorPath,PAGES} from './settings-state.js';
 import {projectPage,rebaseDraft} from './settings-pages.js';
 import {setNotice,clearNotice} from './connection.js';
 import {openFieldFolds} from './camera-fold.js';
@@ -14,8 +14,9 @@ export function failureState(s,e,t,page,saving=true){
  if(!first)return '';
  s.group=fieldGroup(first,s.data?.field_locations);
  openFieldFolds(s,s.errors);
+ // A value that config.yaml alone changes is on no page: its error stays in the notice of the page that sent it.
  const target=s.data?.field_locations?.[generic(first)]?.page||page;
- return target===page?'':target;
+ return target===page||!PAGES.includes(target)?'':target;
 }
 // The page that holds the wrong field gets the errors and the notice of the page that sent the request. When that page
 // has not read its settings yet, the read that its opening starts keeps them (carryErrors) once.

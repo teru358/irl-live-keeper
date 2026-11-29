@@ -167,7 +167,8 @@ func TestWordingIsUnified(t *testing.T) {
 			if appWord.MatchString(text) {
 				t.Errorf("%s %s: 「本体」にそろえる: %s", where, key, text)
 			}
-			if switchNoun.MatchString(text) {
+			// spec v0.52 が文をそのまま決めた説明（「切り替え先」）。
+			if switchNoun.MatchString(text) && key != "setting_scene_fallbacks_help" {
 				t.Errorf("%s %s: 「切替」にそろえる: %s", where, key, text)
 			}
 			for _, m := range hostWord.FindAllString(text, -1) {
@@ -196,7 +197,6 @@ func TestWordingIsUnified(t *testing.T) {
 		"settings_restart":      "本体を再起動する",
 		"sender_endpoint":       "アドレス",
 		"setting_host":          "アドレス",
-		"setting_publish_host":  "送信先のアドレスの指定",
 		"setting_obs_read_host": "OBS 用アドレス",
 		"sender_address":        "送信先のアドレス（この PC）",
 		"settings_discard":      "変更を捨てますか？",

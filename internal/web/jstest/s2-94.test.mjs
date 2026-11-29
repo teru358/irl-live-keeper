@@ -119,7 +119,7 @@ test('the bar sticks to the bottom only while there is a draft (or a notice to r
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
 });
 test('the notices of the page are above the buttons of the row (the answer is where the person pressed)',()=>{
- const out=bar(fakeHTML(),{dirty:false,notice:'読み直しました。',applyNotice:'保存して反映しました。'});
+ const out=bar(fakeHTML(),{dirty:true,notice:'読み直しました。',applyNotice:'保存して反映しました。'});
  assert.ok(out.indexOf('読み直しました。')<out.indexOf('>保存する<'));
  assert.ok(out.indexOf('保存して反映しました。')<out.indexOf('>保存する<'));
  assert.match(out,/<p id=cameras-result class="notice" role="status">読み直しました。<\/p>/);
@@ -262,8 +262,7 @@ test('a number field has no role of its own, and its min and max go together',()
  assert.match(settings,/min=\$\{bounds\.min\?\?nothing\} max=\$\{bounds\.max\?\?nothing\}/);
  assert.deepEqual(numberBounds('admin.port','port'),{min:1,max:65535});
  assert.deepEqual(numberBounds('mediamtx.rtmp_port','rtmp_port'),{min:1,max:65535});
- assert.deepEqual(numberBounds('stream.publish_rtmp_port','publish_rtmp_port'),{min:0,max:65535});
- assert.deepEqual(numberBounds('log.keep_days','keep_days'),{min:1,max:3650});
+  assert.deepEqual(numberBounds('log.keep_days','keep_days'),{min:1,max:3650});
  assert.deepEqual(numberBounds('switch.low_sec','low_sec'),{min:1,max:86400});
  assert.deepEqual(numberBounds('cameras[cam1].switch.down_sec','down_sec'),{min:1,max:86400});
  assert.deepEqual(numberBounds('switch.fail_kbps','fail_kbps'),{min:0,max:1000000});

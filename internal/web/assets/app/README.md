@@ -8,6 +8,7 @@ notice / senderNotice は操作の知らせ、status は SSE の状況専用。S
 events.js と api.js と store.js は DOM 非依存。
 
 summary.js はヘッダー下の要約の札（番号と状態、LOW は kbps。名前は読み上げ用）と、横に送る行の端の影（data-edge）を担当する。
+初回のパスワードの画面は novalidate で、ブラウザ自身の誤りの泡（入力のたびに出入りする）は使わない。login-state.js（DOM を持たない）の setupProblem が「パスワードを決める」を押したときに調べ、誤りは `#login-error` に1回だけ書く。入力や消去では書き直さず、形が正しくなったときに1回だけ消す（typed）。
 shell.js はログイン・初回パスワード・メニュー・テーマ（言語の切り替えはない。言語は config の language だけで決まる）、settings.js は設定と再生成の確認窓、phone.js はスマホ用リンクを担当する。
 入力値と未保存の基準、欄のエラー、操作の知らせは各 store に保持する。入力には live() を使う。
 SSE は設定の状況と保存済み値の再取得だけを扱い、操作の知らせを変更しない。
@@ -52,11 +53,11 @@ URL のコピーは clipboard.js の copyValue（clipboard API、だめなら ex
 
 ## 設定
 
-settings.js は cameras / settings のページごとに独立した store と確認窓を持つ。
-GET の field_locations が項目の所属を決め、settings-pages.js の projectPage で送る値を絞る。
+settings.js は cameras / switching / settings のページごとに独立した store と確認窓を持つ（switching は spec v0.52 の「シーン切替」。`#switching`、`#switching-panel`・`#switching-confirm`。固定の並びの欄 `switchingLeaves` を1つずつ描き、区分の切り替えはない）。
+GET の field_locations が項目の所属を決め（page は cameras / switching / settings、どのページにも出さない値は `config`。送信先のアドレスの指定と送信用のポートがそれで、config.yaml だけで変える）、settings-pages.js の projectPage で送る値を絞る。
 settings-pages.js の rebaseDraft は新しい保存済み値へ差分を当て直し、カメラは id で照合する。裏の読み直し（load(true)）は、取得の間に入力があっても、
 その下書きを新しい値へ当て直す（settings-flow.js の applyLoaded）。
-keeper-settings-refresh で、保存したページでないほうのページがハッシュを更新する（すぐ反映のときだけ。保存したページは自分で読む）。
+keeper-settings-refresh で、保存したページでないほかのページがハッシュを更新する（すぐ反映のときだけ。保存したページは自分で読む）。
 再起動して反映のときは読みに行かず、status の apply が applied か reverted になったとき（connection.js の reloadAfterApply）に、両ページの設定と送り先を読み直す。
 status の OBS の接続（store の obs）は、設定のシーンの選ぶ欄に要る。OBS がつながったら、ページに設定があればシーンを読み直す（applyStatus、sceneReadNeeded）。
 keeper-draft はメニューの印だけに使う。「直前の保存を取り消す」はない（窓の「元に戻して再起動」と --cli restore-backup だけ）。
@@ -93,7 +94,7 @@ OBS につながっていないとき、状態の画面のシーンの欄は「O
 ## 移り方とスマホのメニュー（S2-93）
 
 navigation.js（DOM を持たない。window と要素は渡す）が、ページの URL・移ったあとのフォーカス・スマホのメニューを決める。
-今のページは `location.hash`（`#status`・`#cameras`・`#sources`・`#settings`。空や知らない値は status）。人の操作の移りは `pushState` で履歴を積む（`pushState` は何も起こさない）。
+今のページは `location.hash`（`#status`・`#cameras`・`#switching`・`#sources`・`#settings`。空や知らない値は status）。人の操作の移りは `pushState` で履歴を積む（`pushState` は何も起こさない）。
 戻る・進む・手で書き換えたハッシュは `popstate` / `hashchange` で読み、書かない。同じページは積まない。読み直しや言語の切り替え（`location.reload()`）でも、ハッシュが残るので同じページに戻る。
 最初のページは shell.js が store の初期値に入れ、各ページが `keeper-page` で読み込むので、全部を組み立てたあとに main.js が `shell.start()` で `keeper-page` を出す（初めの読み込みではフォーカスを奪わない）。
 `keeper-before-page` の拒否（ソースの編集に下書きがあるとき）は、戻る・進むの場合、すでに URL が動いているので、今のページのハッシュへ `replaceState` で書き戻す。「はい」のあとの `keeper-navigate` は、人の操作として積む。戻るを断った履歴の項目は、今のページのハッシュに書き換わる（その1つ前の項目へは、もう一度戻るで行く）。
@@ -107,7 +108,7 @@ navigation.js（DOM を持たない。window と要素は渡す）が、ペー�
 
 色は `style.css` の変数で決め、字は地（`--bg`）と面（`--surface`）の両方で比 4.5 以上、入力欄の枠（`--field-line`）は 3 以上（`jstest/s2-94.test.mjs` が CSS から計算して確かめる）。字に `opacity` はかけない（帯の目盛りの線は色で薄くする）。
 見出しは、ページの題（h2）が 20px、区分（h3）が 17px、カメラのカード（h4）が 16px。状態の画面の小見出しは 15px の補助の色のまま（`#status h2`）。
-保存の行は save-bar.js の `saveBar`（DOM を持たない）。カメラと設定で同じ場所、「保存する」「変更を捨てる」の順。下書きがある間だけ「保存していない変更があります」を出し、下書きか知らせがある間は画面の下に貼り付く（`position: sticky`）。知らせは行の中のボタンの上。「本体を再起動する」は `restartZone` で線の下。「パスワードを作り直す」は、その欄の下（settings.js の `regenerate`）。
+保存の行は save-bar.js の `saveBar`（DOM を持たない）。3つのページで同じ場所、「保存する」「変更を捨てる」の順。この2つのボタンと「保存していない変更があります」は、下書きがある間だけ出す（v0.52。下書きがないときは知らせだけ。知らせの字は `--fs-4`）。下書きか知らせがある間は画面の下に貼り付く（`position: sticky`）。知らせは行の中のボタンの上。「本体を再起動する」は `restartZone` で線の下。「パスワードを作り直す」は、その欄の下（settings.js の `regenerate`）。
 操作の誤りは操作の近く: 状態は main.js の `notice(e, place)` の place（`ops` は「注意」の節、`scenes` はシーンの節、空は上）。ログインはカードの中のボタンの上（`#login-error`、入力欄に `aria-describedby` と `aria-invalid`）。ソースの編集の誤りは「HTML 本文」の見出しの下。
 状態の「注意」は、注意か操作の誤りがあるときだけ出す。「すべて表示に戻す」は「カメラの表示」の節。「送り先」はカメラの名前の行の右の字だけのリンク（`<a href="#cameras">`、44px）。
 ソースのプレビューの箱は、おすすめの幅と高さの比（`previewRatio`）。左右の分割では `position: sticky`。
@@ -120,10 +121,10 @@ style.css の `:root` に、角（`--r-*`）、文字（`--fs-*`）、余白（`
 ## カメラのページの畳み方（S2-100）
 
 camera-fold.js（DOM を持たない。html は渡す）が、共通の設定・カメラのカード・カードの中の切替の開き方（store の `fold`）と、畳んだ見出し・カードの並びを決める。送り先は main.js が描き、開き方はその要素の `open` に任せる。
-共通の設定は `<details>` の1つ（小見出し「切替」「MediaMTX の受付」「送り先」）、カードは `<details>`。`summary` の中に押せる物は入れない（削除は中の底、「取り消す」は畳まないカードの中）。
+共通の設定は `<details>` の1つ（v0.52 から回線の判定のしきい値だけ。部分が1つなので小見出しはない）、カードは `<details>`。`summary` の中に押せる物は入れない（削除は中の底、「取り消す」は畳まないカードの中）。
 始めは全部を畳み、カメラが1台ならそのカードを開く（最初の読み込みだけ。initFold）。開き方は下書きと同じ store に持つので、ページを移っても保たれ、読み直すと始めに戻る。
 自分で開くとき: 「送り先 ›」（main.js の goSender が keeper-camera-open を出し、カードと送り先を開いてそこへ送る）、保存の誤りと欄の誤り（settings-flow.js の failureState / receiveErrors が openFieldFolds を呼び、そのあと focusSettingError がフォーカスする）、「追加」（add がカードを開く）。
-「未保存」の印は、カードは保存済みの行との違い（新しいカードも）、共通の設定は switch・mediamtx・stream の違い（commonUnsaved、cameraUnsaved）。送り方は status の protocol、なければ送り先が先に出すほう（RTMP が使えれば RTMP）。
+「未保存」の印は、カードは保存済みの行との違い（新しいカードも）、共通の設定は switch（しきい値）の違い（commonUnsaved、cameraUnsaved）。送り方は status の protocol、なければ送り先が先に出すほう（RTMP が使えれば RTMP）。
 カードの中の順は cardKeys（名前、回線が悪いときの動き、切替）、そのあと送り先、線で区切って底の右に「削除する」。ID は見出しの横の小さな字。切替と送り先は同じ `.fold`。
 600px 以上で、数の欄とスイッチ（`.settings-field.compact`）を2列（900px 以上は3列）にする。`<section>` は広い画面で block に固定されるので、共通の設定の部分は `<div>`。
 

@@ -25,7 +25,7 @@ const boot=JSON.parse(document.querySelector('#bootstrap').textContent);
 const i18n=createI18n(boot), {lang,t}=i18n, request=createAPI({lang,t,login:boot.login});
 const shell=mountShell(boot,i18n,request);
 if(boot.login&&!boot.setup)enterIfLoggedIn();
-if(!boot.login){mountSettings(t,request);mountSettings(t,request,'cameras');mountPhone(t,request);mountSources(t,request,lang);}
+if(!boot.login){mountSettings(t,request);mountSettings(t,request,'cameras');mountSettings(t,request,'switching');mountPhone(t,request);mountSources(t,request,lang);}
 const dismissedAtStart=(()=>{try{return loadDismissed(localStorage);}catch(_){return '';}})();
 const store=createStore({dismissedError:dismissedAtStart,status:null,statusVersion:0,readings:{},flashes:{},cameraStates:{},scenes:[],pendingScene:'',disconnected:false,restarting:false,since:0,notice:'',noticePlace:'',busy:'',sender:null,host:'',camera:'',openSender:'',protocols:{},visible:{},copied:{},senderNotice:'',noticeNetwork:false});
 const update=fn=>store.update(fn), notice=(e,place='')=>update(s=>{setNotice(s,e);s.noticePlace=place;});

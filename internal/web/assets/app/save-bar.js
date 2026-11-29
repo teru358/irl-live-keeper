@@ -9,11 +9,12 @@
 // a failure, a refusal or a failed apply never closes by itself, so it keeps the bar where it is.
 export const barSticky=({dirty,notice='',applyNotice='',quietNotice='',closing=false})=>!!dirty||!!applyNotice||(!closing&&!!notice&&notice!==quietNotice);
 
-// page: 'cameras' or 'settings' (the ids of the buttons are kept: <page>-save and <page>-reload).
-// 「変更を捨てる」 is there only while there is a draft to throw away (S2-108).
+// page: 'cameras', 'switching' or 'settings' (the ids of the buttons are kept: <page>-save and <page>-reload).
+// 「保存する」 and 「変更を捨てる」 are there only while there is a draft (S2-109, spec v0.52): with no draft the bar holds the notice alone (the answer of a save that
+// was accepted or applied), so there is nothing to press and nothing that says 「変更はありません」 after a save. The three pages are the same.
 export function saveBar(html,{page,dirty,busy,notice='',quietNotice='',applyNotice='',closing=false,t,onSave,onReload}){
  const sticky=barSticky({dirty,notice,applyNotice,quietNotice,closing});
- return html`<div id=${page+'-bar'} class=${'save-bar'+(sticky?' sticky':'')+(closing&&!dirty?' closing':'')} data-dirty=${String(!!dirty)}><p id=${page+'-result'} class="notice" role="status">${notice}</p><p class="notice" role="status">${applyNotice}</p><div class="save-bar-main">${dirty?html`<p class="save-bar-msg" id=${page+'-unsaved'}>${t('settings_unsaved_bar')}</p>`:''}<div class="save-actions"><button id=${page+'-save'} type="button" class="btn primary" ?disabled=${busy} @click=${onSave}>${t('settings_save')}</button>${dirty?html`<button id=${page+'-reload'} type="button" class="btn" ?disabled=${busy} @click=${onReload}>${t('settings_reload')}</button>`:''}</div></div></div>`;
+ return html`<div id=${page+'-bar'} class=${'save-bar'+(sticky?' sticky':'')+(closing&&!dirty?' closing':'')} data-dirty=${String(!!dirty)}><p id=${page+'-result'} class="notice" role="status">${notice}</p><p class="notice" role="status">${applyNotice}</p>${dirty?html`<div class="save-bar-main"><p class="save-bar-msg" id=${page+'-unsaved'}>${t('settings_unsaved_bar')}</p><div class="save-actions"><button id=${page+'-save'} type="button" class="btn primary" ?disabled=${busy} @click=${onSave}>${t('settings_save')}</button><button id=${page+'-reload'} type="button" class="btn" ?disabled=${busy} @click=${onReload}>${t('settings_reload')}</button></div></div>`:''}</div>`;
 }
 
 // The restart is a different kind of operation (it restarts the app and changes no setting), so it is below the line, apart from the save row.

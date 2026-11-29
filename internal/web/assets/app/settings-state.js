@@ -1,16 +1,21 @@
-import {canonValues} from './ports.js';
-// The groups of the settings page (spec v0.50): OBS (the connection, and what OBS reads with), standby (the standby scene, the scene that each scene goes to,
-// the scene at the start of the stream), the admin page, MediaMTX, and the rest. A group lists the top-level blocks that it draws; a block that has
-// leaves in two groups (obs) is drawn by leaf in each (settings.js uses leafGroup).
-export const groups={obs:['obs','stream'],standby:['obs','on_stream_start'],admin:['admin'],mediamtx:['mediamtx'],other:['gui','log','language']};
+// The groups of the settings page (spec v0.52): the admin page, OBS (the connection, and what OBS reads with), MediaMTX (what it receives, on which ports,
+// and the name of the app), and the rest, in this order. A group lists the top-level blocks that it draws; a block that has leaves in two groups (stream:
+// the read user belongs to OBS, the app name to MediaMTX) is drawn by leaf in each (settings.js uses leafGroup).
+// The standby scene, the scene that each scene goes to, the scene at the start of the stream and the studio mode are on the page 「シーン切替」 (switching).
+export const groups={admin:['admin'],obs:['obs','stream'],mediamtx:['mediamtx','stream'],other:['gui','log','language']};
+// The pages that save settings, and the 'page' of a value that no page shows (it is changed in config.yaml only).
+export const PAGES=['cameras','switching','settings'];
+export const CONFIG_FILE_PAGE='config';
 const generic=path=>path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]');
-const COMMON=['mediamtx.rtmp_enabled','mediamtx.srt_enabled','stream.app','stream.publish_host','stream.publish_rtmp_port','stream.publish_srt_port','stream.publish_user','stream.publish_pass'];
+const SWITCHING=/^(switch\.auto_enabled$|on_stream_start\.|obs\.(standby_scene|scene_fallbacks|studio_mode_hide))/;
 export function fieldGroup(path,locations){
  const p=generic(path);
  if(locations?.[p])return locations[p].group;
  if(p.startsWith('cameras'))return 'camera';
- if(p.startsWith('switch.')||COMMON.includes(p))return 'common';
- if(p.startsWith('on_stream_start.')||/^obs\.(standby_scene|scene_fallbacks|studio_mode_hide)/.test(p))return 'standby';
+ if(SWITCHING.test(p))return 'switching';
+ if(p.startsWith('switch.'))return 'common';
+ if(/^stream\.publish_(host|rtmp_port|srt_port)$/.test(p))return CONFIG_FILE_PAGE;
+ if(p==='stream.app'||/^mediamtx\.(rtmp|srt)_enabled$/.test(p))return 'mediamtx';
  if(p.startsWith('obs.')||p.startsWith('stream.'))return 'obs';
  const top=p.split('.')[0];
  return {admin:'admin',mediamtx:'mediamtx',gui:'other',log:'other',language:'other'}[top]||'admin';
@@ -32,12 +37,10 @@ export function restartMarked(values,locations,modes,group){
  })(values||{},'');
  return leaves.some(path=>leafGroup(path,locations)===group&&(modes?.[generic(path)]||'restart')==='restart');
 }
-// 「未保存」 of the page: the draft differs from the saved values. A publish port that shows the receiving port is not a change (ports.js).
+// 「未保存」 of the page: the draft differs from the saved values.
 export function dirty(s){
  if(!s.data)return false;
- const receiving=s.data.values?.mediamtx;
- try{return JSON.stringify(canonValues(s.values,receiving))!==JSON.stringify(canonValues(JSON.parse(s.baseline),receiving));}
- catch(_){return JSON.stringify(s.values)!==s.baseline;}
+ return JSON.stringify(s.values)!==s.baseline;
 }
 
 // Removed IDs last for this draft only; a new saved baseline permits reuse.
@@ -142,11 +145,11 @@ export function confirmationLines(action,payload,preview,streaming,t,saved={},us
  return lines;
 }
 // The title of the confirmation window: 「〜しますか？」.
-// The camera page says so (「カメラの設定を保存しますか？」, S2-97); page is 'cameras' or 'settings'.
+// The camera page says so (「カメラの設定を保存しますか？」, S2-97), and so does the scene switching page; page is 'cameras', 'switching' or 'settings'.
 export function confirmationTitle(action,payload,t,page='settings'){
  if(action==='restart')return t('confirm_restart');
  if(action==='regenerate')return t('confirm_regenerate_'+payload.target);
- return t(page==='cameras'?'confirm_save_cameras':'confirm_save');
+ return t(page==='cameras'?'confirm_save_cameras':page==='switching'?'confirm_save_switching':'confirm_save');
 }
 // A red 「はい」 that opens on 「いいえ」 (spec v0.37; chapter 5, \"a restart while streaming is shown strongly in red\"):
 // an operation that deletes a camera, and, while streaming, an operation that restarts the app (and so breaks the stream's reception and
@@ -189,10 +192,10 @@ export function cameraCards(values=[],saved=[],removedIDs=[],rows={}){
 }
 
 // The range of a number field (A-16): the same bounds that the server checks, written on the input as min and max.
-// Ports are 1 to 65535 (the port that is sent to the cameras may be 0, which means the same as the MediaMTX one); the seconds are 1 and more;
+// Ports are 1 to 65535; the seconds are 1 and more;
 // kbps start at 0; the days of the log are kept at least 1 day.
 export function numberBounds(path,key){
- if(key==='port'||key.endsWith('_port'))return {min:key.startsWith('publish_')?0:1,max:65535};
+ if(key==='port'||key.endsWith('_port'))return {min:1,max:65535};
  if(path==='log.keep_days')return {min:1,max:3650};
  if(key.endsWith('_sec'))return {min:1,max:86400};
  if(key.endsWith('_kbps'))return {min:0,max:1000000};

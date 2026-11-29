@@ -13,7 +13,7 @@ func TestFieldLocationsComplete(t *testing.T) {
 	}
 	for _, p := range ConfigFieldPaths() {
 		l, ok := locations[p]
-		if !ok || (l.Page != "cameras" && l.Page != "settings") || l.Group == "" {
+		if !ok || (!IsAdminPage(l.Page) && l.Page != PageConfigFile) || l.Group == "" {
 			t.Errorf("invalid location %s: %+v", p, l)
 		}
 	}
@@ -52,7 +52,7 @@ func TestPageHashDefaultsAndFormatting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, page := range []string{"cameras", "settings"} {
+	for _, page := range []string{"cameras", "switching", "settings"} {
 		if PageHash(a, page) != PageHash(b, page) {
 			t.Fatal("formatting affects", page)
 		}

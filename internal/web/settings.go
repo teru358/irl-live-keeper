@@ -77,7 +77,7 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 			raw, _ := yaml.Marshal(cfg)
 			values := map[string]any{}
 			_ = yaml.Unmarshal(raw, &values)
-			res = reply{200, map[string]any{"values": values, "local": local, "apply_modes": settings.ConfigFieldModes(), "field_locations": settings.ConfigFieldLocations(), "page_hashes": map[string]string{"cameras": settings.PageHash(cfg, "cameras"), "settings": settings.PageHash(cfg, "settings")}}}
+			res = reply{200, map[string]any{"values": values, "local": local, "apply_modes": settings.ConfigFieldModes(), "field_locations": settings.ConfigFieldLocations(), "page_hashes": map[string]string{"cameras": settings.PageHash(cfg, "cameras"), "switching": settings.PageHash(cfg, "switching"), "settings": settings.PageHash(cfg, "settings")}}}
 			return
 		}
 		save := r.Method == http.MethodPut
@@ -94,7 +94,7 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 			return
 		}
 		if !regenerate {
-			if (req.Page != "cameras" && req.Page != "settings") || (req.Values != nil && !settings.PageOwnsValues(req.Page, req.Values)) {
+			if !settings.IsAdminPage(req.Page) || (req.Values != nil && !settings.PageOwnsValues(req.Page, req.Values)) {
 				fail(400, "settings.invalid")
 				return
 			}

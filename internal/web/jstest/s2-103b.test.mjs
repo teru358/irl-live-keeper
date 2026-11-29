@@ -145,12 +145,10 @@ test('add: the new card is sent after it is drawn, and its scroll margin clears 
 });
 
 // ---- 6. the port field ----
-test('the port that is sent: the field is wide enough for its placeholder (ja 「RTMP ポートと同じ（1935）」, en "Same as RTMP port (1935)")',()=>{
+test('the port that is sent is not on the screen (v0.52): no inherited-port field, no rule of its own',()=>{
  const src=read('app/settings.js');
- assert.match(src,/\+\(inheritedPort\?' port-inherit':''\)\}/);
- const rule=body('.settings-field.port-inherit>span:not(.password-control)>input[type=number]');
- assert.match(rule,/max-width:\s*min\(100%,\s*20em\)/);
- // the number fields are 12em; the port is wider than that
+ assert.ok(!src.includes('inheritedPort')&&!src.includes('port-inherit'));
+ assert.equal(body('.settings-field.port-inherit>span:not(.password-control)>input[type=number]'),'');
  assert.match(body('.settings-field>span:not(.password-control)>input[type=number]'),/max-width:\s*12em/);
 });
 
