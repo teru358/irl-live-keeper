@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; }
 :focus-visible { outline: var(--focus); outline-offset: 2px; }
 
 /* The card (S2-99): one make for the camera card, the destination in it, the source cards and parts, the header of a source and the login: the surface, a line of 1px, the radius of a card, the padding of a card. */
-.settings-card, .send-cam, .source-header, .source-section, .source-cards article, #login { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--card-pad); }
+.settings-card, .common-fold, .source-header, .source-section, .source-cards article, #login { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--card-pad); }
 
 /* ヘッダー: 名前、配信の札、つながり、切り替え */
 .top {
@@ -231,12 +231,11 @@ body.in-standby .standby-banner { display: block; }
 /* 手動の待機の説明と、次の節（注意）の間をあける */
 #manual-hint { margin-bottom: var(--s4); }
 
-.send-cam{margin-top:var(--s5)}.send-cam summary{cursor:pointer;font-weight:700;margin-bottom:var(--s4)}.sender-field{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin:var(--s3) 0}.sender-field label{flex-basis:100%;font-size:var(--fs-2)}.sender-field input{min-width:0;flex:1;font-family:monospace}.sender-field button{padding:var(--s2)}.send-cam .seg{margin:var(--s3) 0}
+.sender-field{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin:var(--s3) 0}.sender-field label{flex-basis:100%;font-size:var(--fs-2)}.sender-field input{min-width:0;flex:1;font-family:monospace}.sender-field button{padding:var(--s2)}.send-cam .seg{margin:var(--s3) 0}
 .sender-field input{background:var(--surface);color:var(--ink);border:1px solid var(--field-line);border-radius:var(--r-sm);padding:var(--s2)}.sender-field button{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm)}
 /* 送信の設定: 住所の選択とプロトコルの切り替えを、屋外でも押しやすい大きさに */
 .send-cam .seg { display: flex; margin: var(--s2) 0 var(--s3); }
 .send-cam .seg button { flex: 1; min-height: var(--h-btn); }
-.send-cam:not([open]) summary { margin-bottom: 0; }
 #obs[data-connected="true"]{color:var(--ok)}
 #obs[data-connected="false"]{color:var(--down)}
 
@@ -407,9 +406,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .card-state[data-state="OK"] .state{color:var(--ok)}
 .card-state[data-state="LOW"] .state{color:var(--low)}
 .card-state[data-state="DOWN"] .state{color:var(--down)}
-.settings-card>.btn.stop{margin-top:var(--s4)}
 .stream-zone .btn.wide{min-height:var(--h-btn-lg)}
-.settings-card>details{margin-top:var(--s3)}
 /* the mark 「未保存」 in the menus is apart from the name of the page and has a colour of its own */
 .sheet-nav small,#menu small{margin-left:var(--s2);font-size:var(--fs-2);font-weight:700;color:var(--low)}
 /* the parts of the operations are apart from each other (the show-all button no longer touches the line of the stream) */
@@ -447,3 +444,30 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .sheet-nav button small, #menu button small { margin-left: auto; }
 /* The logout button of the wide menu is the plain button too (the rule of the menu rows would take its line away). */
 #menu .logout { border: 2px solid var(--btn-line); border-radius: var(--r-md); justify-content: center; }
+
+/* S2-100: the camera page folds. The common settings are one fold (a card of its own), each camera card is a fold, and the switch and the destination in a card are the same make (.fold). */
+.sum-row { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--s1) var(--s3); max-width:calc(100% - var(--s6)); vertical-align:middle; }
+.card-fold>summary, .common-fold>summary { cursor:pointer; }
+.settings-card .card-title, .common-fold .card-title { margin:0; }
+.common-fold { margin:var(--s4) 0; }
+.common-fold .card-title { font-size:var(--fs-4); line-height:1.4; font-weight:700; }
+.card-id { color:var(--muted); font-size:var(--fs-2); }
+.card-proto { color:var(--muted); font-size:var(--fs-2); border:1px solid var(--line); border-radius:var(--r-sm); padding:0 var(--s2); }
+.mark-unsaved { color:var(--low); font-size:var(--fs-2); font-weight:700; }
+.sum-row .card-state { margin:0; }
+.card-body { margin-top:var(--s3); }
+.card-foot { display:flex; justify-content:flex-end; margin-top:var(--s4); padding-top:var(--s4); border-top:1px solid var(--line); }
+.fold { border-top:1px solid var(--line); margin-top:var(--s3); }
+.fold>summary { cursor:pointer; font-weight:700; }
+.fold[open]>summary { margin-bottom:var(--s3); }
+.common-part>h4 { font-size:var(--fs-3); line-height:1.4; margin:var(--s5) 0 var(--s2); }
+.common-part:first-child>h4 { margin-top:var(--s3); }
+.settings-card.removing .sum-row { max-width:100%; }
+/* From 600px the number fields and the switches (the compact ones) go in 2 columns (3 from 900px); a text field and the headings take the whole row. Under 600px, one column. */
+@media (min-width:600px) {
+  .common-part, .fold-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--s5); align-items:start; }
+  .common-part>h4, .common-part>.settings-field:not(.compact), .fold-fields>.settings-field:not(.compact) { grid-column:1/-1; }
+}
+@media (min-width:900px) {
+  .common-part, .fold-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}

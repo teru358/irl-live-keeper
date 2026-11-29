@@ -136,8 +136,8 @@ test('the note of the restart is written once on a page, and the mark is the tex
  const settings=read('settings.js');
  assert.equal(settings.split("t('settings_restart_note')").length-1,1);
  // it is outside the loop over the groups (the cameras page shows two groups at once)
- assert.ok(settings.indexOf("t('settings_restart_note')")>settings.indexOf('Object.entries(groups).map(([g,keys])'));
- assert.ok(/<\/div>`\):''}\$\{s\.data\?html`<p class="settings-note">\$\{t\('settings_restart_note'\)\}<\/p>`:''\}/.test(settings));
+ assert.ok(settings.indexOf("t('settings_restart_note')")>settings.indexOf('Object.entries(groups).map(entry=>groupView(s,entry))'));
+ assert.ok(/groupView\(s,entry\)\):''}\$\{s\.data\?html`<p class="settings-note">\$\{t\('settings_restart_note'\)\}<\/p>`:''\}/.test(settings));
  assert.ok(!settings.includes('＊'));
  assert.equal(ui.ja.settings_restart_mark,'＊');assert.equal(ui.en.settings_restart_mark,'*');
 });

@@ -140,7 +140,7 @@ test('a notice goes when the same field is worked on again, or the page is left'
  assert.ok(settings.includes("if(e.detail!==page)update(clearNotice);"));
  assert.ok(settings.includes("keeper-reconnected"));
  const main=read('main.js');
- assert.ok(/'keeper-page',e=>\{update\(s=>\{clearNotice\(s\);s\.senderNotice='';\}\);/.test(main));
+ assert.ok(/'keeper-page',e=>\{update\(s=>\{clearNotice\(s\);s\.senderNotice='';/.test(main));
  assert.ok(main.includes("keeper-reconnected"));
  const sources=read('sources.js');
  assert.ok(sources.includes("s.editorNotice='';s.editorError='';fn(s)"));
@@ -237,7 +237,7 @@ test('"Send to" button on the status page names the destination and goes to the 
  assert.ok(main.includes("<a class=\"to-send\" href=\"#cameras\" @click=${e=>{e.preventDefault();goSender(c.id);}} aria-label=${t('sender_link_of').replace('{camera}',()=>cameraHeading(c,t))}>${t('sender_link')}"));
  assert.equal(table.ja.sender_link,'送り先');assert.equal(table.en.sender_link,table.en.camera_destination);
  // goSender: set the camera, open the Cameras page, scroll to its card (drawDestinations scrolls when the card is drawn).
- assert.ok(/function goSender\(id\)\{update\(s=>\{s\.camera=id;\}\);document\.querySelector\('\[data-page="cameras"\]'\)\.click\(\);/.test(main));
+ assert.ok(/function goSender\(id\)\{update\(s=>\{s\.camera=id;s\.openSender=id;\}\);document\.querySelector\('\[data-page="cameras"\]'\)\.click\(\);/.test(main));
  assert.ok(main.includes("selected.scrollIntoView({block:'start'});update(x=>{x.camera='';});"));
  // The notice that sends the user to the destinations uses the new name.
  assert.ok(!table.ja.settings_pending_urls.includes('送信の設定'));

@@ -2,6 +2,7 @@
 import {fieldGroup,dirty} from './settings-state.js';
 import {projectPage,rebaseDraft} from './settings-pages.js';
 import {setNotice,clearNotice} from './connection.js';
+import {openFieldFolds} from './camera-fold.js';
 const generic=path=>path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]');
 // A failed request. Writes the notice and the field errors into the draft state s and returns the page that
 // holds the first wrong field when that is another page, otherwise ''. With no field errors (409, 403,
@@ -12,6 +13,7 @@ export function failureState(s,e,t,page,saving=true){
  const first=Object.keys(s.errors)[0];
  if(!first)return '';
  s.group=fieldGroup(first,s.data?.field_locations);
+ openFieldFolds(s,s.errors);
  const target=s.data?.field_locations?.[generic(first)]?.page||page;
  return target===page?'':target;
 }
@@ -21,7 +23,7 @@ export function receiveErrors(s,{errors,message,network}){
  setNotice(s,{message,network});
  s.errors=errors||{};
  const first=Object.keys(s.errors)[0];
- if(first)s.group=fieldGroup(first,s.data?.field_locations);
+ if(first){s.group=fieldGroup(first,s.data?.field_locations);openFieldFolds(s,s.errors);}
  s.carryErrors=!s.data;
 }
 // The settings that were read, put into the page state. A read in the background puts the draft written meanwhile on the
