@@ -241,7 +241,7 @@ const rule=selector=>{
 };
 
 test('the open page is marked in the phone menu, whose rows are buttons',()=>{
- assert.match(rule('.sheet-nav button[aria-current="page"]'),/font-weight:700;box-shadow:inset4px00var\(--ink\)/);
+ assert.match(rule('.sheet-nav button[aria-current="page"]'),/font-weight:700;box-shadow:insetvar\(--sel\)00var\(--ink\)/);
  assert.ok(!css.includes('.sheet-nav a[aria-current'));
 });
 test('the open menu is the dialog that is open; the closed one is not drawn, and the wide screen has no menu',()=>{
@@ -251,15 +251,15 @@ test('the open menu is the dialog that is open; the closed one is not drawn, and
  assert.match(flat,/@media\(min-width:900px\)\{[^@]*\.menu-btn,\.sheet,\.sheet\[open\]\{display:none;?\}/);
 });
 test('details headings, switches, segmented buttons, the menu button and the eye are 44px or more',()=>{
- assert.match(rule('main summary'),/min-height:44px/);
- assert.match(rule('.seg button'),/min-height:44px/);
- assert.match(rule('.seg button'),/font-size:14px/);
- assert.match(rule('.source-test .seg button'),/font-size:14px/);
- assert.match(rule('input[role=switch]'),/width:48px;height:44px;min-height:44px/);
- assert.match(rule('.menu-btn'),/min-height:44px/);
+ assert.match(rule('main summary'),/min-height:var\(--h-tap\)/);
+ assert.match(rule('.seg button'),/min-height:var\(--h-tap\)/);
+ assert.match(rule('.seg button'),/font-size:var\(--fs-2\)/);
+ assert.match(rule('.source-test .seg button'),/font-size:var\(--fs-2\)/);
+ assert.match(rule('input[role=switch]'),/width:48px;height:44px;min-height:var\(--h-tap\)/);
+ assert.match(rule('.menu-btn'),/min-height:var\(--h-tap\)/);
  assert.match(rule('.password-eye'),/width:44px/);
- assert.match(rule('.password-eye'),/min-height:44px/);
- assert.match(rule('.source-obs label, .source-free label'),/min-height:44px/);
+ assert.match(rule('.password-eye'),/min-height:var\(--h-tap\)/);
+ assert.match(rule('.source-obs label, .source-free label'),/min-height:var\(--h-tap\)/);
  assert.ok(!/font-size:12px;padding:6px8px/.test(flat));
 });
 test('the height of the header is one number, used by what sticks under it and by what is scrolled to',()=>{

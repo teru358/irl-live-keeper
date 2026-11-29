@@ -67,14 +67,14 @@ test('two breakpoints, 600 and 900: nothing is left at 700, and the source split
 test('the low screen (landscape phone) has a smaller header, summary and tab bar',()=>{
  assert.match(flat,/@media\(max-height:480px\)and\(orientation:landscape\)and\(max-width:899px\)\{/);
  const block=flat.slice(flat.indexOf('@media(max-height:480px)and(orientation:landscape)and(max-width:899px)'));
- assert.match(block,/--top-h:\d+px/);assert.match(block,/\.tabbarbutton\{[^}]*min-height:48px/);
+ assert.match(block,/--top-h:\d+px/);assert.match(block,/\.tabbarbutton\{[^}]*min-height:var\(--h-btn\)/);
 });
 test('the menu of the wide page sticks under the header',()=>{
  const block=flat.slice(flat.indexOf('@media(min-width:900px){#admin'));
  assert.match(block,/#menu\{[^}]*position:sticky;top:var\(--top-h\)/);
 });
 test('the save bar and the tab bar keep clear of the home bar; the header keeps clear of the notch',()=>{
- assert.match(flat,/\.save-bar\.sticky\{[^}]*padding-bottom:calc\(12px\+env\(safe-area-inset-bottom\)\)/);
+ assert.match(flat,/\.save-bar\.sticky\{[^}]*padding-bottom:calc\(var\(--s3\)\+env\(safe-area-inset-bottom\)\)/);
  assert.match(flat,/\.tabbar\{[^}]*env\(safe-area-inset-bottom\)/);
  assert.match(flat,/body\{[^}]*padding-left:env\(safe-area-inset-left\)/);
  assert.match(flat,/\.top\{[^}]*env\(safe-area-inset-top\)/);

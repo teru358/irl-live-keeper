@@ -194,10 +194,10 @@ test('a save that adds or deletes a camera says that every camera loses its rece
 
 // ---- the stream button ----
 const status=(connected,streaming)=>({obs:{connected,streaming}});
-test('one button follows the stream state: 配信開始 (blue) or 配信終了 (red)',()=>{
+test('one button follows the stream state: 配信開始 and 配信終了 in the same filled blue of the live tally (v0.38)',()=>{
  const start=streamControl(status(true,false),tja),stop=streamControl(status(true,true),tja);
- assert.deepEqual([start.path,start.label,start.cls,start.disabled,start.reason],['stream/start','配信開始','btn primary wide',false,'']);
- assert.deepEqual([stop.path,stop.label,stop.cls,stop.disabled,stop.reason],['stream/stop','配信終了','btn stop wide',false,'']);
+ assert.deepEqual([start.path,start.label,start.cls,start.disabled,start.reason],['stream/start','配信開始','btn live wide',false,'']);
+ assert.deepEqual([stop.path,stop.label,stop.cls,stop.disabled,stop.reason],['stream/stop','配信終了','btn live wide',false,'']);
  assert.equal(streamControl(status(true,false),ten).label,'Start streaming');
  assert.equal(streamControl(status(true,true),ten).label,'Stop streaming');
 });
@@ -222,7 +222,7 @@ test('the confirmation of the stream button: the title asks, starting names the 
  assert.deepEqual([start.title,start.lines,start.danger,start.yesClass,start.focus],['配信を開始しますか？',['OBS は「配信開始」のシーンに切り替わります。'],false,'btn primary','yes']);
  assert.deepEqual(streamConfirm('stream/start',tja).lines,[]);
  const stop=streamConfirm('stream/stop',tja);
- assert.deepEqual([stop.title,stop.lines,stop.danger,stop.yesClass,stop.focus,stop.yesLabel,stop.noLabel],['配信を終了しますか？',['視聴者の映像が切れます。'],true,'btn stop','no','はい','いいえ']);
+ assert.deepEqual([stop.title,stop.lines,stop.danger,stop.yesClass,stop.focus,stop.yesLabel,stop.noLabel],['配信を終了しますか？',['視聴者の映像が切れます。'],false,'btn primary','no','はい','いいえ']);
  assert.equal(streamConfirm('stream/start',ten,'Live').lines[0],'OBS will switch to the scene “Live”.');
  assert.equal(streamConfirm('stream/stop',ten).title,'Stop streaming?');
  // a scene name that has $& in it is put in as it is
@@ -336,12 +336,12 @@ test('the shell navigates when it is told to (the sources page asks it again aft
 });
 
 // ---- the colours of the buttons (spec v0.37) ----
-test('the red of the ending buttons is the one of .btn.stop, and no rule gives .stop a margin of its own',()=>{
+test('the red of the deleting buttons is the one of .btn.stop, and no rule gives .stop a margin of its own',()=>{
  const css=readFileSync(new URL('../assets/style.css',import.meta.url),'utf8');
- assert.match(css,/\.btn\.stop \{ border-color: var\(--down\); color: var\(--down\); \}/);
+ assert.match(css,/\.btn\.stop \{ color: var\(--down\); \}/);
  assert.doesNotMatch(css,/\.stop\{margin-top:40px/);assert.doesNotMatch(css,/\.row \.stop/);
  assert.match(css,/\.confirm-yes\.stop\{background:var\(--down\)/);
- assert.match(css,/\.confirm-dialog\{[^}]*border-radius:12px/);
+ assert.match(css,/\.confirm-dialog\{[^}]*border-radius:var\(--r-md\)/);
  assert.match(css,/\.source-preview iframe \{[^}]*color-scheme:light;/);
 });
 

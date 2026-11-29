@@ -55,7 +55,7 @@ for(const [theme,vars] of [['light',light],['dark',dark]]){
  test(`${theme}: the text of the buttons that are filled, of the red 「はい」 and of the tally is 4.5 or more`,()=>{
   assert.ok(ratio(vars['--act-ink'],vars['--act'])>=4.5,'act');
   assert.ok(ratio(vars['--down-ink']||dark['--down-ink']||'#FFFFFF',vars['--down'])>=4.5,'down');
-  assert.ok(ratio(vars['--tally-ink'],vars['--tally'])>=4.5,'tally '+ratio(vars['--tally-ink'],vars['--tally']).toFixed(2));
+  assert.ok(ratio(vars['--live-ink'],vars['--live'])>=4.5,'live '+ratio(vars['--live-ink'],vars['--live']).toFixed(2));
  });
  test(`${theme}: the line of a field can be seen (3 or more) on the ground and on the surface`,()=>{
   for(const ground of ['--bg','--surface'])assert.ok(ratio(vars['--field-line'],vars[ground])>=3,theme+' field line on '+ground+' '+ratio(vars['--field-line'],vars[ground]).toFixed(2));
@@ -74,7 +74,7 @@ test('a number or a reason that is text is not thinned by opacity',()=>{
  assert.ok(!/opacity/.test(body('.source-file.unusable > .source-file-reason')));
  assert.match(body('.tick'),/color-mix\(in srgb, var\(--ink\) 55%, transparent\)/);
  // the tally takes the colour of its text from the theme, and the dot follows it
- assert.match(body('.tally'),/color: var\(--tally-ink\)/);
+ assert.match(body('.tally'),/color: var\(--live-ink\)/);
  assert.match(body('.tally::before'),/background: currentColor/);
  // the line of a field is the visible one
  for(const selector of ['.settings-field input:not([type=checkbox]),.settings-field select','#login input','.sender-field input'])assert.ok(rules.some(r=>r.selector.replace(/\s/g,'')===selector.replace(/\s/g,'')&&r.body.includes('var(--field-line)')),selector);
@@ -84,13 +84,13 @@ test('a number or a reason that is text is not thinned by opacity',()=>{
 // ---- the order of the headings ----
 test('the title of a page is the largest and heaviest heading; the parts are 17px; the camera card is an h4; a window title is larger than its text',()=>{
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('h2'),/font-size: 20px/);assert.match(body('h2'),/font-weight: 700/);assert.match(body('h2'),/color: var\(--ink\)/);
- assert.match(body('main h3'),/font-size: 17px/);
- assert.match(body('.settings-card h4'),/font-size: 16px/);
- assert.match(body('.confirm-dialog h2'),/font-size:20px/);
- assert.match(body('body'),/font-size: 16px/);
+ assert.match(body('h2'),/font-size: var\(--fs-5\)/);assert.match(body('h2'),/font-weight: 700/);assert.match(body('h2'),/color: var\(--ink\)/);
+ assert.match(body('main h3'),/font-size: var\(--fs-4\)/);
+ assert.match(body('.settings-card h4'),/font-size: var\(--fs-3\)/);
+ assert.match(body('.confirm-dialog h2'),/font-size:var\(--fs-5\)/);
+ assert.match(body('body'),/font-size: var\(--fs-3\)/);
  // the quiet small labels of the status page stay as they were
- assert.match(body('#status h2'),/font-size: 15px/);assert.match(body('#status h2'),/color: var\(--muted\)/);
+ assert.match(body('#status h2'),/font-size: var\(--fs-2\)/);assert.match(body('#status h2'),/color: var\(--muted\)/);
  const settings=read('app/settings.js');
  assert.match(settings,/<section class="settings-card" id=\$\{'camera-'\+v\.id\}><h4>/);
  assert.match(settings,/<section class="settings-card removing" id=\$\{'camera-'\+row\.id\}><h4>/);
@@ -156,7 +156,7 @@ test('the destination is a link of words only, at the right of the name of the c
  // it is in the row of the name (before the strip), not in the line under the strip
  assert.ok(main.indexOf('class="to-send"')<main.indexOf('class="strip"'));
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('.to-send'),/min-height: 44px/);
+ assert.match(body('.to-send'),/min-height: var\(--h-tap\)/);
  assert.ok(!/border|background/.test(body('.to-send')));
  assert.match(body('.cam'),/grid-template-columns: minmax\(0,1fr\) auto;/);
 });
@@ -171,7 +171,7 @@ test('the heading 「注意」 is only there when there is something to say; the
  assert.ok(!/<div id="warnings">\$\{\[\.\.\.new Set/.test(main));
  assert.equal(tja('camera_display'),'カメラの表示');assert.equal(ten('camera_display'),'Camera display');
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('#ops-panel>section'),/margin-bottom:24px/);
+ assert.match(body('#ops-panel>section'),/margin-bottom:var\(--s6\)/);
 });
 test('the error of an operation is shown by the operation; the others stay at the top',()=>{
  const main=read('app/main.js');
@@ -226,9 +226,9 @@ test('the groups of the settings are two by two on the phone; a number is narrow
 });
 test('small things: the red button is apart from the details, the state of a camera card is a tag, the mark of the menu is apart, the login card has a heading',()=>{
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('.settings-card>.btn.stop'),/margin-top:16px/);
- assert.match(body('.settings-card>details'),/margin-top:12px/);
- assert.match(body('.sheet-nav small,#menu small'),/margin-left:8px/);
+ assert.match(body('.settings-card>.btn.stop'),/margin-top:var\(--s4\)/);
+ assert.match(body('.settings-card>details'),/margin-top:var\(--s3\)/);
+ assert.match(body('.sheet-nav small,#menu small'),/margin-left:var\(--s2\)/);
  assert.match(body('.sheet-nav small,#menu small'),/color:var\(--low\)/);
  assert.match(read('app/settings.js'),/<p class="card-state" data-state=\$\{[^}]*\}><span class="state">/);
  assert.match(body('.card-state[data-state="LOW"] .state'),/var\(--low\)/);
