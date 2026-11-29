@@ -385,7 +385,14 @@ func (e *ValidationError) ByField() map[string]string {
 }
 
 // Validate は設定値を検証する。違反はすべて集めて、項目名と理由を *ValidationError にまとめる。問題がなければ nil。
-func (c *Config) Validate() error {
+func (c *Config) Validate() error { return c.validate(nil) }
+
+// ValidateChanged は Validate と同じ検査で、2つの欄を比べる誤り（down_sec と low_sec、recover_kbps と fail_kbps）を、
+// old（今の保存した設定）から利用者が変えたほうの欄に出す。old が nil のとき、両方を変えたとき、どちらも変えていないときは、
+// 今までどおり down_sec と recover_kbps に出す。
+func (c *Config) ValidateChanged(old *Config) error { return c.validate(old) }
+
+func (c *Config) validate(old *Config) error {
 	var errs []FieldError
 	add := func(field string, reason i18n.Msg) {
 		errs = append(errs, FieldError{Field: field, Reason: i18n.Render(i18n.JA, reason), Message: reason})
@@ -395,10 +402,14 @@ func (c *Config) Validate() error {
 	}
 
 	// 閾値
-	checkThresholds(c.Switch, "switch", add)
+	var oldCommon *Switch
+	if old != nil {
+		oldCommon = &old.Switch
+	}
+	checkThresholds(c.Switch, "switch", add, thresholdScope{old: oldCommon})
 
 	// カメラ
-	c.validateCameras(add)
+	c.validateCameras(add, old)
 
 	// 受付
 	if !c.MediaMTX.RTMPEnabled && !c.MediaMTX.SRTEnabled {
@@ -563,10 +574,53 @@ func (c *Config) WarningMessages() []i18n.Msg {
 	return []i18n.Msg{i18n.New("config.lan")}
 }
 
+// thresholdScope は比べる誤りの出す欄を決めるための材料。old は変える前の同じ範囲の値（nil なら知らない）、
+// own はカメラの上書き（共通の switch の検査では nil）。
+type thresholdScope struct {
+	old *Switch
+	own *SwitchOverride
+}
+
+var thresholdValue = map[string]func(Switch) int{
+	"fail_kbps":    func(s Switch) int { return s.FailKbps },
+	"low_sec":      func(s Switch) int { return s.LowSec },
+	"recover_kbps": func(s Switch) int { return s.RecoverKbps },
+	"down_sec":     func(s Switch) int { return s.DownSec },
+}
+
+var thresholdOverride = map[string]func(*SwitchOverride) *int{
+	"fail_kbps":    func(o *SwitchOverride) *int { return o.FailKbps },
+	"low_sec":      func(o *SwitchOverride) *int { return o.LowSec },
+	"recover_kbps": func(o *SwitchOverride) *int { return o.RecoverKbps },
+	"down_sec":     func(o *SwitchOverride) *int { return o.DownSec },
+}
+
+// compareTarget は 2つの欄 def と other を比べる誤りを、どちらの欄に出すかを返す（欄の名前と、移したかどうか）。
+// other だけを変えたときは other、それ以外（def だけ、両方、どちらも、変える前が分からない）は def。
+// 出す欄を変えた（値が変わった）ときは、上書きしていなければ共通の欄に出す（共通の値が変わって食い違った）。
+func (sc thresholdScope) compareTarget(prefix string, sw Switch, def, other string) (path string, moved bool) {
+	field := def
+	if sc.old != nil {
+		changedDef := thresholdValue[def](sw) != thresholdValue[def](*sc.old)
+		changedOther := thresholdValue[other](sw) != thresholdValue[other](*sc.old)
+		if changedOther && !changedDef {
+			field, moved = other, true
+		}
+		if sc.own != nil && thresholdOverride[field](sc.own) == nil && (changedDef || moved) {
+			return "switch." + field, moved
+		}
+	}
+	return prefix + "." + field, moved
+}
+
 // checkThresholds は閾値の規則を確かめる。prefix は項目名の前につける（"switch" や "cameras[cam1].switch"）。
-func checkThresholds(sw Switch, prefix string, add func(field string, reason i18n.Msg)) {
+func checkThresholds(sw Switch, prefix string, add func(field string, reason i18n.Msg), sc thresholdScope) {
 	if sw.RecoverKbps <= sw.FailKbps {
-		add(prefix+".recover_kbps", i18n.New("config.validation_18", "a", fmt.Sprintf("%s", prefix), "b", fmt.Sprintf("%d", sw.FailKbps), "c", fmt.Sprintf("%d", sw.RecoverKbps)))
+		if path, moved := sc.compareTarget(prefix, sw, "recover_kbps", "fail_kbps"); moved {
+			add(path, i18n.New("config.validation_36", "b", fmt.Sprintf("%d", sw.RecoverKbps), "c", fmt.Sprintf("%d", sw.FailKbps)))
+		} else {
+			add(path, i18n.New("config.validation_18", "b", fmt.Sprintf("%d", sw.FailKbps), "c", fmt.Sprintf("%d", sw.RecoverKbps)))
+		}
 	}
 	for _, f := range []struct {
 		field string
@@ -581,7 +635,11 @@ func checkThresholds(sw Switch, prefix string, add func(field string, reason i18
 		}
 	}
 	if sw.DownSec > sw.LowSec {
-		add(prefix+".down_sec", i18n.New("config.validation_20", "b", fmt.Sprintf("%d", sw.LowSec), "c", fmt.Sprintf("%d", sw.DownSec)))
+		if path, moved := sc.compareTarget(prefix, sw, "down_sec", "low_sec"); moved {
+			add(path, i18n.New("config.validation_35", "b", fmt.Sprintf("%d", sw.DownSec), "c", fmt.Sprintf("%d", sw.LowSec)))
+		} else {
+			add(path, i18n.New("config.validation_20", "b", fmt.Sprintf("%d", sw.LowSec), "c", fmt.Sprintf("%d", sw.DownSec)))
+		}
 	}
 }
 
@@ -593,7 +651,7 @@ const (
 	maxNameLen = 32
 )
 
-func (c *Config) validateCameras(add func(field string, reason i18n.Msg)) {
+func (c *Config) validateCameras(add func(field string, reason i18n.Msg), old *Config) {
 	if n := len(c.Cameras); n < minCameras || n > maxCameras {
 		add("cameras", i18n.New("config.validation_21", "a", fmt.Sprintf("%d", minCameras), "b", fmt.Sprintf("%d", maxCameras), "c", fmt.Sprintf("%d", n)))
 	}
@@ -619,7 +677,18 @@ func (c *Config) validateCameras(add func(field string, reason i18n.Msg)) {
 			add(p+".on_bad", i18n.New("config.validation_27", "a", fmt.Sprintf("%q", cam.OnBad)))
 		}
 		if cam.Switch != nil {
-			checkThresholds(c.CameraSwitch(i), p+".switch", add)
+			sc := thresholdScope{own: cam.Switch}
+			if old != nil {
+				// 足したカードは、今の共通の値と比べる。
+				before := old.Switch
+				for j := range old.Cameras {
+					if old.Cameras[j].ID == cam.ID {
+						before = old.CameraSwitch(j)
+					}
+				}
+				sc.old = &before
+			}
+			checkThresholds(c.CameraSwitch(i), p+".switch", add, sc)
 		}
 	}
 }
@@ -633,6 +702,12 @@ func (e *ValidationError) RenderFields(lang i18n.Lang) map[string]string {
 			sep := ". "
 			if lang == i18n.JA {
 				sep = "。"
+			}
+			// 文がすでに句点で終わっているときは、つなぎを足さない（「。。」にしない）。
+			if strings.HasSuffix(prev, "。") {
+				sep = ""
+			} else if strings.HasSuffix(prev, ".") {
+				sep = " "
 			}
 			reason = prev + sep + reason
 		}

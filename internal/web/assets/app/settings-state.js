@@ -22,14 +22,38 @@ export function settingText(t,path,key,suffix=''){
 }
 import {cameraHeading} from './camera-name.js';
 import {confirmSpec} from './confirm-dialog.js';
+// The order of the switch fields, in the common settings and in the switch of a card (S2-103b): the auto switch (the common settings only), the threshold of LOW,
+// the seconds before LOW, the seconds before DOWN, the recovery threshold, the recovery duration. The focus of a wrong field follows it too.
+export const SWITCH_KEYS=['auto_enabled','fail_kbps','low_sec','down_sec','recover_kbps','recover_sec'];
+export const switchKeys=value=>[...SWITCH_KEYS.filter(k=>k in value),...Object.keys(value).filter(k=>!SWITCH_KEYS.includes(k))];
+// A switch of a card with every field empty (a field that is empty uses the common value).
+export const emptySwitch=()=>Object.fromEntries(SWITCH_KEYS.filter(k=>k!=='auto_enabled').map(k=>[k,null]));
+// The wrong fields in the order of the page. The server sends them as a map, so they arrive in the order of their names (down_sec before low_sec):
+// the fields of one block (the switch of the common settings, or of a card) are put in the order of SWITCH_KEYS, and the blocks stay in the order they came.
+export function orderedErrorPaths(errors){
+ const paths=Object.keys(errors||{}),first=new Map();
+ const rows=paths.map((path,index)=>{
+  const dot=path.lastIndexOf('.'),parent=dot<0?path:path.slice(0,dot);
+  if(!first.has(parent))first.set(parent,index);
+  return {path,index,parent,rank:/(^|\.)switch$/.test(parent)?SWITCH_KEYS.indexOf(path.slice(dot+1)):-1};
+ });
+ return rows.sort((a,b)=>first.get(a.parent)-first.get(b.parent)||(a.rank>=0&&b.rank>=0?a.rank-b.rank:a.index-b.index)).map(r=>r.path);
+}
+export const firstErrorPath=errors=>orderedErrorPaths(errors)[0];
+// aria-invalid of a field: 'true' while the field has an error, '' otherwise (the attribute is left out).
+export const fieldInvalid=(errors,path)=>errors?.[path]?'true':'';
+// The user changed a field: its error is gone (and so is aria-invalid) until the next save says otherwise.
+export function clearFieldError(s,path){if(s.errors&&path in s.errors)delete s.errors[path];}
 export function focusSettingError(errors,doc){
- const path=Object.keys(errors||{})[0];
- if(!path)return;
- const input=doc.getElementById('setting-'+path);
+ const found=orderedErrorPaths(errors).map(path=>doc.getElementById('setting-'+path)).filter(Boolean);
+ // The page order is the order of the elements (a wrong field of the common settings comes before the cards).
+ if(found.length>1&&typeof found[0].compareDocumentPosition==='function')found.sort((a,b)=>a===b?0:(a.compareDocumentPosition(b)&4?-1:1));
+ const input=found[0];
+ if(!input)return;
  // Open all enclosing details before focusing an override field.
- for(let parent=input?.closest('details');parent;parent=parent.parentElement?.closest('details'))parent.open=true;
- input?.focus();
- input?.scrollIntoView({block:'center'});
+ for(let parent=input.closest('details');parent;parent=parent.parentElement?.closest('details'))parent.open=true;
+ input.focus();
+ input.scrollIntoView({block:'center'});
 }
 // The camera ids that a save would remove (an added or edited camera is not one).
 export const removedCameraIDs=preview=>(preview.fields||[]).filter(f=>f.kind==='removed').map(f=>f.path.match(/^cameras\[(cam[1-8])\]$/)?.[1]).filter(Boolean);

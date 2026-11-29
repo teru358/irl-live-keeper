@@ -44,4 +44,6 @@ import './s2-103a.test.mjs';
 
 import './s2-104.test.mjs';
 
+import './s2-103b.test.mjs';
+
 import './s2-105.test.mjs';

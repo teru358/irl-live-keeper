@@ -146,7 +146,8 @@ test('the button that makes a password again is under the field of that password
  assert.ok(ui.ja.settings_regenerate_read&&ui.ja.settings_regenerate_admin);
 });
 test('the switch of the automatic change is the first of its group',()=>{
- assert.match(read('app/settings.js'),/switch:\['auto_enabled','down_sec','fail_kbps','low_sec','recover_kbps','recover_sec'\]/);
+ assert.match(read('app/settings-state.js'),/SWITCH_KEYS=\['auto_enabled','fail_kbps','low_sec','down_sec','recover_kbps','recover_sec'\]/);
+ assert.match(read('app/settings.js'),/switch:SWITCH_KEYS/);
 });
 
 // ---- the destination of a camera of the status page ----
