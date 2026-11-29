@@ -228,7 +228,28 @@ func (c *Core) noteSwitcherError(e *switcher.ErrorInfo) {
 		return
 	}
 	c.prevSwErr = &v
-	c.offerError(LastError{At: v.At, Source: SourceSwitcher, Message: v.Localized})
+	c.offerError(LastError{At: v.At, Source: SourceSwitcher, Message: c.withCameraName(v.Localized)})
+}
+
+// withCameraName writes the camera of a message the way every screen names it (the name, then the id in brackets; spec v0.43).
+// The switcher only knows the id, so the name is added here. A message with no camera is left as it is.
+func (c *Core) withCameraName(m i18n.Msg) i18n.Msg {
+	id, ok := m.Values["camera"].(string)
+	if !ok {
+		return m
+	}
+	name := ""
+	for _, cam := range c.cams {
+		if cam.cfg.ID == id {
+			name = cam.cfg.Name
+		}
+	}
+	values := make(map[string]any, len(m.Values))
+	for k, v := range m.Values {
+		values[k] = v
+	}
+	values["camera"] = i18n.CameraMsg(id, name)
+	return i18n.Msg{Code: m.Code, Values: values}
 }
 
 // noteMediaMTXError は supervisor の LastError を見る。空になっても前の記録は消さない。

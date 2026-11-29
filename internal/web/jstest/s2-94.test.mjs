@@ -165,10 +165,10 @@ test('the destination is a link of words only, at the right of the name of the c
 // ---- the operations of the status page ----
 test('the heading 「注意」 is only there when there is something to say; the button that shows all is in its own part',()=>{
  const main=read('app/main.js');
- assert.match(main,/\$\{warnings\.length\|\|opsNotice\?html`<section data-tab="ops" id="warning-panel"><h2>\$\{t\('warning'\)\}<\/h2>/);
+ assert.match(main,/\$\{warnings\.length\|\|opsNotice\|\|failure\?html`<section data-tab="ops" id="warning-panel"><h2>\$\{t\('warning'\)\}<\/h2>/);
  assert.match(main,/<section data-tab="ops" id="display-panel"><h2>\$\{t\('camera_display'\)\}<\/h2>\$\{button\('cameras\/show-all',t\('show_all'\)\)\}<\/section>/);
- // the order: manual standby, warnings, show all, the stream
- assert.ok(main.indexOf("t('manual_standby')")<main.indexOf("t('warning')")&&main.indexOf("t('warning')")<main.indexOf("t('camera_display')")&&main.indexOf("t('camera_display')")<main.indexOf('class="stream-zone"'));
+ // the order (S2-103a): manual standby, show all, the stream, and the notices at the bottom, so that nothing above them moves when they come and go
+ assert.ok(main.indexOf("t('manual_standby')")<main.indexOf("t('camera_display')")&&main.indexOf("t('camera_display')")<main.indexOf('class="stream-zone"')&&main.indexOf('class="stream-zone"')<main.indexOf("t('warning')"));
  assert.ok(!/<div id="warnings">\$\{\[\.\.\.new Set/.test(main));
  assert.equal(tja('camera_display'),'カメラの表示');assert.equal(ten('camera_display'),'Camera display');
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');

@@ -196,22 +196,22 @@ test('a save that adds or deletes a camera says that every camera loses its rece
 const status=(connected,streaming)=>({obs:{connected,streaming}});
 test('one button follows the stream state: 配信開始 and 配信終了 in the same filled blue of the live tally (v0.38)',()=>{
  const start=streamControl(status(true,false),tja),stop=streamControl(status(true,true),tja);
- assert.deepEqual([start.path,start.label,start.cls,start.disabled,start.reason],['stream/start','配信開始','btn live wide',false,'']);
- assert.deepEqual([stop.path,stop.label,stop.cls,stop.disabled,stop.reason],['stream/stop','配信終了','btn live wide',false,'']);
+ assert.deepEqual([start.path,start.label,start.cls,start.disabled],['stream/start','配信開始','btn live wide',false]);
+ assert.deepEqual([stop.path,stop.label,stop.cls,stop.disabled],['stream/stop','配信終了','btn live wide',false]);
  assert.equal(streamControl(status(true,false),ten).label,'Start streaming');
  assert.equal(streamControl(status(true,true),ten).label,'Stop streaming');
 });
 
-test('the stream button cannot be pressed while OBS is not connected, and says why',()=>{
- for(const [lang,t,reason] of [['ja',tja,'OBS につながっていません。'],['en',ten,'Not connected to OBS.']]){
+test('the stream button cannot be pressed while OBS is not connected, and says nothing (S2-103a)',()=>{
+ for(const [lang,t] of [['ja',tja],['en',ten]]){
   for(const s of [status(false,false),status(false,true),null,{}]){
    const c=streamControl(s,t);
-   assert.equal(c.disabled,true,lang);assert.equal(c.reason,reason,lang);
+   assert.equal(c.disabled,true,lang);assert.equal(c.reason,undefined,lang);
   }
  }
  const main=read('main.js');
- assert.match(main,/<button id="stream-button" class=\$\{stream\.cls\} data-command=\$\{stream\.path\} \?disabled=\$\{stream\.disabled\|\|!!s\.busy\} aria-describedby=\$\{stream\.reason\?'stream-reason':nothing\}/);
- assert.match(main,/<p id="stream-reason" class="hint">/);
+ assert.match(main,/<button id="stream-button" class=\$\{stream\.cls\} data-command=\$\{stream\.path\} \?disabled=\$\{stream\.disabled\|\|!!s\.busy\} @click/);
+ assert.ok(!main.includes('stream-reason'));
  // the two old buttons are gone
  assert.ok(!main.includes("button('stream/start'")&&!main.includes("button('stream/stop'"));
 });
@@ -351,11 +351,10 @@ test('the red of the deleting buttons is the one of .btn.stop, and no rule gives
 
 // ---- the texts of the login and of MediaMTX in the table the page reads ----
 test('the table has the words of the login failure and of every MediaMTX state, and the status field never shows a raw value',()=>{
- assert.equal(ui.ja.mediamtx_down,'止まっている');assert.equal(ui.en.mediamtx_down,'Stopped');
- assert.equal(ui.ja.mediamtx_failed,'起動に失敗した');assert.equal(ui.en.mediamtx_failed,'Failed to start');
- for(const lang of ['ja','en'])for(const state of ['running','starting','down'])assert.ok(ui[lang]['mediamtx_'+state],lang+' '+state);
+ // S2-103a: MediaMTX is 「接続中」 or 「未接続」 (statusFacts), so the table has no word per state any more
+ for(const lang of ['ja','en'])for(const state of ['running','starting','stopped','restarting','failed','down'])assert.ok(!('mediamtx_'+state in ui[lang]),lang+' '+state);
  const main=read('main.js');
- assert.match(main,/<dd id="mediamtx">\$\{t\('mediamtx_'\+\(data\.mediamtx\|\|'stopped'\)\)\|\|'—'\}<\/dd>/);
+ assert.match(main,/<dd id="mediamtx">\$\{facts\.mediamtx\}<\/dd>/);
  const messages=lang=>JSON.parse(readFileSync(new URL('../../i18n/locales/'+lang+'.json',import.meta.url),'utf8')).messages;
  assert.equal(messages('ja')['api.wrong_password'],'パスワードが違います。');assert.equal(messages('en')['api.wrong_password'],'Wrong password.');
  assert.equal(messages('ja')['api.unauthorized'],'ログインが必要です。');

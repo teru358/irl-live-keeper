@@ -1,10 +1,11 @@
-export function selectLanguage(saved, config, languages) {
- if(saved==='ja'||saved==='en')return saved;
+// The language of the admin page is the `language` of the config (ja / en), and auto follows the browser. Nothing is remembered in the browser (spec v0.43).
+export function selectLanguage(config, languages) {
  if(config==='ja'||config==='en')return config;
  return (languages[0]||'').toLowerCase().split('-')[0]==='ja'?'ja':'en';
 }
-export function createI18n(boot, storage=localStorage, languages=navigator.languages) {
- let saved;try{saved=storage.getItem('language');}catch(_){}
- const lang=selectLanguage(saved,boot.language,languages);
- return {lang,t:key=>boot.catalogs[lang][key],setLanguage(next){try{storage.setItem('language',next);}catch(_){}location.reload();}};
+export function createI18n(boot, languages=navigator.languages, storage=globalThis.localStorage) {
+ // The choice that an older page remembered is not used any more.
+ try{storage?.removeItem('language');}catch(_){}
+ const lang=selectLanguage(boot.language,languages);
+ return {lang,t:key=>boot.catalogs[lang][key]};
 }

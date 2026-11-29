@@ -67,13 +67,13 @@ export function cardSummary(s,row,t,heading){
 // The ID is in the heading (not a field), so it is left out here.
 export const cardKeys=row=>[...new Set(['name','on_bad','switch',...Object.keys(row||{})])].filter(k=>k!=='id'&&row&&k in row);
 const mark=(html,unsaved,t)=>unsaved?html`<small class="mark-unsaved">${t('settings_unsaved')}</small>`:'';
-// The heading of a folded card: 「カメラ N」 and the name, the small ID, the state, the way of sending, 「未保存」. No button is in it (a summary is the button that folds).
+// The heading of a folded card: the name and the id in brackets (the id has no small text of its own), the state, the way of sending, 「未保存」. No button is in it (a summary is the button that folds).
 export function cardHeading(html,info,t){
- return html`<summary><span class="sum-row"><h4 class="card-title">${info.title}</h4><small class="card-id">${info.id}</small>${info.state?html`<span class="card-state" data-state=${info.state}><span class="state">${info.state}</span></span>`:''}${info.protocol?html`<span class="card-proto">${info.protocol}</span>`:''}${mark(html,info.unsaved,t)}</span></summary>`;
+ return html`<summary><span class="sum-row"><h4 class="card-title">${info.title}</h4>${info.state?html`<span class="card-state" data-state=${info.state}><span class="state">${info.state}</span></span>`:''}${info.protocol?html`<span class="card-proto">${info.protocol}</span>`:''}${mark(html,info.unsaved,t)}</span></summary>`;
 }
 // A card that the save deletes does not fold: its heading, 「保存すると削除します」 and 「取り消す」 are always shown.
 export function pendingCard(html,{id,title,note,undo,undoLabel,undoText}){
- return html`<section class="settings-card removing" id=${'camera-'+id}><div class="sum-row"><h4 class="card-title">${title}</h4><small class="card-id">${id}</small></div><p class="warn removing-note">${note}</p><button type="button" class="btn" data-card-action="undo" aria-label=${undoLabel} @click=${undo}>${undoText}</button></section>`;
+ return html`<section class="settings-card removing" id=${'camera-'+id}><div class="sum-row"><h4 class="card-title">${title}</h4></div><p class="warn removing-note">${note}</p><button type="button" class="btn" data-card-action="undo" aria-label=${undoLabel} @click=${undo}>${undoText}</button></section>`;
 }
 // A card that is open or folded: the heading, then the fields, the destination and the bottom row (a line, and the delete button at the right).
 export function cameraCardView(html,{info,open,onToggle,fields,destination,remove,removeLabel,removeText,t}){

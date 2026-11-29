@@ -2,15 +2,16 @@ package i18n
 
 import "strings"
 
-// CameraName is the numbered camera heading, with an optional configured name.
-func CameraName(lang Lang, id, name string) string {
-	label := UI(lang)["settings_camera"] + " " + strings.TrimPrefix(id, "cam")
+// CameraMsg is how a camera is named on every screen: the name first, then the id in brackets ("メイン（cam1）", "Main (cam1)").
+// A camera with no name is "カメラ N（cam1）" / "Camera N (cam1)" (spec v0.43).
+func CameraMsg(id, name string) Msg {
 	if name != "" {
-		if lang == JA {
-			label += "（" + name + "）"
-		} else {
-			label += " (" + name + ")"
-		}
+		return New("camera.named", "name", name, "id", id)
 	}
-	return label
+	return New("camera.unnamed", "n", strings.TrimPrefix(id, "cam"), "id", id)
+}
+
+// CameraName is CameraMsg written in lang.
+func CameraName(lang Lang, id, name string) string {
+	return Render(lang, CameraMsg(id, name))
 }

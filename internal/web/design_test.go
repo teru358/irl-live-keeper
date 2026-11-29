@@ -23,8 +23,9 @@ func TestDesignAssets(t *testing.T) {
 	ops := string(app)
 	manual, warning, showAll, stream := strings.Index(ops, `t('manual_standby')`), strings.Index(ops, `t('warning')`), strings.Index(ops, `t('show_all')`), strings.Index(ops, `class="stream-zone"`)
 
-	if manual < 0 || warning < manual || showAll < warning || stream < showAll {
-		t.Fatal("操作は手動の待機、注意、全ソース表示、配信の順に並べる")
+	// 注意は一番下（配信のボタンの下）。出入りしても上のボタンが動かない（S2-103a、spec v0.43）
+	if manual < 0 || showAll < manual || stream < showAll || warning < stream {
+		t.Fatal("操作は手動の待機、全ソース表示、配信、注意の順に並べる")
 	}
 	// 書体は同梱しない（各機器の書体を使う。2026-11-23 のユーザーの判断）。外部の書体や CDN も読まない
 	for _, s := range []string{"@font-face", "fonts.googleapis", "fonts.gstatic", "http://", "https://"} {

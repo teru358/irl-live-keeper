@@ -167,7 +167,7 @@ test('no Japanese comma is written into the code that draws a page; the names ar
  }
  const main=read('app/main.js');
  assert.ok(main.includes("const separator=lang==='ja'?'、':', ';"));
- assert.ok(main.includes("scene.fallback_of.join(separator)"));
+ assert.ok(read('app/scene-card.js').includes("scene.fallback_of.join(separator)"));
 });
 test('the name of a camera in the status is not broken in the middle of a word, and does not run out of its box',()=>{
  const css=read('style.css').replace(/\/\*[^]*?\*\//g,'');
