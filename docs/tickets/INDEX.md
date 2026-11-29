@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 12 件。完了分は closed/。
+未完了: 13 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (11)
+## 設計待ち (12)
 
 ### 機能 (9)
 
@@ -27,10 +27,11 @@
 | [stream-history](open/stream-history.md) | 低 | 2026-11-28 | 配信の記録と直近10分のグラフ（区切り3 全体。後回し） |
 | [camera-level-fallback](open/camera-level-fallback.md) | 低 | 2026-11-29 | シーンの中のカメラごとに待機先を割り振る（将来） |
 
-### 保守 (2)
+### 保守 (3)
 
 | id | 優先 | 起票 | 概要 |
 |---|---|---|---|
 | [integ-seeds-200-segv](open/integ-seeds-200-segv.md) | 低 | 2026-11-29 | core の統合の試験が IRL_INTEG_SEEDS=200 以上で SIGSEGV |
 | [supervisor-backoff-flake](open/supervisor-backoff-flake.md) | 低 | 2026-11-29 | supervisor の TestBackoffResetsAfterStableRun が負荷のあるとき落ちる |
+| [wording-outside-table](open/wording-outside-table.md) | 低 | 2026-11-29 | 文の表を通らない文（Go の誤りの英語、内部の誤りの日本語） |
 
