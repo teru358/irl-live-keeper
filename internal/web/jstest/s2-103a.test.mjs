@@ -69,7 +69,7 @@ test('scene card: a standby scene keeps its 「待機用」 mark, and says 「�
  assert.equal(standby.kindText,'待機用');
  assert.equal(standby.fallback,'Camera、Dual の待機先');
  const en=sceneCard({uuid:'u2',name:'BRB',kind:'standby',cameras:[],fallback_of:['Camera','Dual']},data,ten,'en');
- assert.equal(en.kindText,'Standby');
+ assert.equal(en.kindText,'Standby scene');
  assert.equal(en.fallback,'Standby target for Camera, Dual');
  assert.equal(sceneCard({uuid:'u3',name:'X',kind:'camera',cameras:['cam1'],fallback_of:[]},data,tja,'ja').fallback,'');
 });

@@ -109,17 +109,40 @@ func TestCompareErrorNewCamera(t *testing.T) {
 	}
 }
 
-// 自分の誤り（1 以上）が先、比べる誤りがあとに続く。
-func TestCompareErrorOwnFirst(t *testing.T) {
+// S2-107: 1つの欄に自分の誤り（1 以上）と比べる誤りが両方あるときは、自分の誤りだけを出す。直したあとの保存で比べる誤りが残れば出す。
+func TestCompareErrorHiddenBehindOwnError(t *testing.T) {
 	old := valid()
 	next := clone(old)
 	next.Cameras[0].Switch = &SwitchOverride{LowSec: ip(-5)}
 	got := fieldsOf(t, next.ValidateChanged(old))["cameras[cam1].switch.low_sec"]
-	if !strings.HasPrefix(got, "1 以上にしてください（現在 -5）。") {
-		t.Fatalf("自分の誤りが先でない: %q", got)
+	if got != "1 以上にしてください（現在 -5）。" {
+		t.Fatalf("自分の誤りだけでない: %q", got)
 	}
-	if !strings.Contains(got, "DOWN と判断するまでの秒数") {
-		t.Fatalf("比べる誤りがない: %q", got)
+	// 直したあと（1 以上だが、まだ比べる誤りが残る）は、比べる誤りが出る。
+	next.Cameras[0].Switch = &SwitchOverride{LowSec: ip(1)}
+	got = fieldsOf(t, next.ValidateChanged(old))["cameras[cam1].switch.low_sec"]
+	if !strings.Contains(got, "DOWN と判断するまでの秒数") || strings.Contains(got, "1 以上") {
+		t.Fatalf("直したあとに比べる誤りが出ない: %q", got)
+	}
+	// 共通の欄も同じ。
+	next = clone(old)
+	next.Switch.DownSec = 0
+	next.Switch.LowSec = -3
+	f := fieldsOf(t, next.ValidateChanged(old))
+	if f["switch.low_sec"] != "1 以上にしてください（現在 -3）。" {
+		t.Fatalf("共通の low_sec: %q", f["switch.low_sec"])
+	}
+}
+
+// S2-107: 共通の値を引き継ぐカメラ（空の上書き）があっても、共通の欄の比べる誤りは1回だけ出る。
+func TestCompareErrorOnceWithInheritingCamera(t *testing.T) {
+	old := valid()
+	old.Cameras[0].Switch = &SwitchOverride{}
+	next := clone(old)
+	next.Switch.LowSec = 1
+	got := fieldsOf(t, next.ValidateChanged(old))["switch.low_sec"]
+	if strings.Count(got, "DOWN と判断するまでの秒数") != 1 {
+		t.Fatalf("同じ文が重なる: %q", got)
 	}
 }
 

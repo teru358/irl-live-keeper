@@ -129,7 +129,7 @@ func (c *Core) publish() {
 		},
 		URLs: make([]CameraURLs, len(c.cams)),
 	}
-	s.SceneDetails = sceneDetails(c.mapCopy, c.standbyName, c.fallbackRows)
+	s.SceneDetails = sceneDetails(c.mapCopy, c.standbyName, c.fallbackRows, ms.HiddenEntries)
 	for i, cam := range c.cams {
 		cs := CameraStatus{
 			FailKbps: cam.cfg.Thresholds.FailKbps, RecoverKbps: cam.cfg.Thresholds.RecoverKbps,
@@ -359,12 +359,12 @@ func (s Snapshot) Render(lang i18n.Lang) any {
 	}{s, obsStatus{s.OBS, i18n.Strings(lang, s.OBS.Warnings)}, last}
 }
 
-// sceneDetails は公開用の種類と逃がし先の親を地図から作る。
-func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow) map[string]obs.Scene {
+// sceneDetails は公開用の種類と逃がし先の親を地図から作る。本体が隠した項目（hidden）は映ると数える（switcher の「映る」と同じ。S2-107）。
+func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, hidden []switcher.HiddenEntry) map[string]obs.Scene {
 	out := make(map[string]obs.Scene)
 	if m != nil {
 		for uuid, sc := range m.Scenes {
-			cameras := scenemap.CamerasIn(*m, uuid, nil, true)
+			cameras := scenemap.CamerasInWith(*m, uuid, shownWithTool(*m, hidden))
 			ids := make([]string, 0, len(cameras))
 			for _, id := range cameras {
 				ids = append(ids, id)
@@ -401,6 +401,23 @@ func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow) 
 		}
 	}
 	return out
+}
+
+// shownWithTool は項目を「映る」と数える関数。本体が隠した項目の記録が今の項目と合うとき（入力の UUID と、その入力のカメラが記録と同じ。
+// switcher の validEntry と同じ）は、地図で非表示でも映ると数える。それ以外（人が隠した項目など）は地図の Enabled。
+func shownWithTool(m scenemap.Map, hidden []switcher.HiddenEntry) func(scenemap.ItemKey, scenemap.Item) bool {
+	byKey := make(map[scenemap.ItemKey]switcher.HiddenEntry, len(hidden))
+	for _, e := range hidden {
+		byKey[e.Key()] = e
+	}
+	return func(k scenemap.ItemKey, it scenemap.Item) bool {
+		if e, ok := byKey[k]; ok && it.SourceKind == scenemap.InputSource && it.SourceUUID == e.SourceUUID {
+			if in, ok := m.Inputs[it.SourceUUID]; ok && in.CameraID == e.CameraID {
+				return true
+			}
+		}
+		return it.Enabled
+	}
 }
 
 // recordSince は中核ループで公開する状態の開始時刻だけを記録する。

@@ -79,7 +79,7 @@ test('the banner has the state and the name of the scene to return to, and no bu
  assert.deepEqual(standbyBanner(status({owner:'manual',ret:'シーン2'}),tja),{state:'待機中（手動）',returnText:'戻り先: シーン2'});
  assert.deepEqual(standbyBanner(status({owner:'auto',ret:'シーン1'}),tja),{state:'待機中（自動）',returnText:'戻り先: シーン1'});
  assert.deepEqual(standbyBanner(status({owner:'manual',ret:null}),tja),{state:'待機中（手動）',returnText:''});
- assert.deepEqual(standbyBanner(status({owner:'auto',ret:'S1'}),ten),{state:'Standby (auto)',returnText:'Return scene: S1'});
+ assert.deepEqual(standbyBanner(status({owner:'auto',ret:'S1'}),ten),{state:'In standby (auto)',returnText:'Return scene: S1'});
  const main=read('app/main.js');
  assert.ok(!main.includes('return-button'));
  const banner=main.slice(main.indexOf('id="standby-banner"'),main.indexOf('id="scenes"'));

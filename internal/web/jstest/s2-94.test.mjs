@@ -110,12 +110,12 @@ test('the bar sticks to the bottom only while there is a draft (or a notice to r
  const dirty=bar(f,{dirty:true});
  assert.ok(dirty.includes('class=save-bar sticky'));
  assert.match(dirty,/<p class="save-bar-msg" id=cameras-unsaved>保存していない変更があります<\/p>/);
- // the message, then 「保存する」, then 「読み直す」 (the same row for every group)
- assert.ok(dirty.indexOf('保存していない変更があります')<dirty.indexOf('>保存する<')&&dirty.indexOf('>保存する<')<dirty.indexOf('>読み直す<'));
- assert.match(dirty,/<button id=cameras-save type="button" class="btn primary" \?disabled=false @click=<fn#\d+>>保存する<\/button><button id=cameras-reload type="button" class="btn" \?disabled=false @click=<fn#\d+>>読み直す<\/button>/);
+ // the message, then 「保存する」, then 「変更を捨てる」 (the same row for every group)
+ assert.ok(dirty.indexOf('保存していない変更があります')<dirty.indexOf('>保存する<')&&dirty.indexOf('>保存する<')<dirty.indexOf('>変更を捨てる<'));
+ assert.match(dirty,/<button id=cameras-save type="button" class="btn primary" \?disabled=false @click=<fn#\d+>>保存する<\/button><button id=cameras-reload type="button" class="btn" \?disabled=false @click=<fn#\d+>>変更を捨てる<\/button>/);
  assert.ok(!dirty.includes('再起動'));
  const en=f.text(saveBar(f.html,{page:'settings',dirty:true,busy:false,t:ten,onSave(){},onReload(){}}));
- assert.ok(en.includes('You have unsaved changes')&&en.includes('>Save<')&&en.includes('>Reload<'),en);
+ assert.ok(en.includes('You have unsaved changes')&&en.includes('>Save<')&&en.includes('>Discard changes<'),en);
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
 });
 test('the notices of the page are above the buttons of the row (the answer is where the person pressed)',()=>{

@@ -558,10 +558,52 @@ func (c *Config) validate(old *Config) error {
 		add("gui.close_action", i18n.New("config.validation_17", "a", fmt.Sprintf("%q", c.GUI.CloseAction)))
 	}
 
+	errs = dedupeErrors(dropCompareBehindOwn(errs))
 	if len(errs) == 0 {
 		return nil
 	}
 	return &ValidationError{Fields: errs}
+}
+
+// dropCompareBehindOwn は、1つの欄に自分の誤り（1 以上にしてください）と比べる誤りが両方あるとき、自分の誤りだけを残す（S2-107）。
+// 自分の誤りを直したあとの保存で比べる誤りが残れば、そのとき出る。出す欄を移したあとの欄（共通の欄）も同じ扱い。
+func dropCompareBehindOwn(errs []FieldError) []FieldError {
+	own := map[string]bool{}
+	for _, e := range errs {
+		if e.Message.Code == "config.validation_19" {
+			own[e.Field] = true
+		}
+	}
+	if len(own) == 0 {
+		return errs
+	}
+	out := errs[:0:0]
+	for _, e := range errs {
+		switch e.Message.Code {
+		case "config.validation_18", "config.validation_20", "config.validation_35", "config.validation_36":
+			if own[e.Field] {
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// dedupeErrors は同じ欄に同じ文が2つ出るのを1つにする。カメラが共通の値を引き継ぐとき、共通の欄の比べる誤りが
+// 共通の検査とカメラの検査の両方から出るため（S2-107 の実機の確認で見つけた）。
+func dedupeErrors(errs []FieldError) []FieldError {
+	seen := map[string]bool{}
+	out := errs[:0:0]
+	for _, e := range errs {
+		key := e.Field + "\x00" + e.Reason
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, e)
+	}
+	return out
 }
 
 // Warnings は起動のたびにログへ出す警告を返す。admin.lan が true のときだけ警告がある。
