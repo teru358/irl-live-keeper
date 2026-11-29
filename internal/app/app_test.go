@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/teru358/irl-live-keeper/internal/settings"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +14,15 @@ import (
 	"testing"
 )
 
+// putBackup は試験用に、state/ を作って設定の控えを置く。
+func putBackup(t *testing.T, configPath string, data []byte) error {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(settings.BackupPath(configPath)), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(settings.BackupPath(configPath), data, 0o600)
+}
+
 func TestFailureMessageAddsRestoreInstructionsOnlyWithBackup(t *testing.T) {
 	base := t.TempDir()
 	a := newApp(Options{BaseDir: base}, appDeps{})
@@ -20,7 +30,7 @@ func TestFailureMessageAddsRestoreInstructionsOnlyWithBackup(t *testing.T) {
 	if got := a.failureMessage(err); strings.Contains(got, "config.yaml.bak") {
 		t.Fatalf("backup instructions without backup: %s", got)
 	}
-	if writeErr := os.WriteFile(filepath.Join(base, configName+".bak"), []byte("backup"), 0o600); writeErr != nil {
+	if writeErr := putBackup(t, filepath.Join(base, configName), []byte("backup")); writeErr != nil {
 		t.Fatal(writeErr)
 	}
 	got := a.failureMessage(err)

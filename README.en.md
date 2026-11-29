@@ -249,7 +249,9 @@ With `on_bad: hide` and OBS Studio Mode's default (“Duplicate scene” on), hi
 
 Studio Mode is not recommended for outdoor streams. You cannot operate OBS from outside, and while Studio Mode is on, hiding may not affect the stream (`standby` or `ignore`) or may depend on the “Duplicate scene” setting (`hide`). When OBS turns Studio Mode off, it briefly switches program to the preview scene and then switches back. The app ignores this brief switch as a manual change, so the standby owner and return scene are preserved.
 
-See the comments in the `config.yaml` created on first start for all settings.
+For settings not listed here, see the management page's Settings. The `config.yaml` created on first start has no comments (comments you write by hand are kept when you save).
+
+The version before a save is kept as `state/config.yaml.bak` (under `state/`, in the same folder as `config.yaml`). "Restore and restart" in the window and `irl-live-keeper --cli restore-backup` use this backup. A `config.yaml.bak` that an earlier version created next to `config.yaml` is moved to `state/` at startup.
 
 ## Language
 

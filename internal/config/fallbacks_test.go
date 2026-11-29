@@ -68,13 +68,16 @@ func TestFBCFG01_省略と空リストは同値で有効(t *testing.T) {
 	}
 }
 
-func TestFBCFG01_ひな形に例のコメントがあり読み直せる(t *testing.T) {
+func TestFBCFG01_ひな形はコメントなしで読み直せる(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if _, err := Generate(path); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	mustContain(t, string(b), "scene_fallbacks: []", "# ", "fallback:")
+	mustContain(t, string(b), "scene_fallbacks: []")
+	if strings.Contains(string(b), "#") {
+		t.Fatal("ひな形にコメントがある")
+	}
 	loaded, err := Load(path)
 	if err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ const (
 	// Windows のコンソールを閉じるときの猶予（数秒）に収めるため短くする。
 	shutdownTimeout = time.Second
 	// stateDirName は hidden.json などの状態を置くフォルダ（config.yaml のあるフォルダの下）。
-	stateDirName = "state"
+	stateDirName = settings.StateDirName
 )
 
 // partsContext は部品用の context。親（シグナルの ctx）の値は引き継ぐが、親の取り消しは伝えない。
@@ -390,7 +390,7 @@ func (a *App) failureMessage(err error) string {
 	if message == "" {
 		message = i18n.Render(a.consoleLang, i18n.Reason(err))
 	}
-	if _, statErr := os.Stat(filepath.Join(a.opts.BaseDir, configName+".bak")); statErr == nil {
+	if _, statErr := os.Stat(settings.BackupPath(filepath.Join(a.opts.BaseDir, configName))); statErr == nil {
 		lang := a.consoleLang
 		if lang != i18n.JA && lang != i18n.EN {
 			lang = i18n.OSLang()
@@ -418,6 +418,8 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	stage("config.load")
 	loadMasker := redact.New(a.secrets...)
 	// 設定。なければ生成する
+	// 前の版が config.yaml の隣に作った控えは、state/ へ移す（state/ にすでにあるときは残して、ログに1行）。
+	_, backupKept, _ := settings.MigrateBackup(filepath.Join(base, configName))
 	cfg, generated, raw, err := a.deps.loadConfig(base)
 	if err != nil {
 		message := i18n.New("console.config_load")
@@ -477,6 +479,9 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	}
 	log := logger.Slog()
 	log.Info("irl-live-keeper", "version", version.Version)
+	if backupKept {
+		log.Info("config.yaml.bak next to config.yaml was left as it is because state/config.yaml.bak already exists")
+	}
 	if a.opts.CrashDir != "" {
 		if err := logging.PruneCrashLogs(a.opts.CrashDir, a.opts.CrashPath, cfg.Log.KeepDays, true, a.opts.StartedAt); err != nil {
 			log.Warn("cannot remove old crash logs", "err", err)

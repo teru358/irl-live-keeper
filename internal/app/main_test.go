@@ -280,7 +280,8 @@ func TestRunはOBSのパスワードをログファイルにも標準出力の�
 		if strings.Count(s, `password: ""`) != 2 {
 			return nil, fmt.Errorf("config.yaml の空の password が1つではない")
 		}
-		s = strings.Replace(s, `password: ""               # 空なら`, fmt.Sprintf("password: %q               # 空なら", obsPass), 1)
+		i := strings.LastIndex(s, `password: ""`)
+		s = s[:i] + fmt.Sprintf("password: %q", obsPass) + s[i+len(`password: ""`):]
 		s = regexp.MustCompile(`(?m)^(\s+port: )4455`).ReplaceAllString(s, fmt.Sprintf("${1}%d", obsPort))
 		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
 			return nil, err

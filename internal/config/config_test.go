@@ -280,35 +280,26 @@ func TestGenerateとLoad(t *testing.T) {
 		t.Errorf("ファイルの権限が 0600 でない: %o", perm)
 	}
 	raw, _ := os.ReadFile(path)
-	if !strings.Contains(string(raw), "# 管理 API と管理ページのポート") {
-		t.Error("説明コメントが残っていない")
-	}
-	for _, want := range []string{
-		"# 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。空なら選んでいない",
-		"# 配信開始時の切替（安全機能）",
-		"# true にすると、配信が始まったときに scene へ切り替える",
-		"# 自動切替。あえて乱れた映像を出したいときに false にする",
-	} {
-		if !strings.Contains(string(raw), want) {
-			t.Errorf("テンプレートのコメントがない: %s", want)
+	// S2-112b: 初回の config.yaml にコメントを書かない（# の行も行末のコメントもない）。
+	for i, line := range strings.Split(string(raw), "\n") {
+		if strings.Contains(line, "#") {
+			t.Errorf("%d 行目にコメントがある: %q", i+1, line)
 		}
 	}
 	if strings.Contains(string(raw), "scenes:") && strings.Contains(string(raw), "intro:") {
 		t.Error("旧 obs.scenes が残っている")
 	}
-	if !strings.Contains(string(raw), "publish_host: \"\"") || !strings.Contains(string(raw), "# 送信用 URL の host。空なら起動時に LAN の IPv4 を自動で調べる（自動）") {
-		t.Error("publish_host の行とコメントがない")
-	}
 	for _, want := range []string{
+		"publish_host: \"\"",
 		"obs_read_host: \"\"",
-		"# OBS 用 URL の host。空なら 127.0.0.1（本ツールを配信 PC に置く場合）",
 		"publish_rtmp_port: 0",
-		"# 送信用 URL に出す RTMP のポート。0 なら mediamtx.rtmp_port と同じ",
 		"publish_srt_port: 0",
-		"# 送信用 URL に出す SRT のポート。0 なら mediamtx.srt_port と同じ",
+		"scene_fallbacks: []",
+		"standby_scene: \"\"",
+		"on_stream_start:\n  enabled: false\n  scene: \"\"",
 	} {
 		if !strings.Contains(string(raw), want) {
-			t.Errorf("生成した config に項目やコメントがない: %s", want)
+			t.Errorf("生成した config に項目がない: %s", want)
 		}
 	}
 	if strings.Index(string(raw), "obs_read_host:") > strings.Index(string(raw), "publish_host:") {
@@ -510,7 +501,7 @@ func TestStudioModeHideの既定とエラー文(t *testing.T) {
 	}
 }
 
-func Testひな形にStudioModeHideのコメントがある(t *testing.T) {
+func Testひな形のStudioModeHideは値だけ(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if _, err := Generate(path); err != nil {
 		t.Fatal(err)
@@ -526,17 +517,10 @@ func Testひな形にStudioModeHideのコメントがある(t *testing.T) {
 	if loaded.OBS.StudioModeHide != "standby" {
 		t.Fatalf("ひな形の値 = %q", loaded.OBS.StudioModeHide)
 	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.Contains(line, "studio_mode_hide:") {
-			for _, want := range []string{"standby", "ignore", "hide", "シーンを複製"} {
-				if !strings.Contains(line, want) {
-					t.Errorf("ひな形のコメントに %q がない: %s", want, line)
-				}
-			}
-			return
-		}
+	// S2-112b: 値だけを書く（説明のコメントは書かない）。
+	if !strings.Contains(string(b), "  studio_mode_hide: standby\n") || strings.Contains(string(b), "#") {
+		t.Fatalf("studio_mode_hide の行が値だけでない:\n%s", b)
 	}
-	t.Fatal("ひな形に studio_mode_hide の行がない")
 }
 
 func TestStreamApp(t *testing.T) {

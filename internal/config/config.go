@@ -253,68 +253,64 @@ func randomSecret() (string, error) {
 // GeneratePassword は、パスワードの作り直し（S2-30）の値を、初回の生成と同じ規則（コア4章: 英数字24文字）で作る。
 func GeneratePassword() (string, error) { return randomSecret() }
 
-// defaultTemplate は初回生成するファイルの雛形。"*" は生成時にランダムな値へ置き換える。
-const defaultTemplate = `language: auto             # 画面の言語。auto（OS の言語）/ ja / en
+// defaultTemplate は初回生成するファイルの雛形。コメントは書かない（spec v0.60: 説明は画面と README にある。手で書いたコメントは保存で残る）。"*" は生成時にランダムな値へ置き換える。
+const defaultTemplate = `language: auto
 
 admin:
-  port: 8787                 # 管理 API と管理ページのポート
-  lan: false                 # false なら 127.0.0.1 だけで待ち受ける。true ならすべてのインターフェース（IPv4 と IPv6）。別 PC から操作するときと、OBS と別の PC（中継 PC）に置くときだけ true にする（通信は平文。ルーターで転送しない）
-  password: ""               # Basic 認証のパスワード（ユーザー名は admin）
+  port: 8787
+  lan: false
+  password: ""
 
 mediamtx:
-  binary: ""                 # 空なら実行ファイルと同じディレクトリの mediamtx(.exe)
+  binary: ""
   rtmp_port: 1935
   srt_port: 8890
-  rtsp_port: 8554            # OBS からの読み出し用（spike の結果で見直す）
-  api_port: 9997             # 127.0.0.1 にだけ公開する
-  rtmp_enabled: true         # RTMP の受付。使わないなら false にできる（RTMP と SRT のどちらかは true にする）
-  srt_enabled: true          # SRT の受付。使わないなら false にできる。RTSP は OBS の読み出しに使うので止めない
+  rtsp_port: 8554
+  api_port: 9997
+  rtmp_enabled: true
+  srt_enabled: true
 
-cameras:                     # 1〜8台。番号の順に表示する
-  - id: cam1                 # cam1〜cam8。重複不可。画面が空いている最小番号を付ける。作ったあとは変更不可
+cameras:
+  - id: cam1
     publish_pass: "*"
-    name: __CAM1_NAME__        # 表示名（日本語可）。1〜32 文字。初回は本体の言語で、日本語なら カメラ1、英語なら Camera1
-    on_bad: standby          # 回線が悪いとき: standby（待機シーンへ送る）/ hide（このカメラのソースを OBS で隠す）
-    # switch:                # 省略可。書いた項目だけ共通の switch を上書きする（fail_kbps、low_sec、recover_kbps、recover_sec、down_sec）
-    #   fail_kbps: 400
+    name: __CAM1_NAME__
+    on_bad: standby
 
 stream:
-  app: live                  # MediaMTX の path の1段目（アプリ名）。path は live/<カメラの id> になる。Larix や IRL Pro のように URL を「アプリ名」と「ストリームキー」に分けて入れるアプリ向け。空（""）にすると1段の path（<カメラの id> だけ）。使える文字は半角の英数字と _ - だけ
-  read_user: obs             # OBS が読み出すときの資格情報（OBS 用 URL に埋め込む）
+  app: live
+  read_user: obs
   read_pass: "*"
-  obs_read_host: ""          # OBS 用 URL の host。空なら 127.0.0.1（本ツールを配信 PC に置く場合）。LAN の中継 PC に置くときは、中継 PC の LAN のアドレスを書く
-  publish_rtmp_port: 0       # 送信用 URL に出す RTMP のポート。0 なら mediamtx.rtmp_port と同じ。ルーターのポート転送で外側のポートを変えたときに書く
-  publish_srt_port: 0        # 送信用 URL に出す SRT のポート。0 なら mediamtx.srt_port と同じ
-  publish_host: ""           # 送信用 URL の host。空なら起動時に LAN の IPv4 を自動で調べる（自動）。ポート転送やトンネル、VPN のアドレスが決まっていれば、そのホスト名か IP を書く（手動）
+  obs_read_host: ""
+  publish_rtmp_port: 0
+  publish_srt_port: 0
+  publish_host: ""
 
 obs:
   host: 127.0.0.1
   port: 4455
-  password: ""               # 空なら認証なしで接続する（OBS 側で認証を無効にしている場合）
-  standby_scene: ""          # 待機シーン（1つ）。回線が悪い間に出す OBS のシーン名。空なら選んでいない（管理ページのシーン切替で OBS のシーンから選ぶ。空の間は、待機シーンへの自動の切替と手動の待機は動かない）。カメラのメディアソースは OBS から自動で調べる（cameras の id ごとに、URL が rtsp://…/<id> のメディアソースを作る）
-  scene_fallbacks: []        # シーンごとの待機先（書かないシーンは standby_scene へ逃がす）。元のシーンが悪いとき fallback のシーンへ逃がす。fallback に別の行の scene を書けば 3 段以上つなげられる。同じ scene は 1 回だけ、輪にしない、scene に待機シーンは書けない。名前は OBS の実名のまま（前後の空白も含む）
-  #  - scene: シーン1
-  #    fallback: シーン2
-  studio_mode_hide: standby   # Studio Mode がオンの間の、on_bad: hide のカメラの動き。standby（既定）: 隠す代わりに待機シーンへ送る / ignore: 何もしない（乱れた映像が出ることがある） / hide: 隠す（OBS の「シーンを複製」を切っているときだけ配信に効く）
+  password: ""
+  standby_scene: ""
+  scene_fallbacks: []
+  studio_mode_hide: standby
 
-on_stream_start:             # 配信開始時の切替（安全機能）
-  enabled: false             # true にすると、配信が始まったときに scene へ切り替える
+on_stream_start:
+  enabled: false
   scene: ""
 
 switch:
-  auto_enabled: true         # 自動切替。あえて乱れた映像を出したいときに false にする
-  fail_kbps: 800             # これ未満が low_sec 続いたら LOW
+  auto_enabled: true
+  fail_kbps: 800
   low_sec: 5
-  recover_kbps: 1500         # これ以上が recover_sec 続いたら OK
+  recover_kbps: 1500
   recover_sec: 10
-  down_sec: 2                # 受信0または未接続がこれだけ続いたら DOWN
+  down_sec: 2
 
 log:
   dir: logs
   keep_days: 14
 
 gui:
-  close_action: confirm      # 窓の「×」の動き（Windows の小さな窓だけ。第2段階）。minimize / confirm / quit。Linux と macOS では読むが使わない
+  close_action: confirm
 `
 
 // Generate は既定値の config.yaml を path に書き出して読み込み直す。

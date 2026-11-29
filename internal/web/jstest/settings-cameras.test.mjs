@@ -28,8 +28,7 @@ test('confirmation camera headings use IDs and names for edits, adds and deletes
   'settings_cameras_reset',
   'settings_removed_camera',
   'settings_added_camera',
-  'cam2 name (cam2) — setting_name',
-  'settings_camera_comments'
+  'cam2 name (cam2) — setting_name'
  ]);
 });
 const usageText={settings_camera_used:'{camera}の値を使っているソース: {sources}',settings_camera_used_note:'直しが要る状態になり、OBS のページは空になります。',settings_camera_sources_unreadable:'ソースの一覧が読めないため、このカメラを使っているソースを確かめられません'};
@@ -47,8 +46,7 @@ test('camera delete confirmation lists source titles with the repair and empty-p
  assert.deepEqual(lines.slice(2),[
   'settings_removed_camera',
   'cam1 name (cam1)の値を使っているソース: 回線の表示, b',
-  '直しが要る状態になり、OBS のページは空になります。',
-  'settings_camera_comments'
+  '直しが要る状態になり、OBS のページは空になります。'
  ]);
  assert.ok(!lines.join('\n').includes('無関係'));
  // Only a removed camera is checked: an edit or an addition adds nothing.
@@ -56,7 +54,7 @@ test('camera delete confirmation lists source titles with the repair and empty-p
  assert.ok(!edit.join('\n').includes('の値を使っている'));
  // A removed camera that no source uses has no note.
  const none=state.confirmationLines('save',{values:{cameras:cams('cam1')}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'}]},false,tu,saved,state.cameraUsage({sources:[{name:'a',title:'a',cameras:['cam1']}]}));
- assert.deepEqual(none.slice(2),['settings_removed_camera','settings_camera_comments']);
+ assert.deepEqual(none.slice(2),['settings_removed_camera']);
 });
 test('camera delete confirmation says the source list cannot be read, and the deletion still goes on',()=>{
  const saved={cameras:cams('cam1')};
@@ -65,10 +63,10 @@ test('camera delete confirmation says the source list cannot be read, and the de
   const usage=state.cameraUsage(data);
   assert.equal(usage.error,true);
   const lines=state.confirmationLines('save',{values:{cameras:[]}},preview,false,tu,saved,usage);
-  assert.deepEqual(lines.slice(2),['settings_removed_camera','ソースの一覧が読めないため、このカメラを使っているソースを確かめられません','settings_camera_comments']);
+  assert.deepEqual(lines.slice(2),['settings_removed_camera','ソースの一覧が読めないため、このカメラを使っているソースを確かめられません']);
  }
  // Without a usage lookup the lines are as before.
- assert.deepEqual(state.confirmationLines('save',{values:{cameras:[]}},preview,false,tu,saved).slice(2),['settings_removed_camera','settings_camera_comments']);
+ assert.deepEqual(state.confirmationLines('save',{values:{cameras:[]}},preview,false,tu,saved).slice(2),['settings_removed_camera']);
 });
 test('422 focuses the camera field by ID and opens its details',()=>{
  const path='cameras[cam3].switch.low_sec',events=[];

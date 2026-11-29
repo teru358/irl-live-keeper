@@ -13,12 +13,14 @@ func RestoreBackup(path string) (*config.Config, bool, error) {
 }
 
 // restoreBackup writes config.yaml first and only then swaps the old content
-// into .bak. Both writes go through a temporary file and a rename, so a failure
+// into state/config.yaml.bak. Both writes go through a temporary file and a rename, so a failure
 // or a crash at any point leaves at least one startable version behind: before
 // the first rename .bak is untouched, after it config.yaml holds the restored
 // version.
 func restoreBackup(path string, rename func(string, string) error) (*config.Config, bool, error) {
-	bak, err := os.ReadFile(path + ".bak")
+	// 前の版の控え（config.yaml の隣）が残っていれば、先に state/ へ移す。
+	_, _, _ = MigrateBackup(path)
+	bak, err := os.ReadFile(BackupPath(path))
 	if err != nil {
 		return nil, false, err
 	}
@@ -49,7 +51,7 @@ func restoreBackup(path string, rename func(string, string) error) (*config.Conf
 	if readErr == nil && current != nil {
 		// The restore is done; keeping the replaced version is best effort. If it
 		// fails, .bak still holds the version that was just restored.
-		_ = writeFile(path+".bak", raw, rename)
+		_ = writeFile(BackupPath(path), raw, rename)
 	}
 	return next, regenerated, nil
 }

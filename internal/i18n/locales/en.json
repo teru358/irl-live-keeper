@@ -418,7 +418,6 @@
     "settings_applied": "Saved and applied.",
     "settings_failed": "Apply failed. Check the logs.",
     "settings_reverted": "Apply failed; previous settings were restored.",
-    "settings_camera_comments": "Saving camera changes removes comments inside the cameras section of config.yaml.",
     "settings_camera": "Camera",
     "settings_camera_limit": "You can add up to 8 cameras.",
     "settings_camera_no_id": "No camera numbers are available in this draft. Save or reload settings.",

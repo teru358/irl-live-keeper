@@ -108,12 +108,12 @@ test('a camera that is deleted or added reads 「カメラ 2（サブカメラ�
  const en=confirmationLines('save',{values:{cameras:[]}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'}]},false,ten,{cameras:[{id:'cam2',name:'Sub'}]});
  assert.ok(en.includes('Remove Sub (cam2)'),en.join('|'));
 });
-test('the comments of config.yaml are lost only when a camera is saved, and that is said in the window (not on the page)',()=>{
+test('the confirmation window no longer says that comments of config.yaml are lost (S2-112b)',()=>{
  const withCamera=confirmationLines('save',{},{apply:'restart',fields:[{path:'cameras[cam1].name'}]},false,tja,saved);
- assert.ok(withCamera.includes(ui.ja.settings_camera_comments));
- assert.ok(!confirmationLines('save',{},{apply:'immediate',fields:[{path:'log.keep_days'}]},false,tja,saved).includes(ui.ja.settings_camera_comments));
- assert.ok(!confirmationLines('restart',{},{apply:'restart'},false,tja,saved).includes(ui.ja.settings_camera_comments));
- assert.ok(!read('settings.js').includes("t('settings_camera_comments')"));
+ assert.ok(!withCamera.some(l=>/コメント|comment/i.test(l)),withCamera.join('|'));
+ assert.ok(!('settings_camera_comments' in ui.ja)&&!('settings_camera_comments' in ui.en));
+ assert.ok(!read('settings-state.js').includes('settings_camera_comments'));
+ assert.ok(!read('settings.js').includes('settings_camera_comments'));
 });
 
 // ---- the labels that depend on the place (C-9) ----

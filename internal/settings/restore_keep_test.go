@@ -20,7 +20,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 		next := *old
 		next.Admin.Port++ // 読めるが起動できない版（ポートが違う）を想定
 		cur = mustConfig(t, &next)
-		if err = os.WriteFile(path+".bak", bak, 0600); err != nil {
+		if err = putBackup(t, path, bak); err != nil {
 			t.Fatal(err)
 		}
 		if err = os.WriteFile(path, cur, 0600); err != nil {
@@ -45,7 +45,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 		if _, _, err := restoreBackup(path, failOn(path)); err == nil {
 			t.Fatal("失敗が返らない")
 		}
-		if read(path+".bak") != string(bak) {
+		if read(BackupPath(path)) != string(bak) {
 			t.Fatal("bak が書き換わった")
 		}
 		if read(path) != string(cur) {
@@ -54,10 +54,10 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 	})
 	t.Run("bak の入れ替えに失敗", func(t *testing.T) {
 		path, bak, _ := setup(t)
-		if _, _, err := restoreBackup(path, failOn(path+".bak")); err != nil {
+		if _, _, err := restoreBackup(path, failOn(BackupPath(path))); err != nil {
 			t.Fatal(err)
 		}
-		if read(path+".bak") != string(bak) {
+		if read(BackupPath(path)) != string(bak) {
 			t.Fatal("bak が失われた")
 		}
 		if _, err := config.Parse([]byte(read(path))); err != nil {
@@ -69,7 +69,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 		if _, _, err := restoreBackup(path, os.Rename); err != nil {
 			t.Fatal(err)
 		}
-		if read(path+".bak") != string(cur) {
+		if read(BackupPath(path)) != string(cur) {
 			t.Fatal("置き換えた版が bak にない")
 		}
 	})
