@@ -36,3 +36,11 @@ func TestDesignAssets(t *testing.T) {
 		t.Fatal("数字の桁をそろえる設定（tabular-nums）がない")
 	}
 }
+
+// S2-98: env(safe-area-inset-*) counts only when the page is drawn under the notch and the home bar.
+func TestPageViewportFitsCover(t *testing.T) {
+	page, _ := assets.ReadFile("assets/page.html")
+	if !strings.Contains(string(page), `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`) {
+		t.Fatal("viewport-fit=cover がない")
+	}
+}
