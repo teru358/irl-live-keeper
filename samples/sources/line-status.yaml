@@ -1,0 +1,15 @@
+- name: line-status
+  title: 回線の状況（カメラごと）
+  obs_width: 520
+  obs_height: 140
+  body: |
+    <style>
+    .line-status { font-family: sans-serif; font-size: 30px; font-weight: bold; line-height: 1.4; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
+    .line-status .OK { color: lime; }
+    .line-status .LOW { color: orange; }
+    .line-status .DOWN { color: red; }
+    </style>
+    <div class="line-status">
+      <div>{cam1.name}　{if cam1.protocol}{cam1.kbps:0} kbps{else}受信なし{end}　<span class="{cam1.state}">{cam1.state}</span></div>
+      <div>{cam2.name}　{if cam2.protocol}{cam2.kbps:0} kbps{else}受信なし{end}　<span class="{cam2.state}">{cam2.state}</span></div>
+    </div>

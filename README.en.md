@@ -161,6 +161,8 @@ A source lets you put the connection status (each camera's state, bitrate, elaps
 
 Templates are saved in `sources.yaml` (in the same folder as `config.yaml`), and materials in `source-files/`.
 
+Ready-to-use samples (connection status, standby notice, clock, bad connection banner) are in `samples/` of the release package. See `samples/README.en.md` for how to use them.
+
 ## Open the management page from outside with Tailscale
 
 1. Install Tailscale on the streaming PC and phone. Connect both with the same account.

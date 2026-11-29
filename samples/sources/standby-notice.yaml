@@ -1,0 +1,11 @@
+- name: standby-notice
+  title: 待機中のお知らせ
+  obs_width: 960
+  obs_height: 160
+  body: |
+    <style>
+    .standby-notice { font-family: sans-serif; font-size: 56px; font-weight: bold; text-align: center; color: white; text-shadow: 3px 3px 6px black, 0 0 10px black; }
+    </style>
+    {if standby.owner != "none"}
+    <div class="standby-notice">しばらくお待ちください</div>
+    {end}
