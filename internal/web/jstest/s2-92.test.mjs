@@ -118,7 +118,7 @@ test('the comments of config.yaml are lost only when a camera is saved, and that
 
 // ---- the labels that depend on the place (C-9) ----
 test('the port and the password of OBS and of the admin page have their own labels and helps; the switch has a label of its own',()=>{
- assert.deepEqual(specificSettings,['obs.port','obs.password','admin.port','admin.password','on_stream_start.enabled']);
+ assert.deepEqual(specificSettings,['obs.port','obs.password','admin.port','admin.password','on_stream_start.enabled','on_stream_start.scene']);
  const label=(path,key)=>settingText(tja,path,key),help=(path,key)=>settingText(tja,path,key,'_help');
  assert.equal(label('obs.port','port'),'OBS の WebSocket のポート');
  assert.equal(label('admin.port','port'),'管理ページを開くポート');

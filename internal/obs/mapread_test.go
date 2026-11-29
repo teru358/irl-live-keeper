@@ -287,7 +287,7 @@ func TestCameraWarningsStaleCredentials(t *testing.T) {
 	got := i18n.Strings(i18n.JA, cameraWarnings(cams, m))
 	want := []string{
 		"メインのメディアソースが OBS に見つかりません。",
-		"カメラ入力 の URL のパスワードが今の設定と違います。",
+		"OBS のメディアソース「カメラ入力」は メイン（cam1）用の URL ですが、パスワードが今の設定と違います。カメラのページの OBS 用 URL に直してください。",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("警告: %q", got)

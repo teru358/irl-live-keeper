@@ -39,3 +39,15 @@ test('the select of a scene field shows "シーンを選んでください" whil
  assert.equal(sceneFieldMode(true),'select');
  assert.equal(sceneOfflineNote(key=>ui.ja[key],''),'OBS につなぐと選べます');
 });
+
+// v0.59: the scene of on_stream_start has no visible label nor help (its switch says what it is); the label stays for the reader.
+test('the scene of on_stream_start: a label for the reader only, no help line',async()=>{
+ const {quietLabel,settingText}=await import('../assets/app/settings-state.js');
+ assert.equal(quietLabel('on_stream_start.scene'),true);
+ assert.equal(quietLabel('obs.standby_scene'),false);
+ const ja=JSON.parse(readFileSync(new URL('../../i18n/locales/ja.json',import.meta.url),'utf8'));const ui=ja.ui||ja;
+ assert.equal(settingText(k=>ui[k]??k,'on_stream_start.scene','scene'),'配信開始時に切り替えるシーン');
+ const src=readFileSync(new URL('../assets/app/settings.js',import.meta.url),'utf8');
+ assert.match(src,/class=\$\{quietLabel\(path\)\?'sr-only':nothing\}/);
+ assert.match(src,/\$\{quietLabel\(path\)\?'':html`<small class="settings-help">/);
+});

@@ -296,11 +296,17 @@ func cameraWarnings(cameras []CameraConfig, m *scenemap.Map) []i18n.Msg {
 		}
 	}
 	sort.Slice(legacy, func(i, j int) bool { return i18n.Render(i18n.JA, legacy[i]) < i18n.Render(i18n.JA, legacy[j]) })
-	// 資格情報が今の設定と違うメディアソース。パスワードの値も URL も出さない。
+	// 資格情報が今の設定と違うメディアソース。パスワードの値も URL も出さない。どのカメラ用の URL かは「<名前>（<id>）」で示す。
+	cameraNames := map[string]string{}
+	for _, c := range cameras {
+		cameraNames[c.ID] = c.Name
+	}
 	var stale []i18n.Msg
 	for _, in := range m.Inputs {
 		if in.StaleCameraID != "" {
-			stale = append(stale, i18n.New("obs.stale_credentials", "name", in.Name))
+			msg := i18n.New("obs.stale_credentials", "name", in.Name)
+			msg.Values["camera"] = i18n.CameraMsg(in.StaleCameraID, cameraNames[in.StaleCameraID]) // 言語ごとに「<名前>（<id>）」で出す
+			stale = append(stale, msg)
 		}
 	}
 	sort.Slice(stale, func(i, j int) bool { return i18n.Render(i18n.JA, stale[i]) < i18n.Render(i18n.JA, stale[j]) })

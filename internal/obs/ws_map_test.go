@@ -582,7 +582,7 @@ func TestStaleCredentialsInMapAndRematch(t *testing.T) {
 			t.Fatalf("%s: %+v", id, got)
 		}
 	}
-	if !hasWarning(h.w, "Cam1 の URL のパスワードが今の設定と違います") {
+	if !hasWarning(h.w, "OBS のメディアソース「Cam1」は") {
 		t.Fatalf("警告: %v", h.w.Warnings())
 	}
 	for _, w := range h.w.Warnings() {

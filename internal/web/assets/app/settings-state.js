@@ -57,7 +57,9 @@ export {cameraHeading} from './camera-name.js';
 // The label (suffix '') or the help (suffix '_help') of a setting. Most settings are named by the last part of the path (setting_<key>), but a few
 // keys mean different things in different places, so these paths have a text of their own: setting_<path> (obs.port is the port of the OBS
 // WebSocket, admin.port is the port that the admin page opens on).
-export const specificSettings=['obs.port','obs.password','admin.port','admin.password','on_stream_start.enabled'];
+export const specificSettings=['obs.port','obs.password','admin.port','admin.password','on_stream_start.enabled','on_stream_start.scene'];
+// The scene of on_stream_start sits right under its switch, which already says what it is: its label is for the reader only, and it has no help line (v0.59).
+export const quietLabel=path=>path==='on_stream_start.scene';
 export function settingText(t,path,key,suffix=''){
  return t('setting_'+(specificSettings.includes(path)?path:key)+suffix);
 }
