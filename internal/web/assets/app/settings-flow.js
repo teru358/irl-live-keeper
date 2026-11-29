@@ -1,5 +1,5 @@
 // DOM-free steps of the settings page, so that Node can run them with fakes (spec chapters 5 and 7, v0.35).
-import {fieldGroup,dirty} from './settings-state.js';
+import {fieldGroup,dirty,firstErrorPath} from './settings-state.js';
 import {projectPage,rebaseDraft} from './settings-pages.js';
 import {setNotice,clearNotice} from './connection.js';
 import {openFieldFolds} from './camera-fold.js';
@@ -10,7 +10,7 @@ const generic=path=>path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]');
 export function failureState(s,e,t,page,saving=true){
  setNotice(s,{message:(saving?t('settings_not_saved')+' ':'')+e.message,network:e.network});
  s.errors=e.fields||{};
- const first=Object.keys(s.errors)[0];
+ const first=firstErrorPath(s.errors);
  if(!first)return '';
  s.group=fieldGroup(first,s.data?.field_locations);
  openFieldFolds(s,s.errors);
@@ -22,7 +22,7 @@ export function failureState(s,e,t,page,saving=true){
 export function receiveErrors(s,{errors,message,network}){
  setNotice(s,{message,network});
  s.errors=errors||{};
- const first=Object.keys(s.errors)[0];
+ const first=firstErrorPath(s.errors);
  if(first){s.group=fieldGroup(first,s.data?.field_locations);openFieldFolds(s,s.errors);}
  s.carryErrors=!s.data;
 }

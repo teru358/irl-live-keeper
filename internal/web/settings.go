@@ -181,7 +181,7 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 				}
 			}
 		}
-		if err = validation.Validate(); err != nil {
+		if err = validation.ValidateChanged(old); err != nil {
 			var ve *config.ValidationError
 			if errors.As(err, &ve) {
 				fields = ve.RenderFields(lang)

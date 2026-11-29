@@ -79,6 +79,15 @@ export function pendingCard(html,{id,title,note,undo,undoLabel,undoText}){
 export function cameraCardView(html,{info,open,onToggle,fields,destination,remove,removeLabel,removeText,t}){
  return html`<section class="settings-card camera-card" id=${'camera-'+info.id}><details class="card-fold" ?open=${open} @toggle=${onToggle}>${cardHeading(html,info,t)}<div class="card-body">${fields}${destination?html`<div data-camera-sender=${info.id}></div>`:''}<div class="card-foot"><button type="button" class="btn stop" data-card-action="remove" aria-label=${removeLabel} @click=${remove}>${removeText}</button></div></div></details></section>`;
 }
+// A card that was just added (S2-103b): the page is sent to it (the scroll-margin of the card keeps it clear of the sticky header) and the name field has the focus.
+// The focus does not scroll by itself, so that the card (and not only the field) is the target of the scroll.
+export function focusAddedCard(doc,id){
+ const card=doc.getElementById('camera-'+id),name=doc.getElementById('setting-cameras['+id+'].name');
+ if(!card||!name)return false;
+ name.focus({preventScroll:true});
+ card.scrollIntoView({block:'start'});
+ return true;
+}
 // The folded 「共通の設定」: one fold with its mark, and three parts under small headings.
 export function commonView(html,{open,onToggle,unsaved,parts,t}){
  return html`<details class="common-fold" ?open=${open} @toggle=${onToggle}><summary><span class="sum-row"><h3 class="card-title">${t('settings_common')}</h3>${mark(html,unsaved,t)}</span></summary><div class="common-body">${parts.map(p=>html`<div class="common-part" data-part=${p.key}><h4>${p.title}</h4>${p.body}</div>`)}</div></details>`;
