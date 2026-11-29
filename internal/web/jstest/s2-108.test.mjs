@@ -122,16 +122,16 @@ test('the scene fields are a select only while the scene list is there; no 「�
  const settings=read('app/settings.js');
  assert.ok(!settings.includes("t('settings_direct')"));
  assert.ok(!settings.includes('s.direct')&&!settings.includes('direct:{}'));
- assert.match(settings,/listed=scene&&s\.scenes\.length>0,missingScene=listed&&!!value&&!s\.scenes\.some\(x=>x\.name===value\)/);
+ assert.match(settings,/offline=scene&&sceneFieldMode\(s\.obs\)==='disabled',listed=scene&&!offline,missingScene=listed&&!!value&&!s\.scenes\.some\(x=>x\.name===value\)/);
  // the select has the id of the field (the label, the focus of a wrong field and aria-describedby go to it); the text input is drawn only when there is no list
  assert.match(settings,/const sceneSelect=html`<select id=\$\{id\} data-setting-path=\$\{path\} aria-describedby=\$\{id\+'-error'\} aria-invalid=/);
- assert.match(settings,/\$\{listed\?sceneSelect:''\}\$\{listed\?'':html`<span class=/);
+ assert.match(settings,/\$\{offline\?sceneOffline:listed\?sceneSelect:''\}\$\{scene\?'':html`<span class=/);
  // the note 「OBS にありません」 is the one of before
- assert.match(settings,/<small \?hidden=\$\{s\.scenes\.length&&\(!value\|\|s\.scenes\.some\(x=>x\.name===value\)\)\}>\$\{t\(s\.scenes\.length\?'settings_scene_missing':'settings_disconnected'\)\}<\/small>/);
+ assert.match(settings,/<small \?hidden=\$\{!s\.scenes\.length\|\|!value\|\|s\.scenes\.some\(x=>x\.name===value\)\}>\$\{t\('settings_scene_missing'\)\}<\/small>/);
  assert.equal(tja('settings_scene_missing'),'OBS にありません');
  assert.ok(tja('settings_scene_choose')&&ten('settings_scene_choose'));
  // while OBS is not connected the name is typed; the note still says so
- assert.ok(tja('settings_disconnected').includes('直接入力'));
+ assert.ok(!('settings_disconnected' in ui.ja));
 });
 test('the fields of a row of the fallbacks are drawn: the table of the server is read by the path without the number',()=>{
  const settings=read('app/settings.js');

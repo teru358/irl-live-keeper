@@ -167,11 +167,11 @@ test('the destination is a link of words only, at the right of the name of the c
 test('the heading 「注意」 is only there when there is something to say; the button that shows all is in its own part',()=>{
  const main=read('app/main.js');
  assert.match(main,/\$\{warnings\.length\|\|opsNotice\|\|failure\?html`<section data-tab="ops" id="warning-panel"><h2>\$\{t\('warning'\)\}<\/h2>/);
- assert.match(main,/<section data-tab="ops" id="display-panel"><h2>\$\{t\('camera_display'\)\}<\/h2>\$\{button\('cameras\/show-all',t\('show_all'\)\)\}<\/section>/);
- // the order (S2-103a): manual standby, show all, the stream, and the notices at the bottom, so that nothing above them moves when they come and go
- assert.ok(main.indexOf("t('manual_standby')")<main.indexOf("t('camera_display')")&&main.indexOf("t('camera_display')")<main.indexOf('class="stream-zone"')&&main.indexOf('class="stream-zone"')<main.indexOf("t('warning')"));
+ assert.ok(!main.includes('id="display-panel"')&&!main.includes("t('camera_display')"),'the part 「カメラの表示」 of the operations is gone (S2-110)');
+ // the order (S2-103a, S2-110): manual standby, the stream, and the notices at the bottom, so that nothing above them moves when they come and go
+ assert.ok(main.indexOf("t('manual_standby')")<main.indexOf('class="stream-zone"')&&main.indexOf('class="stream-zone"')<main.indexOf("t('warning')"));
  assert.ok(!/<div id="warnings">\$\{\[\.\.\.new Set/.test(main));
- assert.equal(tja('camera_display'),'カメラの表示');assert.equal(ten('camera_display'),'Camera display');
+ assert.ok(!('camera_display' in ui.ja)&&!('camera_display' in ui.en));
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
  assert.match(body('#ops-panel>section'),/margin-bottom:var\(--s6\)/);
 });
@@ -179,7 +179,7 @@ test('the error of an operation is shown by the operation; the others stay at th
  const main=read('app/main.js');
  assert.match(main,/notice=\(e,place=''\)=>update\(s=>\{setNotice\(s,e\);s\.noticePlace=place;\}\)/);
  assert.ok(!main.includes('noticePlaceOf'));
- assert.match(main,/else notice\(e,'ops'\);/);
+ assert.match(main,/else notice\(e,path==='cameras\/show-all'\?'details':'ops'\);/);
  assert.match(main,/\['app-error',s=>html`\$\{s\.noticePlace\?'':s\.notice\}`\]/);
  // the 注意 part shows an error of the operations; the scene list shows an error of the scenes, at the top of its part
  assert.match(main,/opsNotice=s\.noticePlace==='ops'&&!!s\.notice/);
@@ -317,6 +317,6 @@ test('creating the sending password again while streaming has one line about the
  assert.equal(ja.lines.filter(l=>l.includes('受信')).length,1);
 });
 test('both tables have the same keys and the new ones are texts',()=>{
- for(const key of ['settings_unsaved_bar','settings_regenerate_restart_mode','settings_regenerate_immediate','camera_display']){assert.ok(ui.ja[key]&&ui.en[key],key);}
+ for(const key of ['settings_unsaved_bar','settings_regenerate_restart_mode','settings_regenerate_immediate']){assert.ok(ui.ja[key]&&ui.en[key],key);}
  assert.deepEqual(Object.keys(ui.ja).sort(),Object.keys(ui.en).sort());
 });

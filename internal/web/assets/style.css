@@ -232,7 +232,7 @@ body.in-standby .standby-banner { display: block; }
 
 [hidden]{display:none!important}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}#status{display:contents}#scenes{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}#cameras{display:grid;gap:var(--s6)}h1{font-size:var(--fs-4);margin:0 auto 0 0}#admin{max-width:1120px;margin:auto}#menu{padding:var(--s4)}#menu nav{display:grid}#menu button{background:transparent;border:0;text-align:left;min-height: var(--h-btn);color:var(--ink)}#menu button[aria-current]{box-shadow:inset var(--sel) 0 0 var(--ink);font-weight:700}.sheet-nav button{min-height: var(--h-btn);text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);font-size:var(--fs-4)}#actions{display:grid;gap:var(--s3)}#login{width:min(400px,calc(100% - 2 * var(--s4)));margin:var(--s8) auto;display:grid;gap:var(--s4)}input{min-height: var(--h-btn);max-width:100%}#error,#connection{color:var(--down)}#error{padding:0 var(--s4);margin:var(--s2) 0}#error:empty,#app-error:empty,#connection:empty{display:none}#sheet .seg{flex-wrap:wrap}#theme-switch{display:flex}
 @media(max-width:899px){#menu{display:none}#admin{display:block}main{display:block}.tabbar{z-index:var(--z-nav)}body[data-page]:not([data-page="status"]) .tabbar,body[data-page]:not([data-page="status"]) .summary{display:none}}
-@media(min-width:900px){#admin{display:grid;grid-template-columns:180px 1fr}main{display:block}#status{display:grid;grid-template-columns:1.2fr 1fr;gap:var(--s6)}#links{grid-column:1;grid-row:1/3}#scene-panel{grid-column:1}#details-panel{grid-column:2;grid-row:1}#ops-panel{grid-column:2;grid-row:2/5}.menu-btn{display:none}.sheet[open]{display:none}#menu{display:flex;flex-direction:column;position:sticky;top:var(--top-h);align-self:start;height:calc(100vh - var(--top-h));height:calc(100dvh - var(--top-h));overflow-y:auto}#menu .logout{margin-top:auto}}
+@media(min-width:900px){#admin{display:grid;grid-template-columns:220px 1fr}main{display:block}#status{display:grid;grid-template-columns:1.2fr 1fr;gap:var(--s6)}#links{grid-column:1;grid-row:1/3}#scene-panel{grid-column:1}#details-panel{grid-column:2;grid-row:1}#ops-panel{grid-column:2;grid-row:2/5}.menu-btn{display:none}.sheet[open]{display:none}#menu{display:flex;flex-direction:column;position:sticky;top:var(--top-h);align-self:start;height:calc(100vh - var(--top-h));height:calc(100dvh - var(--top-h));overflow-y:auto}#menu .logout{margin-top:auto}}
 /* 手動の待機の説明と、次の節（注意）の間をあける */
 #manual-hint { margin-bottom: var(--s4); }
 
@@ -501,3 +501,13 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 @media (prefers-reduced-motion: reduce){.save-bar.closing .notice{transition:none}}
 /* On a phone the name of a field is above it, so that the field and its copy button share the whole width. */
 @media(max-width:599px){.sender-table,.sender-table tbody,.sender-table .sender-field,.sender-table th,.sender-table td{display:block;width:100%;box-sizing:border-box}.sender-table th{padding-bottom:0}.sender-table td{border-bottom:1px solid var(--line)}}
+
+/* S2-110 (spec v0.54): the guide of the OBS connection, the small text button, the mark of an unsaved page (a dot: the row of the menu stays one line), the help of the fallbacks */
+.obs-guide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); padding: var(--s3) var(--s4); border-left: 4px solid var(--low); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--surface); }
+.obs-guide p { flex: 1 1 18em; margin: 0; }
+.obs-guide .btn { flex: none; }
+.btn-text { min-height: var(--h-tap); padding: 0 var(--s1); border: 0; background: transparent; color: var(--muted); font-size: var(--fs-2); text-decoration: underline; }
+.btn-text:disabled { opacity: .5; }
+.sheet-nav button small.unsaved-mark, #menu button small.unsaved-mark { position: absolute; right: var(--s3); top: 50%; width: 10px; height: 10px; margin: -5px 0 0; padding: 0; border-radius: var(--r-pill); background: var(--low); }
+.sheet-nav button, #menu button { position: relative; min-width: 0; white-space: nowrap; }
+.settings-help-block { display: block; margin: 0 0 var(--s2); }

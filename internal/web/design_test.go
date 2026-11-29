@@ -21,11 +21,11 @@ func TestDesignAssets(t *testing.T) {
 		}
 	}
 	ops := string(app)
-	manual, warning, showAll, stream := strings.Index(ops, `t('manual_standby')`), strings.Index(ops, `t('warning')`), strings.Index(ops, `t('show_all')`), strings.Index(ops, `class="stream-zone"`)
+	manual, warning, stream := strings.Index(ops, `t('manual_standby')`), strings.Index(ops, `t('warning')`), strings.Index(ops, `class="stream-zone"`)
 
 	// 注意は一番下（配信のボタンの下）。出入りしても上のボタンが動かない（S2-103a、spec v0.43）
-	if manual < 0 || showAll < manual || stream < showAll || warning < stream {
-		t.Fatal("操作は手動の待機、全ソース表示、配信、注意の順に並べる")
+	if manual < 0 || stream < manual || warning < stream {
+		t.Fatal("操作は手動の待機、配信、注意の順に並べる（全ソース表示は「状態」の欄の下へ移った。S2-110）")
 	}
 	// 書体は同梱しない（各機器の書体を使う。2026-11-23 のユーザーの判断）。外部の書体や CDN も読まない
 	for _, s := range []string{"@font-face", "fonts.googleapis", "fonts.gstatic", "http://", "https://"} {
