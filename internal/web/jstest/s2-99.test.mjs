@@ -51,12 +51,12 @@ test('--tally is gone: the tally and the stream button are one blue (--live)',()
  assert.match(body('.btn.live'),/background: var\(--live\)/);assert.match(body('.btn.live'),/color: var\(--live-ink\)/);
 });
 
-test('the plain button is --ink on --line; blue is only the fill of the buttons that start or decide; a deleting button has red letters and the plain line',()=>{
- assert.match(body('.btn'),/border: 2px solid var\(--line\)/);assert.match(body('.btn'),/color: var\(--ink\)/);
+test('the plain button is --ink on --btn-line (a border of 3:1); blue is only the fill of the buttons that start or decide; a deleting button has red letters and the plain line',()=>{
+ assert.match(body('.btn'),/border: 2px solid var\(--btn-line\)/);assert.match(body('.btn'),/color: var\(--ink\)/);
  assert.doesNotMatch(body('.btn'),/var\(--act\)/);
  assert.match(body('.btn.primary'),/background: var\(--act\)/);
  assert.equal(body('.btn.stop'),'color: var(--down);');
- assert.match(body('.logout'),/border: 2px solid var\(--line\)/);
+ assert.match(body('.logout'),/border: 2px solid var\(--btn-line\)/);
  // the red 「はい」 is filled
  assert.match(body('.confirm-yes.stop'),/background:var\(--down\)/);
 });
@@ -167,4 +167,15 @@ test('the three bottom tabs and the four menu items (in the phone menu and in th
  assert.match(shell,/import \{icon\} from '\.\/icons\.js'/);
  // the .ti rule is used now
  assert.match(body('.tabbar .ti'),/width: 24px; height: 24px/);
+});
+
+// The plain buttons are drawn with a border that can be seen (3:1 with the page and the cards, both themes): --line is for dividers only.
+test('the border of a plain button reaches 3:1 with the page and the card, light and dark',()=>{
+ const css=readFileSync(new URL('../assets/style.css',import.meta.url),'utf8');
+ assert.match(css,/\.btn \{[^}]*border: 2px solid var\(--btn-line\)/);
+ const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];};
+ const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+ const blocks=[...css.matchAll(/--bg: (#[0-9A-F]{6}); --surface: (#[0-9A-F]{6});[^;]*;[^;]*;[^;]*; --btn-line: (#[0-9A-F]{6});/g)];
+ assert.ok(blocks.length>=2);
+ for(const [,bg,surface,line] of blocks){assert.ok(ratio(line,bg)>=3,line+' on '+bg);assert.ok(ratio(line,surface)>=3,line+' on '+surface);}
 });

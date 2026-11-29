@@ -1,6 +1,6 @@
 
 :root {
-  --bg: #F5F7F6; --surface: #FFFFFF; --ink: #16202A; --muted: #5B6773; --line: #CFD6DC;
+  --bg: #F5F7F6; --surface: #FFFFFF; --ink: #16202A; --muted: #5B6773; --line: #CFD6DC; --btn-line: #7E8A95;
   --ok: #0F7F62; --low: #9E6300; --down: #C2352C; --live: #2457D6; --live-ink: #FFFFFF; --act: #2457D6; --act-ink: #FFFFFF;
   --track: #E3E8EC; --field-line: #7A8794;
   --top-h: 65px;
@@ -8,14 +8,14 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49;
+    --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49; --btn-line: #66737F;
     --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622;
     --track: #24313F; --field-line: #6B7B8C;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49;
+  --bg: #131B24; --surface: #1B2632; --ink: #E7EDF2; --muted: #93A1B0; --line: #2E3B49; --btn-line: #66737F;
   --ok: #45C99C; --low: #F2B544; --down: #FF6F61; --live: #3A6BE0; --live-ink: #FFFFFF; --act: #86A8FF; --act-ink: #0E1622;
   --track: #24313F; --field-line: #6B7B8C;
   color-scheme: dark;
@@ -122,7 +122,7 @@ main h3 { font-size: var(--fs-4); line-height: 1.4; font-weight: 700; margin: va
 /* 操作 */
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
 .btn {
-  min-height: var(--h-btn); border-radius: var(--r-md); border: 2px solid var(--line); background: transparent; color: var(--ink);
+  min-height: var(--h-btn); border-radius: var(--r-md); border: 2px solid var(--btn-line); background: transparent; color: var(--ink);
   font-weight: 700; cursor: pointer; padding: var(--s2) var(--s3);
 }
 .btn.primary { background: var(--act); border-color: var(--act); color: var(--act-ink); }
@@ -211,7 +211,7 @@ body.in-standby .standby-banner { display: block; }
 .sheet-nav button[aria-current="page"] { font-weight: 700; box-shadow: inset var(--sel) 0 0 var(--ink); }
 .sheet-prefs { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .sheet-prefs .seg button { min-height: var(--h-tap); padding: var(--s2) var(--s4); }
-.logout { min-height: var(--h-btn); border-radius: var(--r-md); border: 2px solid var(--line); background: transparent; font-weight: 700; cursor: pointer; margin-top: auto; }
+.logout { min-height: var(--h-btn); border-radius: var(--r-md); border: 2px solid var(--btn-line); background: transparent; font-weight: 700; cursor: pointer; margin-top: auto; }
 
 @media (min-width: 900px) {
   .summary, .tabbar { display: none; }
@@ -446,4 +446,4 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .sheet-nav .ni, #menu .ni { flex: none; width: 24px; height: 24px; }
 .sheet-nav button small, #menu button small { margin-left: auto; }
 /* The logout button of the wide menu is the plain button too (the rule of the menu rows would take its line away). */
-#menu .logout { border: 2px solid var(--line); border-radius: var(--r-md); justify-content: center; }
+#menu .logout { border: 2px solid var(--btn-line); border-radius: var(--r-md); justify-content: center; }

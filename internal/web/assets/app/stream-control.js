@@ -1,5 +1,5 @@
 // The stream button of the status page (spec v0.37, decision 10): one button that follows the stream state, with the words of OBS
-// (「配信開始」「配信終了」). Starting and ending are both blue (ending is the filled blue of the live tally, S2-99). OBS not connected: not pressable, and the reason is written. No DOM.
+// (「配信開始」「配信終了」). Starting and ending are the same filled blue of the live tally (S2-99), so the button keeps its colour and only the words change. OBS not connected: not pressable, and the reason is written. No DOM.
 import {confirmSpec} from './confirm-dialog.js';
 
 // status is the /api/status data (obs.streaming, obs.connected).
@@ -8,7 +8,7 @@ export function streamControl(status,t){
  return {
   path:streaming?'stream/stop':'stream/start',
   label:t(streaming?'stop':'start'),
-  cls:streaming?'btn live wide':'btn primary wide',
+  cls:'btn live wide',
   disabled:!connected,
   reason:connected?'':t('stream_need_obs'),
  };

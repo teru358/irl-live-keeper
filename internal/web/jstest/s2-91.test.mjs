@@ -194,9 +194,9 @@ test('a save that adds or deletes a camera says that every camera loses its rece
 
 // ---- the stream button ----
 const status=(connected,streaming)=>({obs:{connected,streaming}});
-test('one button follows the stream state: 配信開始 (blue) or 配信終了 (red)',()=>{
+test('one button follows the stream state: 配信開始 and 配信終了 in the same filled blue of the live tally (v0.38)',()=>{
  const start=streamControl(status(true,false),tja),stop=streamControl(status(true,true),tja);
- assert.deepEqual([start.path,start.label,start.cls,start.disabled,start.reason],['stream/start','配信開始','btn primary wide',false,'']);
+ assert.deepEqual([start.path,start.label,start.cls,start.disabled,start.reason],['stream/start','配信開始','btn live wide',false,'']);
  assert.deepEqual([stop.path,stop.label,stop.cls,stop.disabled,stop.reason],['stream/stop','配信終了','btn live wide',false,'']);
  assert.equal(streamControl(status(true,false),ten).label,'Start streaming');
  assert.equal(streamControl(status(true,true),ten).label,'Stop streaming');
