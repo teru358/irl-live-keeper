@@ -4,6 +4,8 @@ package main
 
 import (
 	"errors"
+	"io"
+	"os"
 	"syscall"
 	"time"
 	"unsafe"
@@ -54,4 +56,20 @@ func installConsoleStop(gui bool, stop func()) (func(), error) {
 		return nil, err
 	}
 	return func() { close(done); proc.Call(callback, 0) }, nil
+}
+
+// versionOutput は --version の出力先。GUI の exe はコンソールにつながっていないので、
+// 呼び出したコンソール（cmd や PowerShell）につなぎ直して書く。リダイレクトされているときは標準出力のまま。
+func versionOutput() io.Writer {
+	if st, err := os.Stdout.Stat(); err == nil && st != nil {
+		return os.Stdout
+	}
+	const attachParentProcess = ^uintptr(0)
+	if r, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("AttachConsole").Call(attachParentProcess); r == 0 {
+		return os.Stdout
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+		return f
+	}
+	return os.Stdout
 }

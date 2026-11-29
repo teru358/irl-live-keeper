@@ -158,7 +158,7 @@
     "api.deadline": "時間内に終わりませんでした。もう一度試してください。",
     "api.canceled": "操作が中断されました。もう一度試してください。",
     "api.invalid": "受け付けられません: {reason}",
-    "banner.title": "== irl-live-keeper ==",
+    "banner.title": "== irl-live-keeper {version} ==",
     "banner.publish": "送信用 URL（配信アプリに設定する）",
     "banner.host_missing": "LAN の IPv4 アドレスが見つかりません。host を 127.0.0.1 にしています（stream.publish_host で固定できます）",
     "banner.outdoor": "屋外から送るときは、host をポート転送やトンネルのアドレスに置き換える（stream.publish_host で固定できる）",

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"github.com/teru358/irl-live-keeper/internal/version"
 	"io"
 	"log/slog"
 	"net"
@@ -473,6 +474,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 		return nil, &generationError{"logger.open", i18n.Error{Message: message, Cause: err}}
 	}
 	log := logger.Slog()
+	log.Info("irl-live-keeper", "version", version.Version)
 	if a.opts.CrashDir != "" {
 		if err := logging.PruneCrashLogs(a.opts.CrashDir, a.opts.CrashPath, cfg.Log.KeepDays, true, a.opts.StartedAt); err != nil {
 			log.Warn("cannot remove old crash logs", "err", err)
@@ -830,7 +832,7 @@ func (b *pageBackend) DisplayStatus() map[string]any {
 	if b.app.liveConfig != nil {
 		closeAction = b.app.liveConfig.GUI.CloseAction
 	}
-	return map[string]any{"apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
+	return map[string]any{"apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "version": version.Version, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
 }
 func (b *pageBackend) PageLanguage() string                  { return b.language }
 func (b *pageBackend) SourceFilesStore() *sources.FilesStore { return b.app.SourceFilesStore() }

@@ -1,6 +1,6 @@
 # 第三者ソフトウェアのライセンス
 
-irl-live-keeper（MIT License）は、次のソフトウェアを利用しています。配布用の zip には、各ライセンスの全文を同梱します（第4段階で、ビルド時に依存関係から自動で集める予定）。
+irl-live-keeper（MIT License）は、次のソフトウェアを利用しています。配布物（zip と tar.gz）には、各ライセンスの全文を `licenses/` に入れています（MediaMTX は `licenses/MediaMTX-LICENSE.txt` と `licenses/mediamtx-deps/`、本体の Go の依存は `licenses/go-deps/`）。
 
 ## 同梱するプログラム: MediaMTX
 
@@ -24,10 +24,10 @@ irl-live-keeper（MIT License）は、次のソフトウェアを利用してい
 - **同梱の形:** 上の公式の配布物を、配る zip を作るときに取ってきて、SHA-256 が上の値と同じことを確かめてから、中の `mediamtx(.exe)` を改変せずに入れる。値が違えば zip を作らない。MediaMTX の設定ファイル（`mediamtx.yml`）は、irl-live-keeper が起動のたびに作る（公式の配布物の `mediamtx.yml` は入れない）
 - **ライセンスの表示:** 配る zip に `licenses/MediaMTX-LICENSE.txt`（著作権表示と許諾文の全文）を必ず入れる
 - **別のプログラムであること:** irl-live-keeper は MediaMTX を子プロセスとして起動し、API で通信するだけ。MediaMTX のソースコードは irl-live-keeper に組み込んでいない。irl-live-keeper も MediaMTX も MIT なので衝突せず、MediaMTX のライセンスの条件は irl-live-keeper のコードには及ばない
-- **MediaMTX のバイナリに組み込まれた依存:** MediaMTX の実行ファイルには、MediaMTX 自身が依存するライブラリ（Apache-2.0、BSD、MIT など）が組み込まれている。MediaMTX の公式リリースは `LICENSE` だけを付けて配布しており、irl-live-keeper も公式の配布物を改変せずに同梱する。依存のライセンスは、配る zip を作るときに MediaMTX v1.21.4 の `go.mod` から集めて `licenses/mediamtx-deps/` に添える（GPL 系の依存がないことも、そのときに確かめる。α版の準備 S2-96）
+- **MediaMTX のバイナリに組み込まれた依存:** MediaMTX の実行ファイルには、MediaMTX 自身が依存するライブラリ（Apache-2.0、BSD、MIT など）が組み込まれている。MediaMTX の公式リリースは `LICENSE` だけを付けて配布しており、irl-live-keeper も公式の配布物を改変せずに同梱する。依存のライセンスは、MediaMTX v1.21.4 のソースのモジュールから `go list -deps` で依存を調べて集め、`licenses/mediamtx-deps/` に置いた（`go run ./tools/mediamtx-licenses`。何度走らせても同じ結果になる）。windows/amd64 と linux/amd64 で組むときに入るモジュールは85個で、ライセンスは MIT が50、BSD-3-Clause が17、Apache-2.0 が13、BSD-2-Clause が2、ISC が1、BSD-3-Clause と MPL-2.0 の組み合わせが1（`cyphar/filepath-securejoin`）。GPL・LGPL・AGPL のものはない。`github.com/benburkert/openpgp` は LICENSE のファイルがなく（ソースの先頭には Go Authors の BSD 系の表示がある）、写せていない。一覧は `licenses/mediamtx-deps/README.md`。この85個は、公式の配布物の実行ファイル（windows の zip と linux の tar.gz の中身）に `go version -m` で出る依存と、完全に同じであることを確かめた（2026-11-29）。MPL-2.0 の部分のソースは、各モジュールの公開の場所から入手できる
 - **名前:** 「MediaMTX」の名前は、同梱しているプログラムを示すためだけに使う。irl-live-keeper は MediaMTX の作者による公式のソフトウェアではなく、MediaMTX の作者が irl-live-keeper を推奨・保証しているかのような表現はしない
 - **コーデックについて:** MediaMTX は受け取った映像を中継するだけで、映像の符号化や復号はしない（irl-live-keeper も同じ）
-- **版を上げるとき:** この表の版・commit・SHA-256 と `licenses/MediaMTX-LICENSE.txt` を、同じ commit で新しい版のものに替える
+- **版を上げるとき:** この表の版・commit・SHA-256、`scripts/release.sh` の同じ値（`scripts/release_test.go` が照らす）、`licenses/MediaMTX-LICENSE.txt` を、同じ commit で新しい版のものに替える。`go run ./tools/mediamtx-licenses` で `licenses/mediamtx-deps/` も作り直す
 
 ## 実行ファイルに組み込まれる Go のライブラリ
 
@@ -47,6 +47,7 @@ irl-live-keeper（MIT License）は、次のソフトウェアを利用してい
 
 - **MPL-2.0 の扱い:** github.com/hashicorp/logutils（goobs の依存）は改変せずに使っている。MPL-2.0 はバイナリで配布するときに、その部分のソースコードの入手先を示すことを求める。ソースコードは https://github.com/hashicorp/logutils から入手できる
 - **Apache-2.0 の扱い:** goobs などの Apache-2.0 のライブラリは、ライセンス全文と、NOTICE ファイルがあればその内容を同梱する
+- **同梱の場所:** 上の10個のライセンス全文（と NOTICE）は `licenses/go-deps/<モジュールのパス>/` に、Go の標準ライブラリのライセンスは `licenses/go-deps/go-standard-library/LICENSE` にある（`go run ./tools/mediamtx-licenses -self`）。依存を足したら作り直す
 
 
 ## 画面に同梱する JavaScript ライブラリ
@@ -100,6 +101,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-この文書は法的な助言ではありません。配布の前に、第4段階で依存のライセンスを自動で集めた結果と照らし合わせて見直します。
+この文書は法的な助言ではありません。
 
-<!-- 草案: 版は go.mod / go.sum と一致させること。依存を足したらこの表も更新する -->
+<!-- 版は go.mod / go.sum と一致させること（2026-11-29 に `go version -m` で、windows と linux の実行ファイルに入る10個と照らして確かめた）。依存を足したらこの表と licenses/go-deps/ も更新する -->

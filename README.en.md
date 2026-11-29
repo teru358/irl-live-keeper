@@ -4,9 +4,9 @@
 
 irl-live-keeper is a tool for outdoor streaming (IRL). When the connection becomes unstable, it automatically switches OBS to a standby scene. It switches back when the connection recovers.
 
-It combines video reception from phones and other devices (RTMP / SRT), input to OBS, and automatic scene switching in one program. The goal is to make it usable by simply extracting and running a zip archive.
+It combines video reception from phones and other devices (RTMP / SRT), input to OBS, and automatic scene switching in one program. Extract the archive and run it. MediaMTX is bundled.
 
-> **In development.** Available now: reception and automatic switching (multiple cameras, per-scene fallback scenes, hiding a single camera) and part of the management page (status and controls, scene switching, sender settings with URL copy, logs, Japanese and English, light and dark themes). Items marked "(in development)" under Features are not available yet.
+> **This is an alpha release (v0.1.0-alpha.1).** Reception, automatic switching, the management page, and the small window (Windows) all work, but this is a test stage. Settings in the configuration files (`config.yaml`, `sources.yaml`), the management page screens, and the API may change in later versions. Before a real stream, try it in your own environment first. Stream history (looking back at the connection record afterwards) does not exist yet. It has been postponed.
 
 ## Features
 
@@ -16,15 +16,20 @@ It combines video reception from phones and other devices (RTMP / SRT), input to
   - If any visible camera stops sending video (for about 2 seconds), switch to the standby scene.
   - If the bitrate stays low (the default is below 800 kbps for 5 seconds), switch to the standby scene.
   - When all visible cameras have recovered and are stable (the default is at least 1500 kbps for 10 seconds), return to the scene that was active before entering standby. This also returns to the scene in use if you changed camera scenes with IRL Link or a similar app.
+- **Fallback scene per scene:** One common standby scene is the default. You can choose a different fallback scene for each scene, and chain three or more levels (`obs.scene_fallbacks`; you can also edit it in the management page's Settings).
+- **Manual standby:** In the management page's "Manual standby", "Switch to standby" remembers the current scene as the return scene and goes to standby (it does not return automatically when the connection recovers), and "Return" goes back to the return scene.
 - **Use with external tools:** The app assumes you normally control scenes with IRL Link or OBS. If you switch to a camera scene while the connection is poor, the app sends OBS to the standby scene and returns to that camera scene after recovery. Turn automatic switching OFF when you intentionally want to show a disrupted video.
 - **Switch when streaming starts** (optional, OFF by default): When streaming starts, switch to a specified scene, such as a starting screen.
-- **Hide only cameras** (`on_bad: hide`): Hide only the OBS source for a camera with a poor connection, then show it again after recovery. Also restore hidden sources from the record (`state/hidden.json`) after a crash. See “Multiple cameras” for details.
-- **Manual controls for testing:** Start and stop streaming, turn standby mode on and off manually, and show all camera sources again.
-- **Management page:** View status, start and stop streaming, use manual standby, switch scenes, view and copy sender URLs, and read logs. It works at phone width. You can open it from outdoors over a VPN such as Tailscale (see "Open the management page from outside with Tailscale").
-- **Rest of the management page** (in development): bitrate graph, settings editor, stream history, and QR codes for sender URLs.
-- **Small window** (in development, Windows): a window that shows the status in a few lines. The current Windows build runs in a console window.
-- **Sources** (in development): Build text templates on the management page and load them in an OBS browser source to show connection status and bitrate on the stream.
-- **Distribution** (Phase 4): Zip packages for Windows, macOS, and Linux.
+- **Hide only cameras** (`on_bad: hide`): Hide only the OBS source for a camera with a poor connection, then show it again after recovery. Also restore hidden sources from the record (`state/hidden.json`) after a crash. See "Multiple cameras" for details.
+- **Management page** (opened in a browser): four screens, "Status", "Cameras", "Sources" and "Settings". It works at phone width, and switches between light and dark themes and between Japanese and English. See "Management page".
+- **Sources (OBS browser sources):** Build text and image templates on the management page and load them in an OBS browser source to show connection status and bitrate on the stream. See "Sources".
+- **Open on the phone (QR):** Make a QR code on the streaming PC's management page, and just scan it with the phone to log in to the management page on the phone.
+- **Open from outdoors (Tailscale):** Open the management page from an outdoor phone over the Tailscale VPN. You do not need to open ports on the router.
+- **Run on a relay PC on the LAN:** The app and MediaMTX can also run on another PC on the LAN instead of the PC with OBS (`admin.lan`, `stream.obs_read_host`).
+- **Small window** (Windows): a window that shows the status in a few lines and opens the management page. It appears when you start the app.
+- **Manual controls for testing:** Start and stop streaming, turn manual standby on and off, and show all camera sources again.
+
+Stream history (per-stream records, summaries and graphs) does not exist yet. It has been postponed.
 
 ## How it works
 
@@ -43,18 +48,59 @@ irl-live-keeper calculates each camera's bitrate from the change in the number o
 ## Requirements
 
 - **OBS Studio 30.1.0 or later** (with obs-websocket 5.4.0 or later built in). Notifications about scene UUIDs and media source setting changes are available from this version. On older OBS versions, automatic switching stops because the app cannot read the scene map (a warning is shown). Manual controls and switching when streaming starts still work.
-- A PC running OBS, or a PC on the same LAN (Windows is the primary target. macOS and Linux are also expected to work).
+- A PC running OBS, or a PC on the same LAN. The downloads are a Windows (64-bit, amd64) zip and a Linux (amd64) tar.gz. There is no build for macOS.
 
-## Setup
+## Download and start
 
-On Linux, `irl-live-keeper service install` registers a user service (the default). To keep it running while logged out, enable lingering with `loginctl enable-linger <user>`. Register a system service with `sudo irl-live-keeper service install --system --run-as <user>`. Remove it with `irl-live-keeper service uninstall [--system]`. The command prints the `systemctl` steps and management page URL after registration.
+The release (GitHub Releases) has the two files below and a checksum file, `SHA256SUMS`.
 
-1. Extract the zip and run `irl-live-keeper` (`irl-live-keeper.exe` on Windows). On first start, it creates `config.yaml`. Set the admin password on the same PC in the admin page.
-2. In OBS, enable the server in “Tools → WebSocket Server Settings”. Put its password in `obs.password` in `config.yaml`.
-3. Create a standby scene in OBS and put its name in `obs.standby_scene` in `config.yaml`. You do not need to list monitored scenes (scenes showing camera video). The app finds them automatically from OBS (scenes containing camera media sources).
-   - Give the standby scene an obvious name, such as “⚠Connection standby”. This makes it easy to notice in IRL Link when OBS enters standby.
-4. List the cameras under `cameras` in `config.yaml` (see “Multiple cameras” below). The initial configuration has one camera, `main` (the main camera).
-5. In OBS, create **one media source per camera** and enter its OBS URL, shown at startup (`rtsp://…/live/<id>`). The media source name is up to you. The app finds a camera's source by matching the URL path to that camera's path (`live/<id>`). If you upgraded from an earlier version (where the path was just `<id>`), change the OBS media source URL once to `…/live/<id>`. The old form will not show video, and `status.warnings` will say “URL is in the old format”.
+| File | Contents |
+|---|---|
+| `irl-live-keeper_<version>_windows_amd64.zip` | For Windows. `irl-live-keeper.exe`, `mediamtx.exe`, documents, licenses |
+| `irl-live-keeper_<version>_linux_amd64.tar.gz` | For Linux. `irl-live-keeper`, `mediamtx`, `irl-live-keeper.service` (a service definition template), documents, licenses |
+
+Extracting creates one folder, `irl-live-keeper_<version>/`. MediaMTX (`mediamtx(.exe)`) is in the **same folder** as the app. When `mediamtx.binary` in `config.yaml` is empty, the app uses `mediamtx(.exe)` in its own folder. The app writes the MediaMTX configuration file each time it starts.
+
+### Windows
+
+1. Extract the zip to a folder you can write to (for example, the desktop or a folder under `C:\Tools`). Avoid places that need administrator rights to write, such as under `Program Files` (`config.yaml` and logs are created in the same folder).
+2. Double-click `irl-live-keeper.exe`. The small window appears.
+3. On first start, Windows SmartScreen may warn "Windows protected your PC". This is because the exe is not code-signed. Check that you got it from the source (this GitHub repository) and that its checksum matches `SHA256SUMS`, then click "More info" and choose "Run anyway".
+4. Click "Open admin page" in the window, and enter a management password of at least 8 characters twice. You can only set it from a browser on the same PC (see "First start" below).
+
+To run it in a console window (for example, to read the log), start `irl-live-keeper.exe --cli`. `irl-live-keeper.exe --version` prints the version.
+
+### Linux
+
+```sh
+tar xzf irl-live-keeper_<version>_linux_amd64.tar.gz
+cd irl-live-keeper_<version>
+./irl-live-keeper
+```
+
+The console shows the sender URLs, the OBS URLs and the management page URL. Stop it with Ctrl+C. `./irl-live-keeper --version` prints the version. By default, `config.yaml` and logs are created in the same folder as the executable. To use another folder, add `--dir <folder>`.
+
+To keep it running all the time, register it as a systemd service. The bundled `irl-live-keeper.service` is a template for that (you replace `{{EXECUTABLE}}` and other placeholders, so it cannot be used as is). Normally, register it with these commands:
+
+- `irl-live-keeper service install`: register a user service (the default). To keep it running while logged out, enable lingering with `loginctl enable-linger <user>`.
+- `sudo irl-live-keeper service install --system --run-as <user>`: register a system service.
+- `irl-live-keeper service uninstall [--system]`: remove it.
+
+The command prints the `systemctl` steps and the management page URL after registration.
+
+### First start
+
+1. On first start, `config.yaml` is created in the same folder as the app. It starts with one camera, `cam1` (the main camera), and the sender and reader usernames and passwords are generated randomly.
+2. The management password starts empty. On the same PC, open `http://127.0.0.1:8787/` (or your `admin.port`) in a browser and enter a password of at least 8 characters twice. On Windows, you can start from "Open admin page" in the window. On Linux / macOS, you can also set `admin.password` in `config.yaml` and restart. LAN, VPN and Basic authentication are unavailable until the password is set.
+3. After you log in, continue to "Prepare OBS and sending" below.
+
+## Prepare OBS and sending
+
+1. In OBS, enable the server in "Tools → WebSocket Server Settings". Put its password in the management page's Settings ("OBS" group), or in `obs.password` in `config.yaml`.
+2. Create a standby scene in OBS and put its name in the standby scene field of Settings ("OBS" group), or in `obs.standby_scene` in `config.yaml`. You do not need to list monitored scenes (scenes showing camera video). The app finds them automatically from OBS (scenes containing camera media sources).
+   - Give the standby scene an obvious name, such as "⚠Connection standby". This makes it easy to notice in IRL Link when OBS enters standby.
+3. Set the number and names of the cameras in the management page's "Cameras" (or under `cameras` in `config.yaml`; see "Multiple cameras" below). The initial configuration has one camera, `cam1` (the main camera).
+4. In OBS, create **one media source per camera** and enter its OBS URL, shown at startup (`rtsp://…/live/<id>`). The media source name is up to you. The app finds a camera's source by matching the URL path to that camera's path (`live/<id>`). If you upgraded from an earlier version (where the path was just `<id>`), change the OBS media source URL once to `…/live/<id>`. The old form will not show video, and `status.warnings` will say “URL is in the old format”.
    - Turn off “Local File” and add `rtsp_transport=tcp` to the FFmpeg options.
    - Enable “Use hardware decoding”. If it is disabled, OBS may fail to keep up with decoding, causing delayed or choppy video. The app log may repeatedly show MediaMTX's `reader is too slow, discarding N frames`. This occurred in a Windows check when two sources read one 720p30 camera. Two or more cameras increase the load further.
      - If OBS cannot read frames fast enough and MediaMTX discards video (3 or more times in 30 seconds), `status.warnings` says “OBS is not keeping up with <camera name>…”. This is only a warning. It does not switch to standby. The warning is not shown for a stopped camera. It may appear just after reconnecting and disappear after a while. If it keeps appearing before a stream, lower the sending bitrate or resolution, and enable hardware decoding if it is disabled.
@@ -66,32 +112,74 @@ On Linux, `irl-live-keeper service install` registers a user service (the defaul
      - If the app has separate “URL” and “Stream ID” (or “Key”) fields, put the part before `?streamid=` in the URL field. Put the part after it (`publish:…`) in the Stream ID field. Leave the passphrase (encryption) empty.
      - `loss_rate` in `status.cameras[].srt` is the percentage of retransmitted packets. `recv_mbps` is the speed received at the SRT layer. If `recv_mbps` is high enough but `kbps` is low, the app's sending format may not work with MediaMTX. This can happen with apps that do not declare video tracks at the start.
    - RTMP: `rtmp://<this PC's address>:1935/live/<camera id>?user=<user>&pass=<password>`
-     - In apps with separate “URL” and “Stream Key” (app name and key) fields, such as Larix Broadcaster and IRL Pro, enter `rtmp://<this PC's address>:1935/live` in the URL field. Enter `<camera id>?user=<user>&pass=<password>` in the key field (for example, `main?user=irl&pass=…`). The app combines these into `live/<camera id>`. In apps with one URL field, such as OBS, It's My Live, and Android RTMP Streamer, enter the full URL above.
+     - In apps with separate “URL” and “Stream Key” (app name and key) fields, such as Larix Broadcaster and IRL Pro, enter `rtmp://<this PC's address>:1935/live` in the URL field. Enter `<camera id>?user=<user>&pass=<password>` in the key field (for example, `cam1?user=irl&pass=…`). The app combines these into `live/<camera id>`. In apps with one URL field, such as OBS, It's My Live, and Android RTMP Streamer, enter the full URL above.
      - If the app has “login” and “password” fields for RTMP authentication, **leave them empty**. Put the username and password in the URL or key as `?user=…&pass=…`. MediaMTX does not use the RTMP authentication procedure (Adobe style). It reads only `?user=…&pass=…`.
      - If the format still does not work in an app, send over SRT.
      - You can change `live` in `config.yaml` with `stream.app`. Set it to an empty string to use the earlier path format, which contains only `<camera id>`.
-7. When sending from outside, forward only 1935/TCP and 8890/UDP from the router to this PC.
+5. Set each camera's sender URL in your phone streaming app (on the management page's "Cameras", under the destination, you can copy the URL and each part of it). The app automatically detects this PC's LAN address for the URL host at startup. When sending from outside, replace the host with the address for port forwarding, a tunnel, or a VPN. Set `stream.publish_host` in `config.yaml` to use a fixed address.
+   - SRT: `srt://<this PC's address>:8890?streamid=publish:live/<camera id>:<user>:<password>`
+     - If the app has separate “URL” and “Stream ID” (or “Key”) fields, put the part before `?streamid=` in the URL field. Put the part after it (`publish:…`) in the Stream ID field. Leave the passphrase (encryption) empty.
+     - `loss_rate` in `status.cameras[].srt` is the percentage of retransmitted packets. `recv_mbps` is the speed received at the SRT layer. If `recv_mbps` is high enough but `kbps` is low, the app's sending format may not work with MediaMTX. This can happen with apps that do not declare video tracks at the start.
+   - RTMP: `rtmp://<this PC's address>:1935/live/<camera id>?user=<user>&pass=<password>`
+     - In apps with separate “URL” and “Stream Key” (app name and key) fields, such as Larix Broadcaster and IRL Pro, enter `rtmp://<this PC's address>:1935/live` in the URL field. Enter `<camera id>?user=<user>&pass=<password>` in the key field (for example, `cam1?user=irl&pass=…`). The app combines these into `live/<camera id>`. In apps with one URL field, such as OBS, It's My Live, and Android RTMP Streamer, enter the full URL above.
+     - If the app has “login” and “password” fields for RTMP authentication, **leave them empty**. Put the username and password in the URL or key as `?user=…&pass=…`. MediaMTX does not use the RTMP authentication procedure (Adobe style). It reads only `?user=…&pass=…`.
+     - If the format still does not work in an app, send over SRT.
+     - You can change `live` in `config.yaml` with `stream.app`. Set it to an empty string to use the earlier path format, which contains only `<camera id>`.
+6. When sending from outside, forward only 1935/TCP and 8890/UDP from the router to this PC.
+
+## Management page
+
+Open `http://127.0.0.1:8787/` in a browser (on the same PC; the port is `admin.port`). There are four screens in the menu on the left (the "Menu" at the top at phone width).
+
+| Screen | What you can do |
+|---|---|
+| Status | The connection (OK / LOW / DOWN and bitrate per camera), OBS connection, standby and MediaMTX state. Start and stop streaming, manual standby ("Switch to standby" and "Return"), switching OBS scenes, and showing all camera sources again |
+| Cameras | Add and delete cameras (1 to 8), names, what to do when the connection is poor (go to the standby scene / hide only the camera), thresholds, and the sender URLs and OBS URLs (switch between RTMP and SRT, copy each part; passwords stay hidden until you press "Show") |
+| Sources | The list of templates for OBS browser sources, creating and editing them (with live preview), image materials, and the steps to put them in OBS. See "Sources" |
+| Settings | Settings for sending, OBS, the management page and MediaMTX, and others. After you save and confirm, the app restarts itself internally if needed to apply them. "Restart the app" is here too |
+
+- The layout changes with the screen width, down to phone width. Switch the theme (auto, light, dark) and the language (Japanese, English) at the top of the page (inside the menu on a phone).
+- "Cameras" and "Settings" each keep their own draft. While there are unsaved changes, the menu shows "Unsaved".
+- When the app cannot be reached (stopped or restarting), a message appears at the top and the page reconnects by itself.
+- **Open on the phone (QR):** In the menu of the management page on the streaming PC, "Open on phone" lets you choose the address the phone will use and make a QR code. Scanning it with the phone's camera logs you in to the management page at that address (a QR code works once, for 60 seconds. Logins are separate per address and last 7 days). It appears only in the management page opened on the same PC. To use it, turn on "Allow LAN access" (`admin.lan`) in Settings (see "Open the management page from outside with Tailscale" below).
+
+## Small window (Windows)
+
+This small window appears when you start `irl-live-keeper.exe` on Windows. It shows the connection (OK / LOW / DOWN and bitrate), OBS (connection, streaming, current scene), standby and MediaMTX in a few lines, with "Open admin page" and "Exit" buttons. What happens when you close the window can be chosen in Settings. When an error occurs, the window shows the guidance and a button to try again.
+
+On Linux there is no window. The information appears in the console.
+
+## Sources
+
+A source lets you put the connection status (each camera's state, bitrate, elapsed streaming time, whether standby is active) on top of your stream, by entering a URL in an OBS browser source.
+
+1. On the management page's "Sources", press "New source", choose a template (Text only, Outline, Background, Color by status), and write the body. Insert values such as `{cam1.kbps}`, and show different content by condition, such as `{if cam1.kbps < 800}The connection is unstable{end}`. You can build it while watching the live preview.
+2. With "Connection test" on the screen, choosing a state such as OK, LOW or DOWN switches the card previews even if the real connection is not in that state. Turning on "Apply to OBS" shows that test state in the OBS browser source too (not available while streaming).
+3. Select a card to see the URL to put in the OBS browser source, the recommended width and height, and the steps. In OBS, create a "Browser" source and enter that URL, width and height.
+4. You can add images as materials from the Sources screen and use them in the body (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG; up to 5 MiB per file and 100 MiB in total).
+
+Templates are saved in `sources.yaml` (in the same folder as `config.yaml`), and materials in `source-files/`.
 
 ## Open the management page from outside with Tailscale
 
 1. Install Tailscale on the streaming PC and phone. Connect both with the same account.
-2. Set `admin.lan` to `true` in `config.yaml`, then restart the app (the default `admin.port` is `8787`).
+2. In the management page's Settings ("Admin page and MediaMTX" group), turn on "Allow LAN access" and save (or set `admin.lan` to `true` in `config.yaml` and restart the app; the default `admin.port` is `8787`). You need this for the "Open on phone" QR code as well.
 3. On the phone, open `http://<streaming PC Tailscale address>:<admin.port>/` in a browser. Log in as `admin` with the management password. Set the password on the streaming PC first.
 
 Do not forward the management page port on your router. Do not expose it directly to the internet. Tailscale VPN traffic is encrypted, but devices connected to the VPN can also view the management password and change settings. VPN requests are treated like requests from LAN devices, so `mediamtx.binary` and `log.dir` cannot be changed.
 
-To send video from an outdoor phone, choose the streaming PC's Tailscale address as the destination host in the “Send” settings on the management page. You can copy each part of the displayed RTMP / SRT URLs.
+To send video from an outdoor phone, choose the streaming PC's Tailscale address in "Destination address" at the top of the management page's "Cameras". You can copy each part of the displayed RTMP / SRT URLs.
 
 ## Multiple cameras
 
-List 1 to 8 cameras in order under `cameras` in `config.yaml`.
+On the management page's "Cameras", you can add, delete and edit 1 to 8 cameras (adding and deleting restart the app internally to apply, and reception of all cameras is interrupted once). You can also list them in order under `cameras` in `config.yaml`.
 
 ```yaml
 cameras:
-  - id: main              # URL path. 1 to 32 lowercase letters, digits, - or _. Must be unique.
+  - id: cam1              # URL path. Cameras made on the management page get a free number from cam1 to cam8. 1 to 32 lowercase letters, digits, - or _. Must be unique. Do not change it after creating the camera.
     name: Main camera     # Display name.
     on_bad: standby       # When the connection is poor: standby (switch to standby scene) / hide (hide this camera's OBS sources).
-  - id: sub
+  - id: cam2
     name: Sub camera
     on_bad: standby
     switch:               # Optional. Override common switch values for this camera only. Only listed values are overridden.
@@ -148,7 +236,7 @@ Use `mediamtx.rtmp_enabled` and `mediamtx.srt_enabled` to disable RTMP or SRT re
 | `obs.standby_scene` | `Standby` | Standby scene shown while the connection is poor. |
 | `obs.scene_fallbacks` | empty | List of fallback scenes (`scene`: original scene, `fallback`: destination). Scenes not listed fall back to `obs.standby_scene`. You can chain three or more levels by using another row's `scene` as a `fallback` (you may also specify `standby_scene` explicitly). Each `scene` must appear once. Do not make a loop or use the standby scene as a `scene`. Use the exact OBS scene names, including leading and trailing spaces. Update the names if you rename scenes in OBS. If you change `standby_scene` and save while the old standby name is still in this list, a warning appears. That old name remains as a regular scene. |
 | `obs.studio_mode_hide` | `standby` | How `on_bad: hide` cameras behave while OBS Studio Mode is on: `standby` (switch to standby instead of hiding), `ignore` (do nothing; disrupted video may be shown), or `hide` (hide; this affects the stream only when OBS “Duplicate scene” is off). |
-| `cameras` | one `main` camera | Camera list (`id`, `name`, `on_bad`, and optional `switch`). See “Multiple cameras” above. |
+| `cameras` | one `cam1` camera | Camera list (`id`, `name`, `on_bad`, and optional `switch`). See “Multiple cameras” above. |
 | `mediamtx.rtmp_enabled` / `srt_enabled` | `true` / `true` | Accept RTMP and SRT input. You can disable an unused protocol. Restart for changes to take effect. |
 | `switch.auto_enabled` | `true` | Turn automatic switching on or off. |
 | `on_stream_start.enabled` / `scene` | `false` / empty | Whether to switch scenes when streaming starts, and which scene to use. |
@@ -173,6 +261,9 @@ See the comments in the `config.yaml` created on first start for all settings.
 
 ## Known limitations
 
+- **This is an alpha release.** Settings in the configuration files, the management page screens and the API may change in later versions. When they change, the release notes will say so.
+- **There is no stream history yet.** Per-stream records, summaries and graphs have been postponed (the design will be reviewed before they are built).
+- **The Windows exe is not code-signed.** SmartScreen may show a warning (see "Windows" under "Download and start").
 - If the OBS WebSocket connection succeeds but repeatedly fails before authentication completes (for example, OBS is frozen and does not respond, or the connection drops during authentication), one small processing task (goroutine) remains in the app on each reconnect. This is a bug in the goobs library and has been reported upstream ([andreykaipov/goobs#277](https://github.com/andreykaipov/goobs/issues/277)). This does not happen when OBS is not running or when the password is wrong. Restart the app if this is a concern.
 - See Chapter 13 of the design document for details.
 
@@ -182,12 +273,12 @@ See the comments in the `config.yaml` created on first start for all settings.
 go test -race ./...
 ```
 
-The design is in `docs/superpowers/specs/2026-11-18-core-design.md`. The task list is in `docs/superpowers/plans/`.
+The design is in `docs/superpowers/specs/`. The task list is in `docs/superpowers/plans/`.
+
+Build the release files (zip and tar.gz) into `dist/` with `scripts/release.sh <version>` (for example, `scripts/release.sh v0.1.0-alpha.1`). The version is set at build time with `-ldflags "-X github.com/teru358/irl-live-keeper/internal/version.Version=<version>"` (a plain `go build` gives `dev`). The official MediaMTX download is checked against the SHA-256 in `THIRD_PARTY_NOTICES.md` before it is included. The licenses of MediaMTX's dependencies and of this app's own dependencies are collected into `licenses/` with `go run ./tools/mediamtx-licenses` (MediaMTX) and `go run ./tools/mediamtx-licenses -self` (this app).
 
 ## License
 
 [MIT License](LICENSE)
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the bundled MediaMTX (MIT License, copyright holder: aler9) and the licenses for the libraries used. irl-live-keeper is not official software from the MediaMTX author.
-
-The admin password starts empty. On the same PC, open `http://127.0.0.1:8787/` (or your `admin.port`) and enter a password of at least 8 characters twice. On Windows, use “Open admin page” in the window. On Linux / macOS, you can also set `admin.password` in `config.yaml` and restart. LAN, VPN and Basic authentication are unavailable until setup is complete. Existing passwords continue to work.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `licenses/` for the bundled MediaMTX v1.21.4 (MIT License, copyright holder: aler9) and the licenses for the libraries used. irl-live-keeper is not official software from the MediaMTX author.
