@@ -7,6 +7,7 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -68,17 +69,22 @@ func (f *fakeOldMatchWriter) SetMediaInputURL(uuid, url string) error {
 	return f.fakeMediaURLWriter.SetMediaInputURL(uuid, url)
 }
 
-func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) (bool, error) {
-	found := false
+func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+	var written []string
 	local := false
-	for uuid, u := range f.inputs {
-		if got, ok := scenemap.MatchCamera(u, &local, port, paths, cred); ok && got == id {
+	uuids := make([]string, 0, len(f.inputs))
+	for uuid := range f.inputs {
+		uuids = append(uuids, uuid)
+	}
+	sort.Strings(uuids) // 処理の順を固定する
+	for _, uuid := range uuids {
+		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
-			found = true
+			written = append(written, uuid)
 		}
 	}
-	return found, nil
+	return written, nil
 }
 
 // OBS 未接続で保存し（UUID の控えなし）、読み取りのパスワードを old から new に作り直したとき、

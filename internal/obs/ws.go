@@ -165,26 +165,27 @@ func (w *WS) SetMediaInputURL(uuid, url string) error {
 
 // SetMediaInputURLByOldMatch writes newURL to the ffmpeg sources that the settings before a save
 // (paths, port, credentials) recognised as the source of cameraID. An input with the same path but other
-// credentials is not touched. URL values never enter errors or logs.
-func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string) (found bool, err error) {
+// credentials is not touched. It returns the UUIDs written successfully (also when it stops at an error), so
+// the caller can keep them as inputs of the camera. URL values never enter errors or logs.
+func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string) (written []string, err error) {
 	list, err := w.aux.GetInputList(ffmpegSource)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	for _, input := range list.Inputs {
 		settings, e := w.aux.GetInputSettings(input.InputUuid)
 		if e != nil {
-			return found, e
+			return written, e
 		}
 		if matchInputSettings(settings.InputSettings, paths, rtspPort, cred).id != cameraID {
 			continue
 		}
-		found = true
 		if _, e = w.aux.SetInputSettings(input.InputUuid, map[string]any{"input": newURL}, true); e != nil {
-			return found, e
+			return written, e
 		}
+		written = append(written, input.InputUuid)
 	}
-	return found, nil
+	return written, nil
 }
 
 // ConnectedMap returns the last map only while the main connection is open.

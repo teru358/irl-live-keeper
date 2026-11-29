@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	"github.com/teru358/irl-live-keeper/internal/config"
@@ -54,20 +55,25 @@ type failOnceWriter struct {
 	failUUID string
 }
 
-func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) (bool, error) {
+func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+	var written []string
 	local := false
-	found := false
-	for uuid, u := range f.inputs {
-		if got, ok := scenemap.MatchCamera(u, &local, port, paths, cred); ok && got == id {
+	uuids := make([]string, 0, len(f.inputs))
+	for uuid := range f.inputs {
+		uuids = append(uuids, uuid)
+	}
+	sort.Strings(uuids)
+	for _, uuid := range uuids {
+		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
 			if uuid == f.failUUID {
-				return found, os.ErrDeadlineExceeded
+				return written, os.ErrDeadlineExceeded
 			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
-			found = true
+			written = append(written, uuid)
 		}
 	}
-	return found, nil
+	return written, nil
 }
 
 // 書き換えの処理の間に新しい保存が印を置き換えたら、古い処理の完了は新しい印を消さない。
@@ -98,7 +104,7 @@ type hookWriter struct {
 	hook func()
 }
 
-func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) (bool, error) {
+func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -176,5 +182,97 @@ func TestRestoreBackupClearsPendingOBSMarker(t *testing.T) {
 	}
 	if !a.updateOBSInput || a.obsInputOld["cam1"].Cred.Pass != cfg.Stream.ReadPass || a.obsInputURLs["cam1"] == "" {
 		t.Fatalf("regenerated marker: %v %v", a.obsInputURLs, a.obsInputOld)
+	}
+}
+
+// 部分成功のあとに次の保存（A->B のあと B->C）をしても、書き換え済みの入力（x）は集まりに残り、新しい書き換え先になる。
+func TestOBSInputRewrittenInputFollowsNextSave(t *testing.T) {
+	a0, b0, c0 := markerConfig("a"), markerConfig("b"), markerConfig("c")
+	a := &App{}
+	be := &pageBackend{app: a}
+	be.ApplySaved(a0, b0, settings.ChangeSummary{}, true)
+	f := &failOnceWriter{fakeOldMatchWriter: fakeOldMatchWriter{inputs: map[string]string{
+		"x": "rtsp://reader:readpass1@h:8554/a/cam1", "y": "rtsp://reader:readpass1@h:8554/a/cam1",
+	}}, failUUID: "y"}
+	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "y": {}}}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m}) // x は B、y は失敗
+	bURL := a.obsInputURLs["cam1"]
+	if f.inputs["x"] != bURL || f.inputs["y"] == bURL || len(a.obsInputURLs) != 1 {
+		t.Fatalf("inputs=%v", f.inputs)
+	}
+	be.ApplySaved(b0, c0, settings.ChangeSummary{}, true) // OBS 未接続のまま B->C
+	cURL := a.obsInputURLs["cam1"]
+	if a.obsInputOld["cam1"].Path != "a/cam1" || cURL == bURL {
+		t.Fatalf("marker: %v", a.obsInputOld)
+	}
+	f.failUUID = ""
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	if f.inputs["x"] != cURL || f.inputs["y"] != cURL || len(a.obsInputURLs) != 0 {
+		t.Fatalf("x must follow C: %v", f.inputs)
+	}
+}
+
+// 処理の途中に次の保存が入っても、書き換えに成功した入力は新しい印の集まりに足され、新しい書き換え先になる。
+func TestOBSInputSuccessDuringNextSaveJoinsNewMarker(t *testing.T) {
+	a0, b0, c0 := markerConfig("a"), markerConfig("b"), markerConfig("c")
+	a := &App{}
+	be := &pageBackend{app: a}
+	be.ApplySaved(a0, b0, settings.ChangeSummary{}, true)
+	f := &afterWriter{fakeOldMatchWriter: fakeOldMatchWriter{inputs: map[string]string{"x": "rtsp://reader:readpass1@h:8554/a/cam1"}}}
+	f.after = func() {
+		a.mu.Lock()
+		be.ApplySaved(b0, c0, settings.ChangeSummary{}, true)
+		a.mu.Unlock()
+	}
+	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	if len(a.obsInputURLs) != 1 || len(a.obsInputUUIDs["cam1"]) != 1 || a.obsInputUUIDs["cam1"][0] != "x" {
+		t.Fatalf("x must be in the new marker: %v %v", a.obsInputURLs, a.obsInputUUIDs)
+	}
+	cURL := a.obsInputURLs["cam1"]
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	if f.inputs["x"] != cURL || len(a.obsInputURLs) != 0 {
+		t.Fatalf("x = %v", f.inputs["x"])
+	}
+}
+
+type afterWriter struct {
+	fakeOldMatchWriter
+	after func()
+}
+
+func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string) ([]string, error) {
+	w, err := f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL)
+	if f.after != nil {
+		h := f.after
+		f.after = nil
+		h() // 書き換えに成功したあと、まだ戻らないうちに次の保存が入る
+	}
+	return w, err
+}
+
+// 残りを手で直した（条件に合う入力がもう無い）とき、集まりに入力があれば失敗の注意を出さずに印を消す。
+// 集まりも空で条件に合う入力も無いときだけ「見つかりません」。
+func TestOBSInputFixedByHandIsNotAFailure(t *testing.T) {
+	a0, b0 := markerConfig("a"), markerConfig("b")
+	a := &App{}
+	be := &pageBackend{app: a}
+	be.ApplySaved(a0, b0, settings.ChangeSummary{}, true)
+	f := &failOnceWriter{fakeOldMatchWriter: fakeOldMatchWriter{inputs: map[string]string{
+		"x": "rtsp://reader:readpass1@h:8554/a/cam1", "y": "rtsp://reader:readpass1@h:8554/a/cam1",
+	}}, failUUID: "y"}
+	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "y": {}}}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	f.inputs["y"] = "rtsp://reader:readpass1@h:8554/b/cam1" // 手で直した
+	f.failUUID = ""
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	if len(a.obsInputURLs) != 0 || a.obsInputWarning.Load().Code != "" {
+		t.Fatalf("warning=%v", a.obsInputWarning.Load())
+	}
+	// 集まりも空で条件に合う入力も無い
+	be.ApplySaved(b0, markerConfig("c"), settings.ChangeSummary{}, true)
+	a.updateOBSInputs(&fakeOldMatchWriter{inputs: map[string]string{}}, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
+	if a.obsInputWarning.Load().Code != "app.obs_url_missing" {
+		t.Fatalf("warning=%v", a.obsInputWarning.Load())
 	}
 }

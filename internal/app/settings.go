@@ -53,7 +53,7 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 		return
 	}
 	byMatch, canMatch := client.(interface {
-		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) (bool, error)
+		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string) ([]string, error)
 	})
 	ids := make([]string, 0, len(targets))
 	for id := range targets {
@@ -62,12 +62,16 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	sort.Strings(ids)
 	missing, failed := false, false
 	for _, id := range ids {
-		var uuids []string
+		// 集まり（そのカメラのものと分かった入力）のうち、OBS に残っているもの。消えたものは集まりから外す
+		var uuids, gone []string
 		for _, uuid := range pinned[id] {
 			if _, ok := connected.Map.Inputs[uuid]; ok {
 				uuids = append(uuids, uuid)
+			} else {
+				gone = append(gone, uuid)
 			}
 		}
+		a.removeOBSInputUUIDs(id, gone)
 		sort.Strings(uuids)
 		updated, inputFailed := 0, false
 		for _, uuid := range uuids {
@@ -79,19 +83,20 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 			updated++
 		}
 		if old, ok := olds[id]; ok && canMatch {
-			found, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id])
+			written, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id])
+			// 書き換えに成功した入力は、集まりに足す（途中の失敗でも、次の保存でその入力が取り残されないため）
+			a.addOBSInputUUIDs(id, written)
+			updated += len(written)
 			if err != nil {
 				a.windowLogMessage("obs media input update failed", "camera", id)
 				inputFailed = true
 			}
-			if found {
-				updated++
-			}
 		}
 		switch {
 		case inputFailed:
-			failed = true // 印を残す。次の接続で探し直す（書き換え済みの入力は保存の前の条件に合わないので外れる）
+			failed = true // 印を残す。次の接続で、集まりの入力と保存の前の条件に合う入力を書き換え直す
 		case updated > 0:
+			// 集まりに入力があれば、条件に合うものが残っていなくても成功（手で直した場合など）
 			a.windowLogMessage("obs media input updated", "camera", id, "count", updated)
 			a.dropOBSInputMarker(id, gen)
 		default:
@@ -129,6 +134,36 @@ func (a *App) dropOBSInputMarker(id string, gen uint64) {
 		a.updateOBSInput = false
 		a.obsInputOld = nil
 	}
+}
+
+// addOBSInputUUIDs は、書き換えに成功した入力を、今の印のそのカメラの集まりに足す（印の世代が変わっていても。
+// 印がなければ何もしない）。removeOBSInputUUIDs は OBS から消えた入力を外す。
+func (a *App) addOBSInputUUIDs(id string, uuids []string) {
+	if len(uuids) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, ok := a.obsInputURLs[id]; !ok {
+		return
+	}
+	if a.obsInputUUIDs == nil {
+		a.obsInputUUIDs = make(map[string][]string)
+	}
+	for _, uuid := range uuids {
+		if !slices.Contains(a.obsInputUUIDs[id], uuid) {
+			a.obsInputUUIDs[id] = append(a.obsInputUUIDs[id], uuid)
+		}
+	}
+}
+
+func (a *App) removeOBSInputUUIDs(id string, uuids []string) {
+	if len(uuids) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.obsInputUUIDs[id] = slices.DeleteFunc(a.obsInputUUIDs[id], func(u string) bool { return slices.Contains(uuids, u) })
 }
 
 // clearOBSInputMarker は書き換えの印をすべて消し、世代を進める。App.mu を持って呼ぶ。
