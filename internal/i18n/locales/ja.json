@@ -40,6 +40,8 @@
     "obs.media": "{name} が映っていない可能性があります。",
     "obs.scene_list": "シーン一覧を取得できません: {error}",
     "obs.scene_missing": "シーン {name} が OBS にありません。",
+    "obs.standby_unset": "待機シーンが選ばれていません。シーン切替で選んでください。",
+    "obs.stale_credentials": "{name} の URL のパスワードが今の設定と違います。",
     "switch.return": "待機 ON の前に送った戻りの切替が届いたため、{scene} に戻りました。待機にするには、もう一度 ON を押してください。",
     "switch.start_missing": "配信開始時の切替先（{scene}）が OBS にありません。",
     "switch.unconfirmed": "{purpose} の切替（{scene}）を確認できませんでした。",

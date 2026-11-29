@@ -225,7 +225,7 @@ cameras:
 | `stream.publish_rtmp_port` / `publish_srt_port` | `0` / `0` | 送信用 URL に出す RTMP と SRT のポート。0 なら受信のポート（`mediamtx.rtmp_port` / `srt_port`。管理ページの「設定」の「MediaMTX」の「RTMP 受付ポート」「SRT 受付ポート」）と同じ。ルーターで外側のポートを変えて転送するときに、外側のポートを書く。管理ページの画面にはなく、config.yaml だけで変える |
 | `admin.port` / `admin.lan` | `8787` / `false` | 管理 API のポートと、LAN/VPN から開けるか。false なら `127.0.0.1` だけで待ち受ける。別の PC や VPN から開くときは true にする |
 | `language` | `auto` | 画面の言語。`auto`（小さな窓は OS、管理ページはブラウザの言語）/ `ja` / `en`。管理ページではブラウザ側の言語切替が優先される |
-| `obs.standby_scene` | `Standby` | 回線が悪い間に出す待機シーン |
+| `obs.standby_scene` | 空（選んでいない） | 回線が悪い間に出す待機シーン。管理ページのシーン切替で OBS のシーンから選ぶ。空の間は待機シーンへの自動の切替と手動の待機は動かず、状態に注意が出る |
 | `obs.scene_fallbacks` | 空 | シーンごとの逃がし先の一覧（`scene`: 元のシーン、`fallback`: 逃がし先）。書かないシーンは `obs.standby_scene` へ逃がす。`fallback` に別の行の `scene` を書くと3段以上つなげられる（`fallback` に `standby_scene` を明示してもよい）。同じ `scene` は1回だけ、輪にしない、`scene` に待機シーンは書けない。名前は OBS の実名のまま（前後の空白も含む）で、OBS で改名したら書き直す。`standby_scene` を変えて保存したとき、前の待機シーンの名前がこの一覧に残っていれば警告が出る（その名前は普通のシーンとして残る） |
 | `obs.studio_mode_hide` | `standby` | OBS の Studio Mode がオンの間の、`on_bad: hide` のカメラの動き。`standby`（隠す代わりに待機シーンへ送る）/ `ignore`（何もしない。乱れた映像が出ることがある）/ `hide`（隠す。OBS の「シーンを複製」を切っているときだけ配信に効く） |
 | `cameras` | `cam1` の1台 | カメラの一覧（`id`、`name`、`on_bad`、省略可の `switch`）。上の「複数のカメラ」 |

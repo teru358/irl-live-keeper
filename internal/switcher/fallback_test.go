@@ -516,3 +516,28 @@ func TestFBSpec設定変更で履歴と列が重なる例(t *testing.T) {
 		t.Fatalf("到着後 %v", st)
 	}
 }
+
+// 待機シーンの設定名が空（選んでいない。core の spec v2.19）のときは、OBS に名前が空のシーンが実在しても、
+// それを待機シーンに解決しない。手動の待機は ReasonStandbyNotFound（OBS に待機シーンがないときと同じ）。
+func TestStandbyEmptyNameResolvesToNothing(t *testing.T) {
+	m := nmMap(map[string]string{"A": "シーン1", "E": ""})
+	r := ResolveFallbacks(m, "", []FallbackRow{{Scene: "シーン1", Fallback: "E"}})
+	if r.Standby != "" {
+		t.Fatalf("空の名前を待機シーンに解決した: %q", r.Standby)
+	}
+	// 行ごとの逃がし先は今までどおり使う（名前が空の行は設定で落ちるので、ここでは実在するシーンへの行）
+	if r.NextOf("A") != "" || len(r.Warnings) != 2 {
+		t.Fatalf("Next=%v warnings=%v", r.Next, r.Warnings)
+	}
+	mc := newMachine()
+	mc.st.Map = m
+	mc.st.Standby = ""
+	mc.st.StandbyUUID = mc.resolve(mc.st.Standby)
+	mc.st.Streaming = true
+	if mc.st.StandbyUUID != "" {
+		t.Fatalf("Machine.resolve が空の名前を解決した: %q", mc.st.StandbyUUID)
+	}
+	if got := mc.onRefusal(false); got != ReasonStandbyNotFound {
+		t.Fatalf("手動の待機の拒否 = %q", got)
+	}
+}

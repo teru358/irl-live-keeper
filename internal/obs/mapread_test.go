@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/andreykaipov/goobs/api/requests/config"
@@ -118,7 +119,7 @@ func testWorld() *fakeMapReq {
 
 func TestReadSceneMapRequestOrderAndUUIDs(t *testing.T) {
 	f := testWorld()
-	m, err := readSceneMap(context.Background(), f, plainPaths("cam1", "cam2"), 8554)
+	m, err := readSceneMap(context.Background(), f, plainPaths("cam1", "cam2"), 8554, scenemap.Credentials{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,13 +175,13 @@ func TestReadSceneMapRequestOrderAndUUIDs(t *testing.T) {
 
 func TestReadSceneMapFailsWhenAnyRequestFails(t *testing.T) {
 	probe := testWorld()
-	if _, err := readSceneMap(context.Background(), probe, plainPaths("cam1"), 8554); err != nil {
+	if _, err := readSceneMap(context.Background(), probe, plainPaths("cam1"), 8554, scenemap.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= len(probe.calls); n++ {
 		f := testWorld()
 		f.failAfter = n
-		if m, err := readSceneMap(context.Background(), f, plainPaths("cam1"), 8554); err == nil || m != nil {
+		if m, err := readSceneMap(context.Background(), f, plainPaths("cam1"), 8554, scenemap.Credentials{}); err == nil || m != nil {
 			t.Errorf("%d 本目の要求の失敗が、結果の失敗にならない: %v %v", n, m, err)
 		}
 	}
@@ -190,7 +191,7 @@ func TestReadSceneMapStopsWhenContextEnds(t *testing.T) {
 	f := testWorld()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := readSceneMap(ctx, f, plainPaths("cam1"), 8554); !errors.Is(err, context.Canceled) {
+	if _, err := readSceneMap(ctx, f, plainPaths("cam1"), 8554, scenemap.Credentials{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("context.Canceled のはずが %v", err)
 	}
 	if len(f.calls) != 0 {
@@ -250,11 +251,53 @@ func plainPaths(ids ...string) []scenemap.CameraPath {
 func TestMatchInputSettingsTwoLevel(t *testing.T) {
 	cams := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
 	mk := func(u string) map[string]any { return map[string]any{"input": u, "is_local_file": false} }
-	if id, lg := matchInputSettings(mk("rtsp://127.0.0.1:8554/live/cam1"), cams, 8554); id != "cam1" || lg != "" {
-		t.Errorf("2段: %q %q", id, lg)
+	none := scenemap.Credentials{}
+	if m := matchInputSettings(mk("rtsp://127.0.0.1:8554/live/cam1"), cams, 8554, none); m != (inputMatch{id: "cam1"}) {
+		t.Errorf("2段: %+v", m)
 	}
-	if id, lg := matchInputSettings(mk("rtsp://127.0.0.1:8554/cam1"), cams, 8554); id != "" || lg != "cam1" {
-		t.Errorf("1段: %q %q", id, lg)
+	if m := matchInputSettings(mk("rtsp://127.0.0.1:8554/cam1"), cams, 8554, none); m != (inputMatch{legacy: "cam1"}) {
+		t.Errorf("1段: %+v", m)
+	}
+}
+
+func TestMatchInputSettingsCredentials(t *testing.T) {
+	cams := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	cred := scenemap.Credentials{User: "reader", Pass: "new"}
+	mk := func(u string) map[string]any { return map[string]any{"input": u, "is_local_file": false} }
+	if m := matchInputSettings(mk("rtsp://reader:new@h:8554/live/cam1"), cams, 8554, cred); m != (inputMatch{id: "cam1"}) {
+		t.Errorf("同じ: %+v", m)
+	}
+	for _, u := range []string{"rtsp://reader:old@h:8554/live/cam1", "rtsp://h:8554/live/cam1", "rtsp://other:new@h:8554/live/cam1"} {
+		if m := matchInputSettings(mk(u), cams, 8554, cred); m != (inputMatch{stale: "cam1"}) {
+			t.Errorf("%s: %+v", u, m)
+		}
+	}
+	// 古い1段の形は、資格情報が同じものだけ古い形（違うものは古い形としても出さない）
+	if m := matchInputSettings(mk("rtsp://reader:new@h:8554/cam1"), cams, 8554, cred); m != (inputMatch{legacy: "cam1"}) {
+		t.Errorf("古い形・同じ資格情報: %+v", m)
+	}
+	if m := matchInputSettings(mk("rtsp://reader:old@h:8554/cam1"), cams, 8554, cred); m != (inputMatch{}) {
+		t.Errorf("古い形・違う資格情報: %+v", m)
+	}
+}
+
+func TestCameraWarningsStaleCredentials(t *testing.T) {
+	cams := []CameraConfig{{ID: "cam1", Name: "メイン", Path: "live/cam1"}}
+	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"i": {Name: "カメラ入力", StaleCameraID: "cam1"}}}
+	got := i18n.Strings(i18n.JA, cameraWarnings(cams, m))
+	want := []string{
+		"メインのメディアソースが OBS に見つかりません。",
+		"カメラ入力 の URL のパスワードが今の設定と違います。",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("警告: %q", got)
+	}
+	for _, msg := range cameraWarnings(cams, m) {
+		for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
+			if strings.Contains(i18n.Render(lang, msg), "://") {
+				t.Fatalf("URL が警告に出た: %q", i18n.Render(lang, msg))
+			}
+		}
 	}
 }
 
@@ -268,5 +311,18 @@ func TestCameraWarningsLegacyURL(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("警告: %q", got)
+	}
+}
+
+// 待機シーンが空（選んでいない）のときは、「シーン が OBS にありません」を出さない
+// （「待機シーンが選ばれていません」と同時に出さないため。OBS に名前が空のシーンがなくても同じ）。
+func TestSceneNameWarningsSkipEmptyStandby(t *testing.T) {
+	l := &scenes.GetSceneListResponse{Scenes: []*typedefs.Scene{{SceneName: "Live"}}}
+	if got := sceneNameWarnings(l, nil, []string{"", "Live"}); len(got) != 0 {
+		t.Fatalf("警告: %v", got)
+	}
+	got := i18n.Strings(i18n.JA, sceneNameWarnings(l, nil, []string{"", "Gone"}))
+	if len(got) != 1 || !strings.Contains(got[0], "Gone") {
+		t.Fatalf("警告: %v", got)
 	}
 }

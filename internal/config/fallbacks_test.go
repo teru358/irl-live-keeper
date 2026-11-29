@@ -302,3 +302,13 @@ func withFallbacksYAML(t *testing.T, block string) *Config {
 	}
 	return cfg
 }
+
+func TestFBCFG14_前の待機シーンが空なら旧名の警告は出ない(t *testing.T) {
+	prev := fb()
+	prev.OBS.StandbyScene = ""
+	next := fb(SceneFallback{"A", "B"})
+	next.OBS.StandbyScene = "S2"
+	if w := StandbyRenameWarnings(prev, next); len(w) != 0 {
+		t.Fatalf("前が空なのに警告: %v", w)
+	}
+}

@@ -57,3 +57,5 @@ import './s2-108.test.mjs';
 import './s2-109.test.mjs';
 
 import './s2-110.test.mjs';
+
+import './s2-111.test.mjs';

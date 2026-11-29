@@ -121,21 +121,31 @@ func (a *App) RestoreBackup() error {
 		return err
 	}
 	a.rememberSecrets(cfg.Secrets()...)
+	// 元に戻したら、前の保存の書き換えの印（書き換え先と保存の前の条件）は消す。世代の作成に失敗した保存の
+	// 書き換えは、まだ行われていないため。パスワードを作り直したときだけ、作り直した資格情報で新しい印を作る。
+	a.clearOBSInputMarker()
 	if regenerated {
 		a.windowCredentialReset = true
 		if backupConfig != nil {
-			a.obsInputURLs = make(map[string]string)
-			a.obsInputOldURLs = make(map[string]string)
-			a.obsInputUUIDs = nil
-			for _, u := range buildCameraURLs(cfg, "") {
-				a.obsInputURLs[u.ID] = u.OBSRead
-			}
+			oldURLs := make(map[string]string)
 			for _, u := range buildCameraURLs(backupConfig, "") {
-				a.obsInputOldURLs[u.ID] = u.OBSRead
+				oldURLs[u.ID] = u.OBSRead
+			}
+			a.obsInputURLs = make(map[string]string)
+			a.obsInputOld = make(map[string]obsOldMatch)
+			for _, u := range buildCameraURLs(cfg, "") {
+				cond, ok := newOBSOldMatch(backupConfig, u.ID)
+				if _, shared := oldURLs[u.ID]; !shared || !ok {
+					continue
+				}
+				a.obsInputURLs[u.ID] = u.OBSRead
+				a.obsInputOld[u.ID] = cond
 			}
 			a.updateOBSInput = len(a.obsInputURLs) > 0
 			if a.updateOBSInput {
 				a.obsInputWarning.Store(i18n.New("app.obs_url_pending"))
+			} else {
+				a.obsInputURLs, a.obsInputOld = nil, nil
 			}
 		}
 	}

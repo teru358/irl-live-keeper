@@ -83,3 +83,19 @@ func TestSceneDetailsCountsToolHiddenAsShown(t *testing.T) {
 		}
 	}
 }
+
+// 待機シーンが空（選んでいない）のとき、名前が空のシーンを待機用にしない。
+func TestSceneDetailsEmptyStandbyDoesNotMatchEmptyNamedScene(t *testing.T) {
+	m := &scenemap.Map{Scenes: map[string]scenemap.Container{
+		"cam":   {Name: "Camera", Items: []scenemap.Item{{SourceUUID: "input", SourceKind: scenemap.InputSource, Enabled: true}}},
+		"empty": {Name: ""},
+	}, Inputs: map[string]scenemap.Input{"input": {CameraID: "cam1"}}}
+	got := sceneDetails(m, "", nil, nil)["empty"]
+	if got.Kind != "none" || len(got.FallbackOf) != 0 {
+		t.Fatalf("空の名前のシーン: %+v", got)
+	}
+	got = sceneDetails(m, "", []switcher.FallbackRow{{Scene: "Camera", Fallback: "Camera2"}}, nil)["empty"]
+	if got.Kind != "none" || len(got.FallbackOf) != 0 {
+		t.Fatalf("行があっても: %+v", got)
+	}
+}

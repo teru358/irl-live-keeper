@@ -116,6 +116,9 @@ func StandbyRenameWarnings(prev, next *Config) []string {
 		return nil
 	}
 	old := prev.OBS.StandbyScene
+	if old == "" {
+		return nil // 前は選んでいなかった。残る名前はない
+	}
 	var ws []string
 	for i, r := range next.OBS.SceneFallbacks {
 		for _, it := range []struct{ item, v string }{{"scene", r.Scene}, {"fallback", r.Fallback}} {

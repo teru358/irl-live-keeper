@@ -178,6 +178,10 @@ func (c *Core) publish() {
 			s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("fallback.target", "row", strconv.Itoa(w.Index+1), "name", w.Name))
 		}
 	}
+	if c.standbyName == "" {
+		// 待機シーンを選んでいない（空）。名前を選んだのに OBS にない場合は、OBS の側の「シーン …が OBS にありません」で出す
+		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("obs.standby_unset"))
+	}
 	if c.warningMessages != nil {
 		s.OBS.Warnings = append(s.OBS.Warnings, c.warningMessages()...)
 	}
@@ -373,7 +377,7 @@ func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, 
 			out[uuid] = obs.Scene{UUID: uuid, Name: sc.Name, Kind: "none", Cameras: ids, FallbackOf: []string{}}
 		}
 		for uuid, sc := range out {
-			target := sc.Name == standby
+			target := standby != "" && sc.Name == standby
 			for _, row := range rows {
 				if strings.TrimSpace(row.Fallback) == sc.Name {
 					target = true
@@ -392,7 +396,7 @@ func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, 
 						break
 					}
 				}
-				if explicit == sc.Name || (explicit == "" && sc.Name == standby && parent.Name != standby && len(parent.Cameras) > 0) {
+				if (explicit != "" && explicit == sc.Name) || (explicit == "" && standby != "" && sc.Name == standby && parent.Name != standby && len(parent.Cameras) > 0) {
 					sc.FallbackOf = append(sc.FallbackOf, parent.Name)
 				}
 			}

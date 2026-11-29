@@ -9,27 +9,28 @@ func TestMatchCamera(t *testing.T) {
 		local *bool
 		port  int
 		want  string
+		cred  Credentials
 	}{
-		{"normal", "rtsp://127.0.0.1:8554/cam1", boolPtr(false), 8554, "cam1"},
-		{"lan host credentials", "rtsp://u:p@192.168.1.8:8554/cam1/", boolPtr(false), 8554, "cam1"},
-		{"hostname", "rtsp://camera.local:8554//cam1//", boolPtr(false), 8554, "cam1"},
-		{"default port", "rtsp://camera/cam1", boolPtr(false), 554, "cam1"},
-		{"port omitted uses default", "rtsp://camera/cam1", boolPtr(false), 8554, ""},
-		{"wrong port", "rtsp://camera:554/cam1", boolPtr(false), 8554, ""},
-		{"rtmp", "rtmp://camera/cam1", boolPtr(false), 554, ""},
-		{"srt", "srt://camera/cam1", boolPtr(false), 554, ""},
-		{"no scheme", "//camera/cam1", boolPtr(false), 554, ""},
-		{"similar path", "rtsp://camera/main2", boolPtr(false), 554, ""},
-		{"nested path", "rtsp://camera/a/cam1", boolPtr(false), 554, ""},
-		{"empty path", "rtsp://camera", boolPtr(false), 554, ""},
-		{"nil local", "rtsp://camera/cam1", nil, 554, ""},
-		{"local", "rtsp://camera/cam1", boolPtr(true), 554, ""},
-		{"malformed", "http://[::1", boolPtr(false), 554, ""},
-		{"case sensitive", "rtsp://camera/Main", boolPtr(false), 554, ""},
+		{"normal", "rtsp://127.0.0.1:8554/cam1", boolPtr(false), 8554, "cam1", Credentials{}},
+		{"lan host credentials", "rtsp://u:p@192.168.1.8:8554/cam1/", boolPtr(false), 8554, "cam1", Credentials{"u", "p"}},
+		{"hostname", "rtsp://camera.local:8554//cam1//", boolPtr(false), 8554, "cam1", Credentials{}},
+		{"default port", "rtsp://camera/cam1", boolPtr(false), 554, "cam1", Credentials{}},
+		{"port omitted uses default", "rtsp://camera/cam1", boolPtr(false), 8554, "", Credentials{}},
+		{"wrong port", "rtsp://camera:554/cam1", boolPtr(false), 8554, "", Credentials{}},
+		{"rtmp", "rtmp://camera/cam1", boolPtr(false), 554, "", Credentials{}},
+		{"srt", "srt://camera/cam1", boolPtr(false), 554, "", Credentials{}},
+		{"no scheme", "//camera/cam1", boolPtr(false), 554, "", Credentials{}},
+		{"similar path", "rtsp://camera/main2", boolPtr(false), 554, "", Credentials{}},
+		{"nested path", "rtsp://camera/a/cam1", boolPtr(false), 554, "", Credentials{}},
+		{"empty path", "rtsp://camera", boolPtr(false), 554, "", Credentials{}},
+		{"nil local", "rtsp://camera/cam1", nil, 554, "", Credentials{}},
+		{"local", "rtsp://camera/cam1", boolPtr(true), 554, "", Credentials{}},
+		{"malformed", "http://[::1", boolPtr(false), 554, "", Credentials{}},
+		{"case sensitive", "rtsp://camera/Main", boolPtr(false), 554, "", Credentials{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := MatchCamera(tt.raw, tt.local, tt.port, []CameraPath{{ID: "cam1", Path: "cam1"}})
+			got, ok := MatchCamera(tt.raw, tt.local, tt.port, []CameraPath{{ID: "cam1", Path: "cam1"}}, tt.cred)
 			if ok != (tt.want != "") || got != tt.want {
 				t.Fatalf("MatchCamera() = (%q, %v), want (%q, %v)", got, ok, tt.want, tt.want != "")
 			}
@@ -205,27 +206,29 @@ func TestCamerasInWith(t *testing.T) {
 func TestMatchCameraTwoLevel(t *testing.T) {
 	cams := []CameraPath{{ID: "cam1", Path: "live/cam1"}, {ID: "cam2", Path: "live/cam2"}}
 	f := boolPtr(false)
+	cred := Credentials{"u", "p"}
 	tests := []struct {
 		name       string
 		raw        string
 		wantID     string
 		wantLegacy string
 	}{
-		{"2段を見分ける", "rtsp://127.0.0.1:8554/live/cam1", "cam1", ""},
+		{"2段を見分ける", "rtsp://u:p@127.0.0.1:8554/live/cam1", "cam1", ""},
 		{"2段（資格情報、末尾の /）", "rtsp://u:p@10.0.0.2:8554/live/cam2/", "cam2", ""},
-		{"1段は見分けない（古い形）", "rtsp://127.0.0.1:8554/cam1", "", "cam1"},
-		{"app だけは見分けない", "rtsp://127.0.0.1:8554/live", "", ""},
-		{"別の app は見分けない", "rtsp://127.0.0.1:8554/other/cam1", "", ""},
-		{"3段は見分けない", "rtsp://127.0.0.1:8554/live/cam1/x", "", ""},
-		{"知らない1段は古い形でもない", "rtsp://127.0.0.1:8554/zzz", "", ""},
+		{"2段で資格情報なしは見分けない（資格情報が違う）", "rtsp://10.0.0.2:8554/live/cam2/", "", ""},
+		{"1段は見分けない（古い形）", "rtsp://u:p@127.0.0.1:8554/cam1", "", "cam1"},
+		{"app だけは見分けない", "rtsp://u:p@127.0.0.1:8554/live", "", ""},
+		{"別の app は見分けない", "rtsp://u:p@127.0.0.1:8554/other/cam1", "", ""},
+		{"3段は見分けない", "rtsp://u:p@127.0.0.1:8554/live/cam1/x", "", ""},
+		{"知らない1段は古い形でもない", "rtsp://u:p@127.0.0.1:8554/zzz", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			id, ok := MatchCamera(tt.raw, f, 8554, cams)
+			id, ok := MatchCamera(tt.raw, f, 8554, cams, cred)
 			if ok != (tt.wantID != "") || id != tt.wantID {
 				t.Errorf("MatchCamera = (%q, %v), want %q", id, ok, tt.wantID)
 			}
-			lid, lok := MatchLegacy(tt.raw, f, 8554, cams)
+			lid, lok := MatchLegacy(tt.raw, f, 8554, cams, cred)
 			if lok != (tt.wantLegacy != "") || lid != tt.wantLegacy {
 				t.Errorf("MatchLegacy = (%q, %v), want %q", lid, lok, tt.wantLegacy)
 			}
@@ -233,13 +236,88 @@ func TestMatchCameraTwoLevel(t *testing.T) {
 	}
 	// app が空（path = id）: 1段を見分け、古い形はない
 	plain := []CameraPath{{ID: "cam1", Path: "cam1"}}
-	if id, ok := MatchCamera("rtsp://h:8554/cam1", f, 8554, plain); !ok || id != "cam1" {
+	cred = Credentials{}
+	if id, ok := MatchCamera("rtsp://h:8554/cam1", f, 8554, plain, cred); !ok || id != "cam1" {
 		t.Errorf("app が空で1段を見分けない: %q %v", id, ok)
 	}
-	if _, ok := MatchLegacy("rtsp://h:8554/cam1", f, 8554, plain); ok {
+	if _, ok := MatchLegacy("rtsp://h:8554/cam1", f, 8554, plain, cred); ok {
 		t.Error("app が空なのに古い形と判定した")
 	}
-	if _, ok := MatchCamera("rtsp://h:8554/live/cam1", f, 8554, plain); ok {
+	if _, ok := MatchCamera("rtsp://h:8554/live/cam1", f, 8554, plain, cred); ok {
 		t.Error("app が空なのに2段を見分けた")
+	}
+}
+
+// 資格情報の照合（カメラの spec v0.25）。userinfo は復号した値で、ユーザー名とパスワードの両方が一致するものだけ。
+func TestMatchCameraCredentials(t *testing.T) {
+	cams := []CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	f := boolPtr(false)
+	cred := Credentials{User: "reader", Pass: "p@ss word/1%"}
+	tests := []struct {
+		name      string
+		raw       string
+		wantID    string
+		wantStale string
+	}{
+		{"同じ（パーセント符号化）", "rtsp://reader:p%40ss%20word%2F1%25@h:8554/live/cam1", "cam1", ""},
+		{"違うパスワード", "rtsp://reader:old@h:8554/live/cam1", "", "cam1"},
+		{"資格情報がない", "rtsp://h:8554/live/cam1", "", "cam1"},
+		{"ユーザー名だけ違う", "rtsp://other:p%40ss%20word%2F1%25@h:8554/live/cam1", "", "cam1"},
+		{"パスワードがない", "rtsp://reader@h:8554/live/cam1", "", "cam1"},
+		{"符号化していない書き方は別の値", "rtsp://reader:p@ss word/1%@h:8554/live/cam1", "", ""},
+		{"host は見ない", "rtsp://reader:p%40ss%20word%2F1%25@elsewhere:8554/live/cam1", "cam1", ""},
+		{"path が違えば古くもない", "rtsp://reader:old@h:8554/live/zzz", "", ""},
+		{"port が違えば対象外", "rtsp://reader:old@h:554/live/cam1", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, ok := MatchCamera(tt.raw, f, 8554, cams, cred)
+			if ok != (tt.wantID != "") || id != tt.wantID {
+				t.Errorf("MatchCamera = (%q, %v), want %q", id, ok, tt.wantID)
+			}
+			sid, sok := MatchStale(tt.raw, f, 8554, cams, cred)
+			if sok != (tt.wantStale != "") || sid != tt.wantStale {
+				t.Errorf("MatchStale = (%q, %v), want %q", sid, sok, tt.wantStale)
+			}
+		})
+	}
+	// 古い1段の形も、資格情報が同じものだけ（違うものは古い形としても出さない）
+	if id, ok := MatchLegacy("rtsp://reader:p%40ss%20word%2F1%25@h:8554/cam1", f, 8554, cams, cred); !ok || id != "cam1" {
+		t.Errorf("資格情報が同じ古い形: %q %v", id, ok)
+	}
+	if _, ok := MatchLegacy("rtsp://reader:old@h:8554/cam1", f, 8554, cams, cred); ok {
+		t.Error("資格情報が違う古い形を古い形と判定した")
+	}
+	// 設定の資格情報が空のとき、資格情報のない URL は一致する（userinfo の有無は空と空の比較）
+	if id, ok := MatchCamera("rtsp://h:8554/live/cam1", f, 8554, cams, Credentials{}); !ok || id != "cam1" {
+		t.Errorf("空の資格情報どうし: %q %v", id, ok)
+	}
+}
+
+// 資格情報の符号化の境界: ユーザー名・パスワードの中の `:`、ユーザー名だけで空のパスワード。
+func TestMatchCameraCredentialEdges(t *testing.T) {
+	cams := []CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	f := boolPtr(false)
+	tests := []struct {
+		name string
+		raw  string
+		cred Credentials
+		want bool
+	}{
+		{"パスワードの中の : （符号化）", "rtsp://reader:a%3Ab@h:8554/live/cam1", Credentials{"reader", "a:b"}, true},
+		{"パスワードの中の : （符号化なし）", "rtsp://reader:a:b@h:8554/live/cam1", Credentials{"reader", "a:b"}, true},
+		{"ユーザー名の中の : （符号化）", "rtsp://us%3Aer:pw@h:8554/live/cam1", Credentials{"us:er", "pw"}, true},
+		{"ユーザー名の中の : を符号化しないとパスワードに食われる", "rtsp://us:er:pw@h:8554/live/cam1", Credentials{"us:er", "pw"}, false},
+		{"ユーザー名だけで空のパスワード", "rtsp://reader:@h:8554/live/cam1", Credentials{"reader", ""}, true},
+		{"ユーザー名だけ（: なし）も空のパスワード", "rtsp://reader@h:8554/live/cam1", Credentials{"reader", ""}, true},
+		{"空のパスワードの設定にパスワードつき", "rtsp://reader:x@h:8554/live/cam1", Credentials{"reader", ""}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, ok := MatchCamera(tt.raw, f, 8554, cams, tt.cred)
+			if ok != tt.want {
+				t.Errorf("MatchCamera = %v, want %v", ok, tt.want)
+			}
+		})
 	}
 }

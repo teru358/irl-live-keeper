@@ -40,6 +40,8 @@
     "obs.media": "{name} may not be visible.",
     "obs.scene_list": "Cannot get the scene list: {error}",
     "obs.scene_missing": "Scene {name} is missing in OBS.",
+    "obs.standby_unset": "No standby scene is selected. Choose one in Scene switching.",
+    "obs.stale_credentials": "The password in the URL of {name} differs from the current settings.",
     "switch.return": "A return switch sent before standby ON arrived. Returned to {scene}. Press ON again to enter standby.",
     "switch.start_missing": "The start scene ({scene}) is missing in OBS.",
     "switch.unconfirmed": "Could not confirm the {purpose} switch ({scene}).",

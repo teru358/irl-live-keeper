@@ -2,6 +2,7 @@ package obs
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -562,4 +563,88 @@ func TestItemEnabledChangedDuringReloadIsHeld(t *testing.T) {
 
 func contextWithCancel() (context.Context, context.CancelFunc) {
 	return context.WithCancel(context.Background())
+}
+
+// 読み取りの資格情報が今の設定と違うメディアソースは、地図でソースと数えず（CameraID が空）、警告に出す。
+// パスワードを書き換える InputSettingsChanged（イベントの inputSettings）で、照合し直してソースになる。
+func TestStaleCredentialsInMapAndRematch(t *testing.T) {
+	clk := newFakeClock()
+	h := newMapHarness(t, func(w *WS) {
+		w.clock = clk
+		w.cfg.ReadUser, w.cfg.ReadPass = "reader", "new-secret"
+	})
+	c, _ := lastOf[switcher.OBSConnected](h.awaitConnected(1))
+	waitFor(t, "補助の接続が開く", func() bool { return h.s.accepted() == 2 })
+	waitFor(t, "30秒の待ちが置かれる", func() bool { return clk.pending() >= 1 })
+	// 世界の URL は資格情報なし。path は合うので、ソースにはならず、古い資格情報として出る。
+	for _, id := range []string{"in1", "in2"} {
+		if got := c.Map.Inputs[id]; got.CameraID != "" || got.StaleCameraID == "" {
+			t.Fatalf("%s: %+v", id, got)
+		}
+	}
+	if !hasWarning(h.w, "Cam1 の URL のパスワードが今の設定と違います") {
+		t.Fatalf("警告: %v", h.w.Warnings())
+	}
+	for _, w := range h.w.Warnings() {
+		if strings.Contains(w, "new-secret") || strings.Contains(w, "://") {
+			t.Fatalf("警告に資格情報か URL: %q", w)
+		}
+	}
+	// OBS の URL を新しい資格情報へ書き換えた。
+	h.s.sendEvent(1, "InputSettingsChanged", map[string]any{"inputName": "Cam1", "inputUuid": "in1", "inputSettings": map[string]any{"input": "rtsp://reader:new-secret@127.0.0.1:8554/cam1", "is_local_file": false}})
+	waitFor(t, "SceneMapChanged", func() bool { return h.mapChanges() == 1 })
+	m, _ := lastOf[switcher.SceneMapChanged](h.events())
+	if got := m.Map.Inputs["in1"]; got.CameraID != "cam1" || got.StaleCameraID != "" {
+		t.Fatalf("in1: %+v", got)
+	}
+	if hasWarning(h.w, "Cam1 の URL のパスワードが") {
+		t.Fatalf("書き換えたのに警告が残る: %v", h.w.Warnings())
+	}
+}
+
+// SetMediaInputURLByOldMatch は、保存の前の設定（path・ポート・資格情報）でそのカメラのソースと認められた
+// ffmpeg_source の入力だけを書き換える。新旧の入力が混ざっていても、別の資格情報・別の path・ローカルのファイルは触らない。
+func TestSetMediaInputURLByOldMatchRewritesOnlyRecognisedInputs(t *testing.T) {
+	h := newMapHarness(t, nil)
+	h.awaitConnected(1)
+	waitFor(t, "補助の接続が開く", func() bool { return h.s.accepted() == 2 })
+	local := func(uuid, name, url string) fakeInput {
+		return fakeInput{UUID: uuid, Name: name, Kind: "ffmpeg_source", Settings: map[string]any{"input": url, "is_local_file": true}}
+	}
+	h.f.update(func(f *fakeOBS) {
+		f.inputs = []fakeInput{
+			rtspInput("own1", "Own1", "rtsp://reader:old@relay:8554/live/cam1"),
+			rtspInput("own2", "Own2", "rtsp://reader:old@elsewhere:8554/live/cam1/"),
+			rtspInput("next", "Next", "rtsp://reader:old@relay:8554/next/cam1"),
+			rtspInput("foreign", "Foreign", "rtsp://other:foreign@relay:8554/live/cam1"),
+			rtspInput("nocred", "NoCred", "rtsp://relay:8554/live/cam1"),
+			rtspInput("port", "Port", "rtsp://reader:old@relay:9554/live/cam1"),
+			local("file", "File", "rtsp://reader:old@relay:8554/live/cam1"),
+		}
+	})
+	paths := []scenemap.CameraPath{{ID: "cam1", Path: "live/cam1"}}
+	cred := scenemap.Credentials{User: "reader", Pass: "old"}
+	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
+	wrote, err := h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL, nil)
+	slices.Sort(wrote)
+	if err != nil || !slices.Equal(wrote, []string{"own1", "own2"}) {
+		t.Fatalf("wrote=%v err=%v", wrote, err)
+	}
+	written := map[string]bool{}
+	for _, r := range h.s.requestsOf("SetInputSettings") {
+		var q struct {
+			InputUUID string `json:"inputUuid"`
+		}
+		_ = json.Unmarshal(r.Data, &q)
+		written[q.InputUUID] = true
+	}
+	if len(written) != 2 || !written["own1"] || !written["own2"] {
+		t.Fatalf("written = %v", written)
+	}
+	// やり直し: 書き換え済みの入力は保存の前の条件に合わないので外れ、何も書かず found も false
+	before := len(h.s.requestsOf("SetInputSettings"))
+	wrote, err = h.w.SetMediaInputURLByOldMatch("cam1", paths, 8554, cred, newURL, nil)
+	if err != nil || len(wrote) != 0 || len(h.s.requestsOf("SetInputSettings")) != before {
+		t.Fatalf("retry: wrote=%v err=%v writes=%d", wrote, err, len(h.s.requestsOf("SetInputSettings"))-before)
+	}
 }

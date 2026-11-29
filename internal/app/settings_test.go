@@ -7,6 +7,7 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -19,27 +20,22 @@ import (
 )
 
 type fakeMediaURLWriter struct {
-	calls        [][2]string
-	err          error
-	found, media bool
-	lookupErr    error
+	calls [][2]string
+	err   error
 }
 
 func (f *fakeMediaURLWriter) SetMediaInputURL(uuid, url string) error {
 	f.calls = append(f.calls, [2]string{uuid, url})
 	return f.err
 }
-func (f *fakeMediaURLWriter) SetMediaInputURLByOldURL(oldURL, newURL string) (bool, bool, error) {
-	f.calls = append(f.calls, [2]string{"old:" + oldURL, newURL})
-	return f.found, f.media, f.lookupErr
-}
 
-func TestOBSInputURLRewriteUsesCameraMapAndClearsMarkerAfterSuccess(t *testing.T) {
+// 書き換えるのは、保存の前の地図で控えた入力（路 1）だけ。新しい設定の地図で CameraID が合うだけの入力は書き換えない。
+func TestOBSInputURLRewriteUsesPinnedInputsAndClearsMarkerAfterSuccess(t *testing.T) {
 	const secretURL = "rtsp://user:secret@host/live/cam1"
-	a := &App{obsInputURLs: map[string]string{"cam1": secretURL}}
+	a := &App{obsInputURLs: map[string]string{"cam1": secretURL}, obsInputUUIDs: map[string][]string{"cam1": {"uuid-a", "uuid-a2"}}}
 	f := &fakeMediaURLWriter{}
 	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
-		"uuid-a": {CameraID: "cam1"}, "uuid-b": {CameraID: "cam2"}, "uuid-a2": {CameraID: "cam1"},
+		"uuid-a": {CameraID: "cam1"}, "uuid-b": {CameraID: "cam1"}, "uuid-a2": {CameraID: "cam1"},
 	}}})
 	if len(f.calls) != 2 || f.calls[0] != [2]string{"uuid-a", secretURL} || f.calls[1] != [2]string{"uuid-a2", secretURL} {
 		t.Fatalf("writes = %v", f.calls)
@@ -49,9 +45,88 @@ func TestOBSInputURLRewriteUsesCameraMapAndClearsMarkerAfterSuccess(t *testing.T
 	}
 }
 
+// 資格情報が今の設定と違う入力（StaleCameraID）は、そのカメラのソースではないので、地図からの探索では書き換えない。
+func TestOBSInputURLRewriteDoesNotTouchStaleInputs(t *testing.T) {
+	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://reader:new@host/live/cam1"}, updateOBSInput: true}
+	f := &fakeMediaURLWriter{}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
+		"uuid-stale": {Name: "メイン", StaleCameraID: "cam1"},
+	}}})
+	if len(f.calls) != 0 {
+		t.Fatalf("stale の入力を書き換えた: %v", f.calls)
+	}
+}
+
+type fakeOldMatchWriter struct {
+	fakeMediaURLWriter
+	inputs map[string]string // uuid -> URL
+}
+
+func (f *fakeOldMatchWriter) SetMediaInputURL(uuid, url string) error {
+	if f.err == nil {
+		f.inputs[uuid] = url
+	}
+	return f.fakeMediaURLWriter.SetMediaInputURL(uuid, url)
+}
+
+func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+	var written []string
+	local := false
+	uuids := make([]string, 0, len(f.inputs))
+	for uuid := range f.inputs {
+		uuids = append(uuids, uuid)
+	}
+	sort.Strings(uuids) // 処理の順を固定する
+	for _, uuid := range uuids {
+		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
+			if before != nil {
+				before(uuid)
+			}
+			f.calls = append(f.calls, [2]string{uuid, newURL})
+			f.inputs[uuid] = newURL
+			written = append(written, uuid)
+		}
+	}
+	return written, nil
+}
+
+// OBS 未接続で保存し（UUID の控えなし）、読み取りのパスワードを old から new に作り直したとき、
+// 保存の前の資格情報で一致した入力だけを書き換える。同じ path でも別の資格情報の入力は書き換えない。
+func TestOBSInputURLRewriteByOldCredentialsOnly(t *testing.T) {
+	const newURL = "rtsp://reader:new@relay:8554/live/cam1"
+	a := &App{obsInputURLs: map[string]string{"cam1": newURL}, updateOBSInput: true,
+		obsInputOld: map[string]obsOldMatch{"cam1": {Path: "live/cam1", Port: 8554, Cred: scenemap.Credentials{User: "reader", Pass: "old"}}}}
+	f := &fakeOldMatchWriter{inputs: map[string]string{
+		"uuid-own":     "rtsp://reader:old@relay:8554/live/cam1",
+		"uuid-foreign": "rtsp://other:foreign@elsewhere:8554/live/cam1",
+		"uuid-nocred":  "rtsp://relay:8554/live/cam1",
+	}}
+	// 地図では、新しい資格情報にどれも一致しない（stale）
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{
+		"uuid-own": {StaleCameraID: "cam1"}, "uuid-foreign": {StaleCameraID: "cam1"}, "uuid-nocred": {StaleCameraID: "cam1"},
+	}}})
+	if len(f.calls) != 1 || f.calls[0] != [2]string{"uuid-own", newURL} {
+		t.Fatalf("writes = %v", f.calls)
+	}
+	if a.updateOBSInput || a.obsInputOld != nil {
+		t.Fatalf("marker remains: %+v", a)
+	}
+}
+
+// 保存の前から資格情報が違う入力は、path・ポートの変更でも書き換わらない（意図した変化）。
+func TestOBSInputURLRewriteStaleBeforeSaveStaysWhenPortChanges(t *testing.T) {
+	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://reader:pass@relay:9554/live/cam1"}, updateOBSInput: true,
+		obsInputOld: map[string]obsOldMatch{"cam1": {Path: "live/cam1", Port: 8554, Cred: scenemap.Credentials{User: "reader", Pass: "pass"}}}}
+	f := &fakeOldMatchWriter{inputs: map[string]string{"uuid-stale": "rtsp://reader:older@relay:8554/live/cam1"}}
+	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"uuid-stale": {StaleCameraID: "cam1"}}}})
+	if len(f.calls) != 0 {
+		t.Fatalf("書き換えた: %v", f.calls)
+	}
+}
+
 func TestOBSInputURLRewriteRetainsMarkerOnAuxFailure(t *testing.T) {
 	const secretURL = "rtsp://user:secret@host/live/cam1"
-	a := &App{obsInputURLs: map[string]string{"cam1": secretURL}}
+	a := &App{obsInputURLs: map[string]string{"cam1": secretURL}, obsInputUUIDs: map[string][]string{"cam1": {"uuid-a"}}}
 	f := &fakeMediaURLWriter{err: errors.New("deadline")}
 	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"uuid-a": {CameraID: "cam1"}}}})
 	if a.obsInputURLs["cam1"] != secretURL || a.obsInputWarning.Load().Code != "app.obs_url_pending" {
@@ -71,23 +146,13 @@ func TestOBSInputURLRewriteDropsMissingInputAndWarns(t *testing.T) {
 	}
 }
 
-func TestOBSInputURLRewriteRejectsNonMediaSourceAndHonorsUncheckedSave(t *testing.T) {
-	a := &App{obsInputURLs: map[string]string{"new": "rtsp://host/new"}, obsInputOldURLs: map[string]string{"new": "rtsp://host/old"}, updateOBSInput: true}
-	f := &fakeMediaURLWriter{found: true, media: false}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
-	if len(a.obsInputURLs) != 0 || a.obsInputWarning.Load().Code != "app.obs_url_missing" {
-		t.Fatalf("non-media state: %#v %#v", a.obsInputURLs, a.obsInputWarning.Load())
-	}
-	if len(f.calls) != 1 {
-		t.Fatalf("lookup calls = %v", f.calls)
-	}
-
-	a = &App{obsInputURLs: map[string]string{"old": "stale"}, updateOBSInput: true}
+func TestOBSInputURLRewriteHonorsUncheckedSave(t *testing.T) {
+	a := &App{obsInputURLs: map[string]string{"old": "stale"}, updateOBSInput: true}
+	f := &fakeMediaURLWriter{}
 	(&pageBackend{app: a}).ApplySaved(nil, &config.Config{}, settings.ChangeSummary{}, false)
 	if a.updateOBSInput || len(a.obsInputURLs) != 0 {
 		t.Fatalf("unchecked save left marker: %#v", a.obsInputURLs)
 	}
-	f.calls = nil
 	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"u": {CameraID: "old"}}}})
 	if len(f.calls) != 0 {
 		t.Fatalf("unchecked save wrote OBS: %v", f.calls)
@@ -98,14 +163,16 @@ func TestOBSInputURLMarkerTracksLatestSavedURLInProcess(t *testing.T) {
 	a := &App{}
 	old := &config.Config{Cameras: []config.Camera{{PublishPass: "publishpass", ID: "cam1"}}}
 	next := &config.Config{Cameras: []config.Camera{{PublishPass: "publishpass", ID: "cam1"}}}
+	next.Stream.App = "live"
 	b := &pageBackend{app: a}
 	b.ApplySaved(old, next, settings.ChangeSummary{}, true)
 	if a.obsInputURLs["cam1"] == "" || len(a.obsInputURLs) != 1 {
 		t.Fatalf("marker not set for new camera id: %#v", a.obsInputURLs)
 	}
 	first := a.obsInputURLs["cam1"]
-	next.Stream.ObsReadHost = "obs.example"
-	b.ApplySaved(next, next, settings.ChangeSummary{}, true)
+	third := *next
+	third.Stream.ObsReadHost = "obs.example"
+	b.ApplySaved(next, &third, settings.ChangeSummary{}, true)
 	if a.obsInputURLs["cam1"] == "" || a.obsInputURLs["cam1"] == first {
 		t.Fatalf("marker did not follow changed URL: %#v", a.obsInputURLs)
 	}
@@ -299,7 +366,7 @@ func TestSavedSettingsRoutesAndBusy(t *testing.T) {
 			if restart {
 				want = ApplyRestart
 			}
-			if a.apply.State != ApplyApplying || a.apply.Kind != want || !a.updateOBSInput {
+			if a.apply.State != ApplyApplying || a.apply.Kind != want || a.updateOBSInput {
 				t.Fatal(a.apply)
 			}
 			if err := a.Restart(); err != ErrApplying {
@@ -327,14 +394,17 @@ func TestOBSURLRewriteOnlySharedIDs(t *testing.T) {
 				t.Fatalf("targets: %v", a.obsInputURLs)
 			}
 			for _, id := range []string{"cam1", "cam3"} {
-				if !strings.HasSuffix(a.obsInputOldURLs[id], "/before/"+id) {
-					t.Fatalf("old URLs: %v", a.obsInputOldURLs)
+				if a.obsInputOld[id].Path != "before/"+id || a.obsInputOld[id].Port != 8554 {
+					t.Fatalf("old conditions: %v", a.obsInputOld)
 				}
 			}
 			m := &scenemap.Map{Inputs: map[string]scenemap.Input{"removed": {CameraID: "cam2"}, "one": {CameraID: "cam1"}, "three": {CameraID: "cam3"}, "new": {CameraID: "cam4"}}}
-			f := &fakeMediaURLWriter{found: true, media: true}
+			f := &fakeOldMatchWriter{inputs: map[string]string{
+				"one": "rtsp://h:8554/before/cam1", "three": "rtsp://h:8554/before/cam3",
+				"removed": "rtsp://h:8554/before/cam2", "new": "rtsp://h:8554/before/cam4", "other-app": "rtsp://h:8554/after/cam1",
+			}}
 			if connected {
-				a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next})
+				a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next, MarkerGen: a.obsInputGen})
 			} else {
 				m = &scenemap.Map{Inputs: map[string]scenemap.Input{}}
 			}
@@ -367,7 +437,7 @@ func TestOBSURLRewriteWhenCameraCountChanges(t *testing.T) {
 	a := &App{}
 	(&pageBackend{app: a}).ApplySaved(old, &next, settings.ClassifyChanges(old, &next, true), true)
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"deleted": {CameraID: "cam1"}, "retained": {CameraID: "cam3"}}}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next})
+	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: &next, MarkerGen: a.obsInputGen})
 	if len(a.obsInputUUIDs) != 1 || len(a.obsInputUUIDs["cam3"]) != 1 || a.obsInputUUIDs["cam3"][0] != "retained" {
 		t.Fatalf("pinned=%v", a.obsInputUUIDs)
 	}
