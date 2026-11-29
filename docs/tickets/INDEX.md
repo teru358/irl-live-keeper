@@ -1,15 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 11 件。完了分は closed/。
-
-## 実装待ち (1)
-
-### 不具合 (1)
-
-| id | 優先 | 起票 | 概要 |
-|---|---|---|---|
-| [scene-kind-hidden-camera](open/scene-kind-hidden-camera.md) | 中 | 2026-11-29 | シーンの一覧の種類と待機先が、本体の隠したカメラで変わる（switcher と数え方が違う） |
+未完了: 10 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
