@@ -48,8 +48,8 @@ test('"restart" is refused while the page has a draft, and says so in both langu
  assert.equal(restartBlocked('restart',{...changed,data:null}),false);
  const s={notice:'old',noticeNetwork:true};restartDirtyNotice(s,t);
  assert.deepEqual(s,{notice:'T:settings_restart_dirty',noticeNetwork:false});
- assert.equal(ui.ja.settings_restart_dirty,'保存していない変更があります。保存するか「読み直す」で捨ててから再起動してください。');
- assert.equal(ui.en.settings_restart_dirty,'There are unsaved changes. Save them or discard them with "Reload" before restarting.');
+ assert.equal(ui.ja.settings_restart_dirty,'保存していない変更があります。保存するか「変更を捨てる」で捨ててから再起動してください。');
+ assert.equal(ui.en.settings_restart_dirty,'There are unsaved changes. Save them or discard them with "Discard changes" before restarting.');
  const settings=read('settings.js');
  const check=settings.indexOf('restartBlocked(action,store.get())'),request=settings.indexOf("request('settings/preview'");
  assert.ok(check>0&&request>check);

@@ -47,3 +47,5 @@ import './s2-104.test.mjs';
 import './s2-103b.test.mjs';
 
 import './s2-105.test.mjs';
+
+import './s2-107.test.mjs';

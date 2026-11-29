@@ -20,3 +20,15 @@ export function streamEndDismissal(before,after){
 }
 export function loadDismissed(storage){try{return storage.getItem(storageKey)||'';}catch(_){return '';}}
 export function saveDismissed(storage,key){try{storage.setItem(storageKey,key);}catch(_){}}
+// After 「閉じる」 of the notice the button is gone, and the focus would fall to the top of the page (S2-107). The focus goes to the heading
+// of 「注意」 (tabindex -1) while that part is still there (other warnings or a notice are left), otherwise to the button of the stream just above it
+// (or, when that button cannot be pressed, the heading of the stream). root is the document; nothing is focused when neither is found.
+export function focusAfterDismiss(root){
+ const heading=root.querySelector('#warning-panel h2');
+ if(heading){heading.setAttribute('tabindex','-1');heading.focus();return heading;}
+ const button=root.querySelector('#stream-button');
+ if(button&&!button.disabled){button.focus();return button;}
+ const stream=root.querySelector('.stream-zone h2');
+ if(stream){stream.setAttribute('tabindex','-1');stream.focus();return stream;}
+ return null;
+}

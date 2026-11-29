@@ -66,7 +66,7 @@ test('settings.js hands the page streaming state to the decision (the window is 
 // ---- the words of the buttons: verbs ----
 test('the buttons are verbs; adding a camera stays 「追加」; the answers of a window stay 「はい」「いいえ」',()=>{
  assert.deepEqual(Object.fromEntries(['settings_save','src_save','settings_remove','src_delete','src_edit','sender_copy','src_condition','settings_add','confirm_yes','confirm_no','settings_reload','settings_restart'].map(k=>[k,ui.ja[k]])),
-  {settings_save:'保存する',src_save:'保存する',settings_remove:'削除する',src_delete:'削除する',src_edit:'編集する',sender_copy:'コピーする',src_condition:'条件を差し込む',settings_add:'追加',confirm_yes:'はい',confirm_no:'いいえ',settings_reload:'読み直す',settings_restart:'本体を再起動する'});
+  {settings_save:'保存する',src_save:'保存する',settings_remove:'削除する',src_delete:'削除する',src_edit:'編集する',sender_copy:'コピーする',src_condition:'条件を差し込む',settings_add:'追加',confirm_yes:'はい',confirm_no:'いいえ',settings_reload:'変更を捨てる',settings_restart:'本体を再起動する'});
 });
 test('the words of the page: 本体, 確認, 捨てる, 切替, アドレス, OBS の読み取り',()=>{
  for(const key of ['settings_group_stream','setting_stream'])assert.equal(ui.ja[key],'OBS の読み取り');

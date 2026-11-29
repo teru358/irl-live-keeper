@@ -1,5 +1,5 @@
 // The save row of the camera and settings pages (S2-94, A-7 and A-8; spec v0.37). It is one row in the same place on every group of a page:
-// the notice of the page, then 「保存していない変更があります　保存する　読み直す」. While there is a draft (or a notice to read) the row sticks to the
+// the notice of the page, then 「保存していない変更があります　保存する　変更を捨てる」. While there is a draft (or a notice to read) the row sticks to the
 // bottom of the screen, so that the person who changed a field in the middle of a long page does not have to scroll to save, and sees the answer where they pressed.
 // The message of the draft is drawn only while there is a draft. No DOM and no lit-html here: the renderer (html) is handed in, so Node can run it with fakes.
 

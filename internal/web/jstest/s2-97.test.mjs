@@ -135,7 +135,7 @@ test('the notice of a reload does not keep the bar stuck; the notice of a save, 
  // the notice is still above the buttons
  assert.ok(out.indexOf('読み直しました。')<out.indexOf('>保存する<'));
  const settings=read('app/settings.js');
- assert.match(settings,/x\.notice=t\('settings_reloaded'\);x\.quietNotice=x\.notice;/);
+ assert.match(settings,/x\.notice=t\(hadDraft\?'settings_discarded':'settings_reloaded'\);x\.quietNotice=x\.notice;/);
  assert.match(settings,/quietNotice:s\.quietNotice/);
 });
 

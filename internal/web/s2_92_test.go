@@ -200,8 +200,8 @@ func TestWordingIsUnified(t *testing.T) {
 		"setting_publish_host":  "送信用アドレス",
 		"setting_obs_read_host": "OBS 用アドレス",
 		"sender_address":        "送り先のアドレス",
-		"settings_discard":      "保存していない変更を捨てますか？",
-		"src_discard":           "保存していない変更を捨てますか？",
+		"settings_discard":      "変更を捨てますか？",
+		"src_discard":           "変更を捨てますか？",
 	} {
 		if ja[key] != want {
 			t.Errorf("%s: %q（%q のはず）", key, ja[key], want)
