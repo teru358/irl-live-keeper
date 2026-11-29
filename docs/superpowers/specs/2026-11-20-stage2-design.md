@@ -1,7 +1,7 @@
 # irl-live-keeper 設計 — 第2段階（小さな窓、管理ページ、ソース）
 
 - 作成日: 2026-11-20
-- 版: v0.50（変更は末尾の変更履歴を参照）
+- 版: v0.51（変更は末尾の変更履歴を参照）
 - **追加の方針（v0.8、2026-11-23 のユーザーの指示）**: 屋外からの操作（VPN で管理ページを開き、配信とシーンを操作する）、日本語と英語、画面のデザイン。第14節。この文書のほかの節と食い違うときは第14節を優先する
 - **シーンごとの逃がし先（0c）**: 区切り0の 0b のあとに、`docs/superpowers/specs/2026-11-21-scene-fallback-design.md` を入れる（2026-11-21 のユーザーの裁定）
 - **複数のカメラ（v0.6）**: 第2段階の頭（区切り0）に、複数のカメラ `docs/superpowers/specs/2026-11-21-multi-camera-design.md` を入れる（2026-11-21 のユーザーの裁定）。この文書の 4章〜9章（小さな窓、管理ページ、補助の接続の開く条件、反映の区分、作る順と止める順、記録、ソース）の一部は、その文書の第9節と第10節で置き換える。食い違うときはその文書を優先する
@@ -277,20 +277,20 @@ irl-live-keeper(.exe)
 | 項目パス（配列要素は `[]`） | 区分 | 置く画面と区分 |
 |---|---|---|
 | `language` | 再起動して反映 | 設定 / その他 |
-| `admin.port` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `admin.lan` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `admin.password` | すぐ反映 | 設定 / 管理ページと MediaMTX |
-| `mediamtx.binary` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `mediamtx.rtmp_port` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `mediamtx.srt_port` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `mediamtx.rtsp_port` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
-| `mediamtx.api_port` | 再起動して反映 | 設定 / 管理ページと MediaMTX |
+| `admin.port` | 再起動して反映 | 設定 / 管理ページ |
+| `admin.lan` | 再起動して反映 | 設定 / 管理ページ |
+| `admin.password` | すぐ反映 | 設定 / 管理ページ |
+| `mediamtx.binary` | 再起動して反映 | 設定 / MediaMTX |
+| `mediamtx.rtmp_port` | 再起動して反映 | 設定 / MediaMTX |
+| `mediamtx.srt_port` | 再起動して反映 | 設定 / MediaMTX |
+| `mediamtx.rtsp_port` | 再起動して反映 | 設定 / MediaMTX |
+| `mediamtx.api_port` | 再起動して反映 | 設定 / MediaMTX |
 | `mediamtx.rtmp_enabled` | 再起動して反映 | カメラ / 共通 |
 | `mediamtx.srt_enabled` | 再起動して反映 | カメラ / 共通 |
 | `stream.app` | 再起動して反映 | カメラ / 共通 |
-| `stream.read_user` | 再起動して反映 | 設定 / 送信 |
-| `stream.read_pass` | 再起動して反映 | 設定 / 送信 |
-| `stream.obs_read_host` | すぐ反映 | 設定 / 送信 |
+| `stream.read_user` | 再起動して反映 | 設定 / OBS |
+| `stream.read_pass` | 再起動して反映 | 設定 / OBS |
+| `stream.obs_read_host` | すぐ反映 | 設定 / OBS |
 | `stream.publish_rtmp_port` | すぐ反映 | カメラ / 共通 |
 | `stream.publish_srt_port` | すぐ反映 | カメラ / 共通 |
 | `stream.publish_host` | すぐ反映 | カメラ / 共通 |
@@ -306,12 +306,12 @@ irl-live-keeper(.exe)
 | `obs.host` | 再起動して反映 | 設定 / OBS |
 | `obs.port` | 再起動して反映 | 設定 / OBS |
 | `obs.password` | 再起動して反映 | 設定 / OBS |
-| `obs.standby_scene` | すぐ反映 | 設定 / OBS |
-| `obs.scene_fallbacks[].scene` | すぐ反映 | 設定 / OBS |
-| `obs.scene_fallbacks[].fallback` | すぐ反映 | 設定 / OBS |
-| `obs.studio_mode_hide` | すぐ反映 | 設定 / OBS |
-| `on_stream_start.enabled` | すぐ反映 | 設定 / OBS |
-| `on_stream_start.scene` | すぐ反映 | 設定 / OBS |
+| `obs.standby_scene` | すぐ反映 | 設定 / 待機 |
+| `obs.scene_fallbacks[].scene` | すぐ反映 | 設定 / 待機 |
+| `obs.scene_fallbacks[].fallback` | すぐ反映 | 設定 / 待機 |
+| `obs.studio_mode_hide` | すぐ反映 | 設定 / 待機 |
+| `on_stream_start.enabled` | すぐ反映 | 設定 / 待機 |
+| `on_stream_start.scene` | すぐ反映 | 設定 / 待機 |
 | `switch.auto_enabled` | すぐ反映 | カメラ / 共通 |
 | `switch.fail_kbps` | すぐ反映 | カメラ / 共通 |
 | `switch.low_sec` | すぐ反映 | カメラ / 共通 |
@@ -868,7 +868,7 @@ operand   = 名前 | 数値 | 文字列 | "true" | "false" | "(" expr ")" ;
 
 **設定の画面**
 - 区分ごとに切り替える形のまま（左の区分を押すと右がその区分だけになる。カメラが増えると1枚のページでは長すぎる）。スマホは上に区分のボタン
-- 区分は4つ: 「送信」（`stream.read_user`・`read_pass`・`obs_read_host` と読み取りパスワードの作り直し）、「OBS」（`obs` と `on_stream_start`）、「管理ページと MediaMTX」（`admin` と受付スイッチ以外の `mediamtx`、管理パスワードの作り直し）、「その他」（`gui`、`log`、`language`）。カメラのページの共通欄は第5節、全項目の置き場は第7節の表
+- （v0.50 で5つに変えた。第14節「v0.50 の決め」と7章の表）区分は4つ: 「送信」（`stream.read_user`・`read_pass`・`obs_read_host` と読み取りパスワードの作り直し）、「OBS」（`obs` と `on_stream_start`）、「管理ページと MediaMTX」（`admin` と受付スイッチ以外の `mediamtx`、管理パスワードの作り直し）、「その他」（`gui`、`log`、`language`）。カメラのページの共通欄は第5節、全項目の置き場は第7節の表
 - 再起動して反映の項目は、名前に `＊` を付け、区分の下に「＊ 反映にはアプリの再起動が必要」と書く。項目の下のオレンジ色の線はやめる。項目が少ない区分でも注記とのあいだに余白
 - 待機シーンと逃がし先は、OBS のシーンの一覧から選ぶ（未接続なら直接入力）。OBS にないシーンは、欄の横に「OBS にありません」
 - 項目の名前は、何をするものかがわかる名前にし、1行の説明を付ける（例: `low_sec`「LOW と判断するまでの秒数」、`down_sec`「DOWN と判断するまでの秒数」、`mediamtx.binary`「MediaMTX の場所」）。細かい文言は画面を見てから直す
@@ -1035,3 +1035,4 @@ operand   = 名前 | 数値 | 文字列 | "true" | "false" | "(" expr ")" ;
 | 2026-11-29 | v0.48 | 14章に「v0.48 の決め」（「変更を捨てる」、スマホで開くの窓、閉じたあとのフォーカス、欄の誤りの重なり、英語の Standby、シーンの一覧は本体が隠したカメラも映ると数える） | S2-106 の結果と、2026-11-29 のユーザーの要望と決め | この版の commit |
 | 2026-11-29 | v0.49 | 14章「v0.48 の決め」に、英語の Standby の言い方と、言語を変えたあとの画面の読み直しを書き足した | S2-107 の実装 | この版の commit |
 | 2026-11-29 | v0.50 | 14章に「v0.50 の決め」（初回のカメラの名前、送信先、ポートは両方に実際の値、送信先のコピーの並び、設定の区分を5つに、配信開始時のシーンの直接入力、保存のあとの帯、ソースのテストの言葉など） | 2026-11-29 のユーザーの見直し（α版の zip を Windows で試して） | この版の commit |
+| 2026-11-29 | v0.51 | 7章の置き場の表を、設定の5つの区分（OBS、待機、管理ページ、MediaMTX、その他）に直した（`obs.studio_mode_hide` は待機。S2-108） | S2-108 の実装 | この版の commit |
