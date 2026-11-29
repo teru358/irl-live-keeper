@@ -288,12 +288,12 @@ test('the window of the stream says what happens, not the title again',()=>{
  assert.deepEqual(streamConfirm('stream/start',tja).lines,[]);
  assert.deepEqual(streamConfirm('stream/start',tja,'配信開始').lines,['OBS は「配信開始」のシーンに切り替わります。']);
  assert.deepEqual(streamConfirm('stream/stop',tja).lines,['視聴者の映像が切れます。']);
- assert.deepEqual(streamConfirm('stream/stop',ten).lines,['Viewers will lose the picture.']);
+ assert.deepEqual(streamConfirm('stream/stop',ten).lines,['The stream will end for viewers.']);
  assert.equal(ui.ja.stream_start_note,undefined);assert.equal(ui.en.stream_start_note,undefined);
 });
 const saved={cameras:[{id:'cam1',name:''},{id:'cam2',name:'サブ'}]};
 test('creating a password again says 「作り直すと」, not 「保存すると」; the save keeps its words',()=>{
- for(const [lang,t,restart,immediate,save] of [['ja',tja,'作り直すと、本体が再起動します。','作り直すと、すぐに反映します。','保存すると、本体が再起動します。'],['en',ten,'Creating it again restarts the app.','Creating it again applies at once.','Saving restarts the app.']]){
+ for(const [lang,t,restart,immediate,save] of [['ja',tja,'作り直すと、本体が再起動します。','作り直すと、すぐに反映します。','保存すると、本体が再起動します。'],['en',ten,'Regenerating it restarts the app.','Regenerating it applies immediately.','Saving restarts the app.']]){
   for(const target of ['read','publish']){
    const lines=confirmationLines('regenerate',{target,camera:'cam1'},{apply:'restart'},false,t,saved);
    assert.ok(lines.includes(restart),lang+' '+target);assert.ok(!lines.includes(save),lang+' '+target);

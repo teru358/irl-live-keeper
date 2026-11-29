@@ -612,7 +612,7 @@ func hbSQ10BMAとイベント未着と失敗(t *testing.T) {
 	h.itemDone(2200, pt.ItemReqID, ItemError)
 	h.out(h.bdone(2200, ma.BatchID, BatchCompleted, errTest), "")
 	h.wantEntries("x:H")
-	h.wantErrContains("もう一度押してください")
+	h.wantErrContains("もう一度「非表示にしたカメラの映像をすべて戻す」を押してください")
 	if n := len(h.m.Snapshot().HiddenEntries); n != 1 {
 		t.Fatalf("Snapshot.HiddenEntries: %d", n)
 	}

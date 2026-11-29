@@ -357,7 +357,7 @@ func TestMustPersistFailureRejectsAndWarns(t *testing.T) {
 	h.connectMap(true, camera, hideMap())
 	h.waitSeen("却下", isBatchDone(switcher.BatchRejected))
 	s := h.waitSnap("last_error", func(s Snapshot) bool { return s.LastError != nil })
-	if !strings.Contains(i18n.Render(i18n.JA, s.LastError.Message), "隠した項目を記録できないため、隠すのを止めました") {
+	if !strings.Contains(i18n.Render(i18n.JA, s.LastError.Message), "非表示にした項目を記録できないため、非表示にするのを止めました") {
 		t.Errorf("last_error = %q", i18n.Render(i18n.JA, s.LastError.Message))
 	}
 	if !slices.ContainsFunc(i18n.Strings(i18n.JA, s.OBS.Warnings), func(w string) bool { return strings.Contains(w, "hidden.json") }) {
@@ -391,7 +391,7 @@ func TestMustPersistTimeoutIs1s(t *testing.T) {
 		t.Errorf("諦めたあとの Tick の処理に %v", d)
 	}
 	s := h.waitSnap("警告", func(s Snapshot) bool { return s.LastError != nil })
-	if !strings.Contains(i18n.Render(i18n.JA, s.LastError.Message), "隠した項目を記録できないため") {
+	if !strings.Contains(i18n.Render(i18n.JA, s.LastError.Message), "非表示にした項目を記録できないため") {
 		t.Errorf("last_error = %q", i18n.Render(i18n.JA, s.LastError.Message))
 	}
 }
@@ -714,10 +714,10 @@ func TestStatusHiddenFields(t *testing.T) {
 
 func TestStudioModeWarnings(t *testing.T) {
 	cases := []struct{ mode, want string }{
-		{"", "屋外配信ではスタジオモードを勧めません。スタジオモードのため、隠す動きの代わりに待機シーンへ送っています。"},
-		{switcher.StudioHideStandby, "屋外配信ではスタジオモードを勧めません。スタジオモードのため、隠す動きの代わりに待機シーンへ送っています。"},
-		{switcher.StudioHideIgnore, "屋外配信ではスタジオモードを勧めません。スタジオモードのため、隠す動きを止めています。"},
-		{switcher.StudioHideHide, "屋外配信ではスタジオモードを勧めません。スタジオモードでも隠しています（OBS の『シーンを複製』を切っていないと配信に効きません）。"},
+		{"", "屋外配信ではスタジオモードを勧めません。スタジオモードのため、非表示にする代わりに待機シーンへ切り替えています。"},
+		{switcher.StudioHideStandby, "屋外配信ではスタジオモードを勧めません。スタジオモードのため、非表示にする代わりに待機シーンへ切り替えています。"},
+		{switcher.StudioHideIgnore, "屋外配信ではスタジオモードを勧めません。スタジオモードのため、非表示にする動きを止めています。"},
+		{switcher.StudioHideHide, "屋外配信ではスタジオモードを勧めません。スタジオモードでも非表示にしています（OBS の「シーンを複製」を切っていないと配信に効きません）。"},
 	}
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {
@@ -755,7 +755,7 @@ func TestRetainedEntriesWarning(t *testing.T) {
 	h.start()
 	h.connectMap(false, camera, hideMap())
 	s := h.waitSnap("接続", func(s Snapshot) bool { return s.OBS.Connected })
-	if !slices.ContainsFunc(i18n.Strings(i18n.JA, s.OBS.Warnings), func(w string) bool { return strings.Contains(w, "記録が 1 件") }) {
+	if !slices.ContainsFunc(i18n.Strings(i18n.JA, s.OBS.Warnings), func(w string) bool { return strings.Contains(w, "記録が1件") }) {
 		t.Errorf("warnings = %v", i18n.Strings(i18n.JA, s.OBS.Warnings))
 	}
 	if es, ok := readFile(t, path); ok && len(es) != 0 && es[0].Collection != "別のコレクション" {

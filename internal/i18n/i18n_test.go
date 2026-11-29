@@ -12,9 +12,9 @@ func TestRender(t *testing.T) {
 		msg  Msg
 		want string
 	}{
-		{JA, New("obs.media", "name", "IRL"), "IRL が映っていない可能性があります。"},
-		{EN, New("obs.media", "name", "IRL"), "IRL may not be visible."},
-		{"fr", New("obs.media", "name", "{name}"), "{name} may not be visible."},
+		{JA, New("obs.media", "name", "IRL"), "OBS のメディアソース「IRL」が映像を受け取れていない可能性があります。"},
+		{EN, New("obs.media", "name", "IRL"), "The OBS media source \"IRL\" may not be receiving video."},
+		{"fr", New("obs.media", "name", "{name}"), "The OBS media source \"{name}\" may not be receiving video."},
 		{JA, New("unknown"), "unknown"},
 	} {
 		if got := Render(tc.lang, tc.msg); got != tc.want {
@@ -123,7 +123,7 @@ func TestNestedReason(t *testing.T) {
 	if got := Render(EN, m); got != "Cannot read hidden.json (Unknown version 99). Using an empty record. The old file was saved as hidden.json.broken." {
 		t.Fatal(got)
 	}
-	if got := Render(JA, m); got != "hidden.json を読めなかったため（知らない版 99）、空として扱います。元のファイルは hidden.json.broken に残しました。" {
+	if got := Render(JA, m); got != "hidden.json を読めなかったため（版 99 は読めません）、空として扱います。元のファイルは hidden.json.broken に残しました。" {
 		t.Fatal(got)
 	}
 }

@@ -524,7 +524,7 @@ func TestHBBatchDone(t *testing.T) {
 			h.itemDone(1200, py.ItemReqID, ItemError)
 			h.out(h.bdone(1300, bs[0].BatchID, BatchCompleted, errTest), "")
 			h.wantEntries("x:H,y:H")
-			h.wantErrContains("表示に戻せなかった項目があります。もう一度押してください")
+			h.wantErrContains("表示に戻せなかったものがあります。もう一度「非表示にしたカメラの映像をすべて戻す」を押してください")
 			if q := h.q(kx, true); q == nil || !q.Deadline.Equal(at(3200)) {
 				t.Fatalf("Q: %+v", q)
 			}

@@ -52,9 +52,8 @@ test('the destination address says what it is; publish_host is a config.yaml val
   assert.ok(ui.ja[key].includes('配信アプリ（スマホなど）が映像を送る先の、この PC のアドレス'),key);
   assert.ok(/phone/.test(ui.en[key])&&/address of this PC/.test(ui.en[key]),key);
  }
- assert.ok(ui.ja.sender_address_help.includes('stream.publish_host')&&ui.ja.sender_address_help.includes('先頭に並びます'));
- assert.ok(ui.en.sender_address_help.includes('stream.publish_host')&&/listed first/.test(ui.en.sender_address_help));
- for(const lang of ['ja','en'])for(const key of ['setting_publish_host','setting_publish_host_help','setting_publish_rtmp_port','setting_publish_srt_port','settings_default_publish_host'])assert.ok(!(key in ui[lang]),lang+' '+key);
+ assert.ok(!ui.ja.sender_address_help.includes('stream.publish_host')&&!ui.en.sender_address_help.includes('stream.publish_host'));
+  for(const lang of ['ja','en'])for(const key of ['setting_publish_host','setting_publish_host_help','setting_publish_rtmp_port','setting_publish_srt_port','settings_default_publish_host'])assert.ok(!(key in ui[lang]),lang+' '+key);
  // the select shows addresses only
  const main=read('app/main.js'),phone=read('app/phone.js');
  assert.match(main,/<option value=\$\{a\.address\} \?selected=\$\{s\.host===a\.address\}>\$\{a\.address\}<\/option>/);
@@ -222,8 +221,8 @@ test('a save that is applied (immediate or after the restart) ends with 「保�
  // the restart: nothing is closed until the status says applied
  log.length=0;s=dirtyState({notice:''});
  assert.equal(await finishAccept({action:'save',result:{apply:'restart'},values:{a:1},preview:{},updateOBS:false,t:tja,update,dispatch:(n,d)=>log.push([n,d]),load:async()=>true,closeDialog(){},page:'settings',done:text=>log.push(['done',text])}),'restart');
- assert.equal(s.notice,'保存を受け付けました。');assert.ok(!log.some(x=>x[0]==='done'));
- const applying=restartSaveDone(s,{apply:{state:'applying'}},tja);assert.equal(applying,false);assert.equal(s.notice,'保存を受け付けました。');
+ assert.equal(s.notice,'保存しています。');assert.ok(!log.some(x=>x[0]==='done'));
+ const applying=restartSaveDone(s,{apply:{state:'applying'}},tja);assert.equal(applying,false);assert.equal(s.notice,'保存しています。');
  assert.equal(restartSaveDone(s,{apply:{state:'applied'}},tja),true);assert.equal(s.notice,'保存して反映しました。');
  // not the notice of a save: nothing changes
  s.notice='保存していません。';

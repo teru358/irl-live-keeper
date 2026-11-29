@@ -3,7 +3,7 @@ package i18n
 import "strings"
 
 // CameraMsg is how a camera is named on every screen: the name first, then the id in brackets ("メイン（cam1）", "Main (cam1)").
-// A camera with no name is "カメラ N（cam1）" / "Camera N (cam1)" (spec v0.43).
+// A camera with no name is "カメラ1（cam1）" / "Camera1 (cam1)" (no space: spec v0.60).
 func CameraMsg(id, name string) Msg {
 	if name != "" {
 		return New("camera.named", "name", name, "id", id)

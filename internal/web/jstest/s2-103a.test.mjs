@@ -22,14 +22,14 @@ const tja=key=>ui.ja[key],ten=key=>ui.en[key];
 // ---- 1. the name of a camera ----
 test('camera name: the name first, then the id in brackets; no name is 「カメラ N（id）」 (ja and en)',()=>{
  assert.equal(cameraHeading({id:'cam1',name:'メインカメラ'},tja),'メインカメラ（cam1）');
- assert.equal(cameraHeading({id:'cam3',name:''},tja),'カメラ 3（cam3）');
- assert.equal(cameraHeading({id:'cam3'},tja),'カメラ 3（cam3）');
+ assert.equal(cameraHeading({id:'cam3',name:''},tja),'カメラ3（cam3）');
+ assert.equal(cameraHeading({id:'cam3'},tja),'カメラ3（cam3）');
  assert.equal(cameraHeading({id:'cam1',name:'Main'},ten),'Main (cam1)');
- assert.equal(cameraHeading({id:'cam8',name:''},ten),'Camera 8 (cam8)');
+ assert.equal(cameraHeading({id:'cam8',name:''},ten),'Camera8 (cam8)');
 });
 test('camera name: the summary chip is read with the same name',()=>{
  assert.equal(chipLabel({id:'cam1',name:'Front',state:'OK'},ten),'Front (cam1) OK');
- assert.equal(chipLabel({id:'cam2',name:'',state:'DOWN'},tja),'カメラ 2（cam2） DOWN');
+ assert.equal(chipLabel({id:'cam2',name:'',state:'DOWN'},tja),'カメラ2（cam2） DOWN');
 });
 test('camera name: the heading of a card has no small ID of its own (it is in the brackets)',()=>{
  const html=(strings,...values)=>strings.reduce((a,s,i)=>a+s+(i<values.length?(Array.isArray(values[i])?values[i].join(''):values[i]):''),'');
@@ -56,7 +56,7 @@ test('scene card: the name is first, no 「カメラなし」「カメラあり�
  assert.equal(camera.kindText,'');
  assert.equal(camera.current,true);
  assert.equal(camera.currentText,undefined);
- assert.equal(camera.cameras,'メイン（cam1）＋カメラ 2（cam2）');
+ assert.equal(camera.cameras,'メイン（cam1）＋カメラ2（cam2）');
  assert.equal(camera.returnText,'戻り先');
  const none=sceneCard({uuid:'u9',name:'Intro',kind:'none',cameras:[],fallback_of:[]},data,tja,'ja');
  assert.equal(none.kindText,'');
@@ -70,7 +70,7 @@ test('scene card: a standby scene keeps its 「待機用」 mark, and says 「�
  assert.equal(standby.fallback,'Camera、Dual の待機先');
  const en=sceneCard({uuid:'u2',name:'BRB',kind:'standby',cameras:[],fallback_of:['Camera','Dual']},data,ten,'en');
  assert.equal(en.kindText,'Standby scene');
- assert.equal(en.fallback,'Standby target for Camera, Dual');
+ assert.equal(en.fallback,'Fallback for Camera, Dual');
  assert.equal(sceneCard({uuid:'u3',name:'X',kind:'camera',cameras:['cam1'],fallback_of:[]},data,tja,'ja').fallback,'');
 });
 test('scene card: the word 「逃がし先」 is gone from the sentences of the screen',()=>{
@@ -91,7 +91,7 @@ test('facts: OBS is 「接続中」 / 「未接続」; the studio mode is writte
  assert.equal(f.obs,'未接続');assert.equal(f.studio,'');
  assert.equal(statusFacts(facts({obs:{connected:false}}),ten).obs,'Not connected');
  assert.equal(statusFacts(facts(),ten).obs,'Connected');
- assert.equal(statusFacts(facts({obs:{studio_mode:true}}),ten).studio,'Studio mode');
+ assert.equal(statusFacts(facts({obs:{studio_mode:true}}),ten).studio,'Studio Mode');
 });
 test('facts: the standby is 「なし」, or 「自動（戻り先: …）」 / 「手動（戻り先: …）」, with no brackets when there is no scene',()=>{
  assert.equal(statusFacts(facts(),tja).standby,'なし');
@@ -101,8 +101,8 @@ test('facts: the standby is 「なし」, or 「自動（戻り先: …）」 / 
  assert.equal(statusFacts(on('manual','シーン2'),tja).standby,'手動（戻り先: シーン2）');
  assert.equal(statusFacts(on('manual',''),tja).standby,'手動');
  assert.equal(statusFacts(on('auto',null),tja).standby,'自動');
- assert.equal(statusFacts(on('auto','Camera'),ten).standby,'Auto (return to: Camera)');
- assert.equal(statusFacts(on('manual','Camera'),ten).standby,'Manual (return to: Camera)');
+ assert.equal(statusFacts(on('auto','Camera'),ten).standby,'Auto (return scene: Camera)');
+ assert.equal(statusFacts(on('manual','Camera'),ten).standby,'Manual (return scene: Camera)');
  assert.equal(statusFacts(on('manual',null),ten).standby,'Manual');
 });
 test('facts: MediaMTX is 「接続中」 when it runs, and 「未接続」 in every other state',()=>{

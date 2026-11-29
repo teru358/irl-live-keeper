@@ -47,8 +47,8 @@ test('"restart" says the restart was accepted, saving still says saved',async()=
  assert.equal(await run('save',{apply:'restart'}),'T:settings_saved');
  assert.equal(await run('regenerate',{apply:'restart'}),'T:settings_saved');
  assert.equal(await run('save',{apply:'immediate'}),'T:settings_applied');
- assert.equal(locale('ja').settings_restart_accepted,'再起動を受け付けました。');
- assert.equal(locale('en').settings_restart_accepted,'Restart accepted.');
+ assert.equal(locale('ja').settings_restart_accepted,'再起動しています。');
+ assert.equal(locale('en').settings_restart_accepted,'Restarting…');
 });
 
 // ---- 3. the value rows are read out with the current value ----

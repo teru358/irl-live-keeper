@@ -124,7 +124,7 @@ const modeKey=(action,preview)=>action==='restart'?'settings_restart_only':actio
 export function confirmationLines(action,payload,preview,streaming,t,saved={},usage=null){
  const lines=[];
  if(action==='regenerate'&&payload.target==='publish'){
-  if(payload.camera)lines.push(cameraHeading({id:payload.camera},t));
+  if(payload.camera)lines.push(cameraHeading(saved.cameras?.find(c=>c.id===payload.camera)||{id:payload.camera},t));
   // While streaming, the warning of the restart (below) already says that the reception drops: one line, not two.
   if(!(streaming&&preview.apply==='restart'))lines.push(t('publish_reset_warning'));
  }
@@ -135,7 +135,7 @@ export function confirmationLines(action,payload,preview,streaming,t,saved={},us
  for(const f of preview.fields||[]){
   const key=f.path.replace(/\[(?:\d+|cam[1-8])\]/g,'').split('.').pop(),match=f.path.match(/^cameras\[(cam[1-8])\]/);
   const camera=match&&(typeof f.camera_name==='string'?{id:match[1],name:f.camera_name}:((f.kind==='removed'?saved.cameras:payload?.values?.cameras)?.find(c=>c.id===match[1])||saved.cameras?.find(c=>c.id===match[1])||{id:match[1]}));
-  // A camera that is added or deleted reads 「カメラ 2（サブカメラ）を削除」; a changed field of a camera reads 「カメラ 2（サブカメラ） — 名前」.
+  // A camera that is added or deleted reads 「サブカメラ（cam2）を削除」; a changed field of a camera reads 「サブカメラ（cam2） — 名前」.
   if(camera&&['added','removed'].includes(f.kind)&&f.path===match[0])lines.push(t('settings_'+f.kind+'_camera').replace('{camera}',()=>cameraHeading(camera,t)));
   else lines.push((camera?cameraHeading(camera,t)+' — ':'')+(f.kind?t('settings_'+f.kind):settingText(t,f.path,key)));
  }

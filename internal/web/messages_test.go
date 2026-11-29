@@ -44,7 +44,7 @@ func TestInvalidStateReasonCode(t *testing.T) {
 
 func TestInvalidStateLanguages(t *testing.T) {
 	for _, tc := range []struct{ lang, want string }{
-		{"ja", "受け付けられません: 配信中"}, {"en", "Cannot accept: Streaming"}, {"", "Cannot accept: Streaming"},
+		{"ja", "すでに配信しています。"}, {"en", "Already streaming."}, {"", "Already streaming."},
 	} {
 		r := httptest.NewRequest("POST", "/api/standby/on?lang="+tc.lang, nil)
 		r.SetBasicAuth("admin", testPass)

@@ -91,7 +91,7 @@ test('add button reasons distinguish camera limit from exhausted draft IDs',()=>
 });
 
 test('camera headings support empty and named cameras in both languages',()=>{
- for(const [word,empty,named] of [['カメラ','カメラ 8（cam8）','後方（cam8）'],['Camera','Camera 8 (cam8)','後方 (cam8)']]) {
+ for(const [word,empty,named] of [['カメラ','カメラ8（cam8）','後方（cam8）'],['Camera','Camera8 (cam8)','後方 (cam8)']]) {
  const t=()=>word;
  assert.equal(state.cameraHeading({id:'cam8',name:''},t),empty);
  assert.equal(state.cameraHeading({id:'cam8',name:'後方'},t),named);

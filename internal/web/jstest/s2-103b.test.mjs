@@ -31,7 +31,7 @@ test('the field errors of the settings pages carry the red class (the other .war
  const src=read('app/settings.js');
  assert.equal((src.match(/class="warn field-error" role="alert"/g)||[]).length,3);
  assert.match(src,/id=\$\{id\+'-error'\} class="warn field-error" role="alert"/);
- assert.match(src,/<p class="warn">\$\{t\('settings_lan_notice'\)\}<\/p>/);
+ assert.match(src,/<p class="warn">\$\{t\('settings_lan_notice_short'\)\}<\/p>/);
  assert.match(body('.warn'),/border-left:\s*4px solid var\(--low\)/);
 });
 

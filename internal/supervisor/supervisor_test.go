@@ -233,7 +233,7 @@ func TestEarlyExitWithoutERRSetsExitMessage(t *testing.T) {
 	s.sleep = func(context.Context, time.Duration) error { cancel(); return context.Canceled }
 	s.Run(ctx)
 	st := s.Status()
-	if !strings.Contains(st.LastError, "mediamtx が終了しました") {
+	if !strings.Contains(st.LastError, "MediaMTX が終了しました") {
 		t.Errorf("LastError = %q, want 終了の文", st.LastError)
 	}
 	if strings.Contains(st.LastError, "INF") {

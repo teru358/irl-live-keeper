@@ -6,7 +6,7 @@ const groups=[{kind:'camera',camera:{id:'cam2',name:''},values:[{name:'cam2.kbps
 test('camera groups use numbered heading and shared meaning keys',()=>{
  const rows=state.sourceValueGroups(groups,'',t);
  assert.deepEqual(rows.map(g=>g.key),['camera:cam2','obs']);
- assert.equal(rows[0].title,'カメラ 2（cam2）');assert.equal(rows[0].values[0].meaning,'受信 kbps');assert.equal(rows[0].values[0].text,'—');
+ assert.equal(rows[0].title,'カメラ2（cam2）');assert.equal(rows[0].values[0].meaning,'受信 kbps');assert.equal(rows[0].values[0].text,'—');
  assert.equal(state.sourceValueGroups(groups,'CAM2',t).length,1);
  assert.equal(state.sourceValueGroups(groups,'受信',t).length,1);
 });

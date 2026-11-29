@@ -18,10 +18,10 @@ var mainCam = camURLs{
 
 func TestStartupBannerEnglish(t *testing.T) {
 	got := startupBanner(bannerInfo{Lang: i18n.EN, Cameras: []camURLs{mainCam}, AdminURL: "http://127.0.0.1:8787", AdminPassword: "ADMINPW"})
-	if strings.Contains(got, "送信用 URL") || strings.Contains(got, "管理 API のパスワード") {
+	if strings.Contains(got, "送信先の URL") || strings.Contains(got, "管理ページのパスワード") {
 		t.Fatalf("Japanese banner text in English mode:\n%s", got)
 	}
-	for _, want := range []string{"Publish URLs", "OBS media source URLs", "Admin API", "ADMINPW", "メインカメラ (cam1)"} {
+	for _, want := range []string{"Destination URLs", "OBS media source URLs", "Admin page password", "ADMINPW", "メインカメラ (cam1)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("English banner missing %q:\n%s", want, got)
 		}
@@ -41,7 +41,7 @@ func TestSensitiveBannerMasksCredentialsAndShowsGuidance(t *testing.T) {
 			t.Errorf("secret leaked in banner: %s", got)
 		}
 	}
-	for _, want := range []string{"?user=irl&pass=***", "streamid=publish%3Alive%2Fcam%3Airl%3A***", "irl:***@host", "Find publish and OBS URLs"} {
+	for _, want := range []string{"?user=irl&pass=***", "streamid=publish%3Alive%2Fcam%3Airl%3A***", "irl:***@host", "Find the destination URLs and OBS URLs"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("banner missing %q:\n%s", want, got)
 		}
@@ -109,7 +109,7 @@ func TestStartupBanner(t *testing.T) {
 		{
 			name:   "自動のときは host の置き換えの案内",
 			mutate: func(b *bannerInfo) { b.AutoHost = true },
-			want:   []string{"屋外から送るときは、host をポート転送やトンネルのアドレスに置き換える", "stream.publish_host"},
+			want:   []string{"屋外から送るときは、アドレスをポート転送やトンネルのアドレスに置き換えてください", "stream.publish_host"},
 		},
 		{
 			name:   "自動で見つからなかったときは、その旨も出す",
@@ -225,7 +225,7 @@ func TestAdminBannerURL(t *testing.T) {
 
 // 起動の表示のカメラの名前は、管理ページと同じ形（名前が空なら「カメラ N（id）」。spec v0.43）。
 func TestCamURLsLabelNamesLikeThePage(t *testing.T) {
-	if got := (camURLs{ID: "cam1", Name: ""}).label(); got != "カメラ 1（cam1）" {
+	if got := (camURLs{ID: "cam1", Name: ""}).label(); got != "カメラ1（cam1）" {
 		t.Errorf("名前なし: %q", got)
 	}
 	if got := (camURLs{ID: "cam2", Name: "サブ"}).label(i18n.EN); got != "サブ (cam2)" {

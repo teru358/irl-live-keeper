@@ -232,7 +232,7 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 			}
 		}
 	}
-	if got := i18n.Render(i18n.EN, i18n.New("api.unauthorized")); got != "Please sign in." {
+	if got := i18n.Render(i18n.EN, i18n.New("api.unauthorized")); got != "Please log in." {
 		t.Fatal(got)
 	}
 	if got := i18n.Render(i18n.EN, i18n.New("api.deadline")); got != "Timed out. Try again." {

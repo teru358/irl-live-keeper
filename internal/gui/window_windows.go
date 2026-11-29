@@ -48,7 +48,7 @@ func Run(ctx context.Context, stop context.CancelFunc, class string, a *app.App,
 	defer runtime.UnlockOSThread()
 	defer func() {
 		if recover() != nil {
-			call("MessageBoxW", 0, ptr("Unable to create irl-live-keeper window"), ptr("irl-live-keeper"), 0x10)
+			call("MessageBoxW", 0, ptr("Unable to create the IRL Live Keeper window"), ptr("IRL Live Keeper"), 0x10)
 			code = 1
 		}
 	}()
@@ -215,7 +215,7 @@ func Run(ctx context.Context, stop context.CancelFunc, class string, a *app.App,
 	exit := func(confirm bool) {
 		s := a.WindowState()
 		stream := s.Snapshot != nil && s.Snapshot.OBS.Streaming
-		if confirm && call("MessageBoxW", uintptr(wnd.Hwnd()), ptr(ExitPrompt(s.Language, stream)), ptr("irl-live-keeper"), 0x24) != 6 {
+		if confirm && call("MessageBoxW", uintptr(wnd.Hwnd()), ptr(ExitPrompt(s.Language, stream)), ptr("IRL Live Keeper"), 0x24) != 6 {
 			return
 		}
 		stop()
@@ -293,7 +293,7 @@ func Run(ctx context.Context, stop context.CancelFunc, class string, a *app.App,
 			e = winproc.OpenURL(u)
 		}
 		if e != nil {
-			call("MessageBoxW", uintptr(wnd.Hwnd()), ptr(e.Error()), ptr("irl-live-keeper"), 0x10)
+			call("MessageBoxW", uintptr(wnd.Hwnd()), ptr(e.Error()), ptr("IRL Live Keeper"), 0x10)
 		}
 	})
 	buttons[1].On().BnClicked(func() { exit(ExitConfirmation()) })

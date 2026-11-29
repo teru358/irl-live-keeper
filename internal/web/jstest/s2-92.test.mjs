@@ -77,13 +77,13 @@ test('the words of the page: 本体, 確認, 捨てる, 切替, アドレス, OB
   assert.ok(!/ホスト(?!名)/.test(text),key+': '+text);
  }
  assert.deepEqual(['setting_host','setting_obs_read_host','sender_address','sender_endpoint'].map(tja),['アドレス','OBS 用アドレス','送信先のアドレス（この PC）','アドレス']);
- assert.deepEqual(['setting_publish_user','setting_read_user','sender_user'].map(tja),['送信用ユーザー名','読み取りユーザー名','ユーザー名']);
+ assert.deepEqual(['setting_read_user','sender_user'].map(tja),['読み取りユーザー名','ユーザー名']);
 });
 test('English calls the program 「the app」 and reads naturally (D-1 to D-20)',()=>{
  for(const [key,text] of Object.entries(ui.en))assert.ok(!/application|keeper|＊/.test(text),key+': '+text);
- const want={links:'Connection',sender_link:'Destination',camera_destination:'Destination',setting_admin:'Admin page',setting_low_sec:'Seconds before LOW',setting_down_sec:'Seconds before DOWN',
+ const want={links:'Links',links_title:'Camera links',sender_link:'Destination',camera_destination:'Destination',setting_admin:'Admin page',setting_low_sec:'Seconds before LOW',setting_down_sec:'Seconds before DOWN',
   setting_app:'App name',setting_binary:'MediaMTX location',setting_dir:'Log folder',loss:'Loss',editor_close:'Close',setting_option_auto:'Auto',theme_auto:'Auto',
-  settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',src_line:'Connection',settings_saved:'Saving…'};
+  settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',src_line:'Camera links',settings_saved:'Saving…'};
  for(const [key,text] of Object.entries(want))assert.equal(ui.en[key],text,key);
  // the groups of the settings are named by their own words (spec v0.50: OBS, standby, admin page, MediaMTX, other)
  assert.deepEqual(['admin','obs','mediamtx','other'].map(g=>ui.en['settings_group_'+g]),['Admin page','OBS','MediaMTX','Other']);
@@ -99,14 +99,14 @@ test('the line that says how the save is applied is a sentence that names the ap
  assert.equal(confirmationLines('save',{},{apply:'restart',fields:[]},false,tja)[0],'保存すると、本体が再起動します。');
  assert.equal(confirmationLines('save',{},{apply:'immediate',fields:[]},false,tja)[0],'保存すると、すぐに反映します。');
 });
-test('a camera that is deleted or added reads 「カメラ 2（サブカメラ）を削除」, not 「カメラ 2（サブカメラ） — 削除」',()=>{
+test('a camera that is deleted or added reads 「カメラ2（サブカメラ）を削除」, not 「カメラ2（サブカメラ） — 削除」',()=>{
  const lines=confirmationLines('save',{values:{cameras:[saved.cameras[0],{id:'cam3',name:''}]}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'},{path:'cameras[cam3]',kind:'added'},{path:'cameras[cam1].name'}]},false,tja,saved);
  assert.ok(lines.includes('サブカメラ（cam2）を削除'),lines.join('|'));
- assert.ok(lines.includes('カメラ 3（cam3）を追加'),lines.join('|'));
- assert.ok(lines.includes('カメラ 1（cam1） — 名前'),lines.join('|'));
+ assert.ok(lines.includes('カメラ3（cam3）を追加'),lines.join('|'));
+ assert.ok(lines.includes('カメラ1（cam1） — 名前'),lines.join('|'));
  assert.ok(!lines.some(l=>/ — (削除|追加)$/.test(l)));
  const en=confirmationLines('save',{values:{cameras:[]}},{apply:'restart',fields:[{path:'cameras[cam2]',kind:'removed'}]},false,ten,{cameras:[{id:'cam2',name:'Sub'}]});
- assert.ok(en.includes('Remove Sub (cam2)'),en.join('|'));
+ assert.ok(en.includes('Delete Sub (cam2)'),en.join('|'));
 });
 test('the confirmation window no longer says that comments of config.yaml are lost (S2-112b)',()=>{
  const withCamera=confirmationLines('save',{},{apply:'restart',fields:[{path:'cameras[cam1].name'}]},false,tja,saved);
@@ -200,7 +200,7 @@ test('the errors that were English in the Japanese table are Japanese, and each 
  for(const code of ['api.deadline','api.canceled'])assert.ok(!/context/.test(ja[code])&&!/context/.test(en[code]),code);
  assert.equal(ja['api.deadline'],'時間内に終わりませんでした。もう一度試してください。');
  assert.equal(en['api.deadline'],'Timed out. Try again.');
- assert.equal(en['api.unauthorized'],'Please sign in.');
+ assert.equal(en['api.unauthorized'],'Please log in.');
  assert.equal(en['api.stopped'],'The app has stopped. Restart it.');
  assert.match(ja['api.disconnected'],/OBS を起動し/);
  assert.match(ui.ja.disconnected,/自動でつなぎ直します/);

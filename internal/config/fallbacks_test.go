@@ -101,7 +101,7 @@ func TestFBCFG02_重複したsceneは不正(t *testing.T) {
 	if !ok {
 		t.Fatalf("重複の行の scene が箇所でない: %v", e)
 	}
-	mustContain(t, r, "A", "1 行目", "1行にまとめ")
+	mustContain(t, r, "A", "1行目", "1つだけ")
 	if len(e) != 1 {
 		t.Fatalf("余計な違反: %v", e)
 	}
@@ -113,7 +113,7 @@ func TestFBCFG03_自己参照は長さ1の輪(t *testing.T) {
 	if !ok {
 		t.Fatalf("fallback が箇所でない: %v", e)
 	}
-	mustContain(t, r, "A→A", "輪", "別のシーン")
+	mustContain(t, r, "同じ", "別のシーン")
 	if len(e) != 1 {
 		t.Fatalf("余計な違反: %v", e)
 	}
@@ -128,7 +128,7 @@ func TestFBCFG04_多段の輪(t *testing.T) {
 	if !ok {
 		t.Fatalf("該当項目が違う: %v", e)
 	}
-	mustContain(t, r, "A→D→B→A", "輪", "切")
+	mustContain(t, r, "A→D→B→A", "たどる", "削除")
 	// 輪に入る尾（尾の行は輪の違反でない）
 	e = fieldErr(t, fb(SceneFallback{"X", "A"}, SceneFallback{"A", "D"}, SceneFallback{"D", "A"}))
 	if len(e) != 1 {
@@ -145,7 +145,7 @@ func TestFBCFG05_sceneに待機シーンは不正(t *testing.T) {
 	if !ok {
 		t.Fatalf("scene が箇所でない: %v", e)
 	}
-	mustContain(t, r, "Standby", "待機シーン", "普通のシーン")
+	mustContain(t, r, "Standby", "待機シーン", "別のシーン")
 	if len(e) != 1 {
 		t.Fatalf("余計な違反: %v", e)
 	}
@@ -166,7 +166,7 @@ func TestFBCFG07_空の名前は項目ごとに不正で空白だけとは区別
 		if r, ok := e[f]; !ok {
 			t.Errorf("%s がない: %v", f, e)
 		} else {
-			mustContain(t, r, "空")
+			mustContain(t, r, "選んでください")
 		}
 	}
 	if len(e) != 4 {

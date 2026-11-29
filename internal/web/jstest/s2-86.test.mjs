@@ -245,8 +245,8 @@ test('"Send to" button on the status page names the destination and goes to the 
 
 test('the Japanese warning of a missing media source has no space between the name and "の"',()=>{
  const ja=locale('ja').messages,en=locale('en').messages;
- assert.equal(ja['obs.source_missing'],'{name}のメディアソースが OBS に見つかりません。');
- assert.equal(en['obs.source_missing'],'The media source for {name} is missing in OBS.');
+ assert.equal(ja['obs.source_missing'],'{name}のメディアソースが OBS に見つかりません。カメラのページの OBS 用 URL で、メディアソースを作ってください。');
+ assert.equal(en['obs.source_missing'],'The media source for {name} is missing in OBS. Create it with the OBS URL on the Cameras page.');
 });
 
 test('warnings are shown one to a line on the destination area',()=>{

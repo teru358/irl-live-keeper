@@ -409,6 +409,22 @@ type generationError struct {
 func (e *generationError) Error() string { return e.err.Error() }
 func (e *generationError) Unwrap() error { return e.err }
 
+// maskMsg masks the secrets in the text values of a message (and of the messages inside it).
+func maskMsg(m *redact.Masker, msg i18n.Msg) i18n.Msg {
+	out := i18n.Msg{Code: msg.Code, Values: make(map[string]any, len(msg.Values))}
+	for k, v := range msg.Values {
+		switch x := v.(type) {
+		case string:
+			out.Values[k] = m.Mask(x)
+		case i18n.Msg:
+			out.Values[k] = maskMsg(m, x)
+		default:
+			out.Values[k] = v
+		}
+	}
+	return out
+}
+
 // createGeneration は途中の世代を公開せず、全段の成功後に反映する。
 func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	base, stdout, initErr := a.opts.BaseDir, a.opts.Stdout, a.initErr
@@ -425,11 +441,12 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 		message := i18n.New("console.config_load")
 		var validation *config.ValidationError
 		if errors.As(err, &validation) {
-			lines := make([]string, len(validation.Fields))
+			// Each wrong field is a message of its own, so that the screen and the start-up output read it in the language of the app.
+			lines := make([]i18n.Msg, len(validation.Fields))
 			for i, field := range validation.Fields {
-				lines[i] = field.Field + ": " + loadMasker.Mask(i18n.Render(i18n.EN, field.Message))
+				lines[i] = i18n.Msg{Code: "console.config_line", Values: map[string]any{"field": field.Field, "message": maskMsg(loadMasker, field.Message)}}
 			}
-			message = i18n.New("console.config_invalid", "details", strings.Join(lines, "\n  - "))
+			message = i18n.Msg{Code: "console.config_invalid", Values: map[string]any{"details": lines}}
 		}
 		// 窓と管理ページの理由は本体の言語で（ログ用の英語は Error()）
 		a.setApply(Apply{State: ApplyFailed, Kind: kind, Reason: loadMasker.Mask(i18n.Render(a.consoleLang, message))})

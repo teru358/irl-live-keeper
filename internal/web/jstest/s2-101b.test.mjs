@@ -55,11 +55,11 @@ test('the lines under the button: what pressing does; 「復帰」 names the sce
  assert.match(standbyControl(status({owner:'auto'}),tja).hint,/最後にいたカメラのシーンを戻り先として覚えて、待機のまま止めます/);
  assert.ok(!standbyControl(status(),tja).hint.includes('最後にいた'));
  assert.match(standbyControl(status(),tja).hint,/回線が戻っても自動では戻りません/);
- assert.equal(standbyControl(status({owner:'manual',ret:'シーン2'}),tja).hint,'シーン2 に戻ります。');
- assert.equal(standbyControl(status({owner:'manual',ret:'Scene 2'}),ten).hint,'Returns to Scene 2.');
+ assert.equal(standbyControl(status({owner:'manual',ret:'シーン2'}),tja).hint,'「シーン2」に戻ります。');
+ assert.equal(standbyControl(status({owner:'manual',ret:'Scene 2'}),ten).hint,'Returns to "Scene 2".');
  assert.equal(standbyControl(status({owner:'manual',ret:null}),tja).hint,'');
  // a name that has $& in it is written as it is
- assert.equal(standbyControl(status({owner:'manual',ret:'a$&b'}),tja).hint,'a$&b に戻ります。');
+ assert.equal(standbyControl(status({owner:'manual',ret:'a$&b'}),tja).hint,'「a$&b」に戻ります。');
 });
 
 // ---- after a press: the button follows the status ----

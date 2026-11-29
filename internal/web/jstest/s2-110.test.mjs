@@ -31,7 +31,7 @@ test('the guide is drawn on top of the status page (outside the tabs of a narrow
  assert.match(rule('.obs-guide'),/display: flex/);
 });
 test('the words of the guide: ja and en, with the names of the menu of OBS in ja; the password is not named by a value',()=>{
- assert.equal(ui.ja.obs_guide,'OBS につながっていません。OBS の［ツール］→［WebSocket サーバー設定］で WebSocket を有効にし、そのパスワードを設定の「OBS」に入れてください。');
+ assert.equal(ui.ja.obs_guide,'OBS につながっていません。OBS の「ツール」→「WebSocket サーバー設定」で WebSocket を有効にし、そのパスワードを設定の「OBS」に入れてください。');
  assert.match(ui.en.obs_guide,/^Not connected to OBS\. In OBS, open Tools > WebSocket Server Settings/);
  assert.equal(ui.ja.scenes_open_settings,'OBS の設定を開く');
 });
@@ -47,10 +47,10 @@ test('scene field: disabled while OBS is not connected, a select while it is; th
  assert.equal(sceneFieldMode(false),'disabled');
  assert.equal(sceneFieldMode(true),'select');
  const t=key=>ui.ja[key];
- assert.equal(sceneOfflineNote(t,'待機'),'OBS につなぐと選べます（今の値: 待機）');
+ assert.equal(sceneOfflineNote(t,'待機'),'OBS につなぐと選べます（現在値: 待機）');
  assert.equal(sceneOfflineNote(t,''),'OBS につなぐと選べます');
  assert.equal(sceneOfflineNote(key=>ui.en[key],'Standby'),'You can choose once OBS is connected (current value: Standby)');
- assert.equal(sceneOfflineNote(t,'$&名'),'OBS につなぐと選べます（今の値: $&名）','a value with $ is not a replacement pattern');
+ assert.equal(sceneOfflineNote(t,'$&名'),'OBS につなぐと選べます（現在値: $&名）','a value with $ is not a replacement pattern');
 });
 test('scene field: an empty disabled select with the note under it; the value of the draft is not touched; no typed input any more',()=>{
  assert.match(settings,/offline=scene&&sceneFieldMode\(s\.obs\)==='disabled',listed=scene&&!offline/);
@@ -60,7 +60,7 @@ test('scene field: an empty disabled select with the note under it; the value of
  assert.match(settings,/<small class="settings-help scene-offline" id=\$\{id\+'-note'\}>\$\{sceneOfflineNote\(t,value\)\}<\/small>/);
  assert.ok(!settings.includes('settings_disconnected'));
  assert.ok(!('settings_disconnected' in ui.ja)&&!('settings_disconnected' in ui.en),'the key that is not used is deleted');
- assert.equal(ui.ja.settings_scene_offline_value,'OBS につなぐと選べます（今の値: {value}）');
+ assert.equal(ui.ja.settings_scene_offline_value,'OBS につなぐと選べます（現在値: {value}）');
  assert.ok(ui.en.settings_scene_offline&&ui.en.settings_scene_offline_value.includes('{value}'));
 });
 test('scene field: the add button of the fallbacks is off while OBS is not connected (a row could not be filled)',()=>{
@@ -114,7 +114,7 @@ test('show all: out of the operations, a small text button under the 「状態�
  const body=rule('.btn-text');
  assert.match(body,/min-height: var\(--h-tap\)/,'44px is kept');
  assert.match(body,/border: 0/);assert.match(body,/background: transparent/);
- assert.equal(ui.ja.show_all,'隠したカメラの映像をすべて戻す');
+ assert.equal(ui.ja.show_all,'非表示にしたカメラの映像をすべて戻す');
  // the error of it is told under the button (the operations are on another tab of a narrow screen)
  assert.match(main,/s\.noticePlace==='details'&&s\.notice\?html`<p class="warn" role="alert">\$\{s\.notice\}<\/p>`:''/);
  // the operations keep their order, so the buttons do not move when the notices come (S2-103a)

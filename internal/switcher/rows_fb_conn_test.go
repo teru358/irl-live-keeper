@@ -198,7 +198,7 @@ func TestFBSC11(t *testing.T) {
 			t.Fatalf("SceneEpoch %d→%d", e, h.m.st.SceneEpoch)
 		}
 		le := h.m.Snapshot().LastError
-		if le == nil || !strings.HasPrefix(le.Msg, "待機 ON の前に送った戻りの切替が届いたため、"+nameOf(camera)+" に戻りました。") {
+		if le == nil || !strings.HasPrefix(le.Msg, "「待機へ切替」の前に送った戻りの切替が届いたため、「"+nameOf(camera)+"」に戻りました。") {
 			t.Fatalf("last_error = %+v", le)
 		}
 		h.outP(h.tick(20000), "")
@@ -408,7 +408,7 @@ func TestFBSC11StaleConfig(t *testing.T) {
 	h.wantScene(camera)
 	h.wantOwner(OwnerNone, "")
 	le := h.m.Snapshot().LastError
-	if le == nil || !strings.HasPrefix(le.Msg, "待機 ON の前に送った戻りの切替が届いたため、") {
+	if le == nil || !strings.HasPrefix(le.Msg, "「待機へ切替」の前に送った戻りの切替が届いたため、") {
 		t.Fatalf("last_error = %+v", le)
 	}
 }
