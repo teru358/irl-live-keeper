@@ -161,6 +161,7 @@
 | S2-111 | 待機シーンの初期値、メディアソースの照合、OBS の設定を開く | S2-110 | spec v0.55 の14章「v0.55 の決め」、core の spec v2.19（`obs.standby_scene` の空）、カメラの spec v0.25（照合で資格情報も見る） | Go: 設定の検査、初回の生成、空の待機シーンの切替の動き（OBS にないときと同じ）、照合の表（資格情報が同じ・違う・ない・符号化）、warnings。Node: 選ぶ欄の空、ボタン。chromium-devtools: 写し | **済み**（レビュー Codex sol 6回で、URL の書き換えの印を作り直した。spec v0.56〜v0.58 の7章）
 | S2-112a | 文言の直し | S2-111 | spec v0.60 の14章「v0.60 の決め」の文言と、総点検 `docs/superpowers/plans/2026-11-29-wording-audit.md` の「直したい」「できれば」（config.yaml のひな形のコメントは S2-112b） | 文の表の試験、Node・Go: 直した所。chromium-devtools: 写し | **済み**（文の表を通らない文〔Go の誤りの英語など〕はチケット wording-outside-table）
 | S2-112b | config.yaml のコメントと控えの置き場 | S2-111 | spec v0.60 の「config.yaml にコメントを書かない」「設定の控え」 | Go: 初回の生成（コメントなし）、控えの置き場と前の版の控えの移し、元に戻す。Node: 保存の確認の窓にコメントの文が出ないこと | **済み**
+| S2-113 | ソースの画面の見直し（α1 のあと） | S2-112b | spec v0.61 の「v0.61 の決め」 | Go: 名前のない作成で本体が `src-` と6文字の `name` を決める（重なれば引き直す）、表示名が空なら 422 の欄の誤り、`simulate` の `values` は 400。Node: URL 用の名前・ひな形・「値を自分で書く」・編集だけ / プレビューだけ・絞り込みが出ないこと、覚えた「編集だけ」を分割として読むこと |
 | S2-96 | α版 v0.1.0-alpha.1 の準備 | S2-107、Z-11 | 版の番号を本体に埋める（ビルドで ldflags、`--version`、小さな窓、管理ページの下）。README（ja・en）を今の機能に書き直す（「開発中」の印の整理、第2段階の機能、LAN の中継 PC、配信の記録は後回し）。THIRD_PARTY_NOTICES の確かめ。Windows の zip（exe、MediaMTX v1.21.4 の公式の配布物をチェックサムで照らして改変せず同梱、`licenses/MediaMTX-LICENSE.txt`、README、LICENSE、THIRD_PARTY_NOTICES）と Linux の版を作るスクリプト。タグ `v0.1.0-alpha.1` と GitHub の Release は、出す前にユーザーに確認する | `--version` の試験、zip の中身の一覧、Windows で zip を展開して起動できること | **済み**（2026-11-29。タグ v0.1.0-alpha.1〔aa910c6〕、GitHub の Release〔プレリリース〕に zip・tar.gz・SHA256SUMS。ユーザーの許しを得て出した）
 
 ## 進める順序
@@ -262,3 +263,4 @@
 | 2026-11-29 | v1.49 | S2-112b を済みにした | S2-112b の結果 | この版の commit |
 | 2026-11-29 | v1.50 | S2-112a を済みにした | S2-112a の結果 | この版の commit |
 | 2026-11-29 | v1.51 | S2-96 を済みにした（α版 v0.1.0-alpha.1 を出した） | ユーザーの許し | この版の commit |
+| 2026-12-04 | v1.52 | S2-113（ソースの画面の見直し）を足した | 2026-12-04 のユーザーの見直し（spec v0.61） | この版の commit |
