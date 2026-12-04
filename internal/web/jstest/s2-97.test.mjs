@@ -74,7 +74,7 @@ test('typing in a field takes back the error of that field only; a new edit star
 
 test('sources.js: a failed save puts the error beside its field and moves the focus there; the preview error is not the name error',()=>{
  const src=read('app/sources.js');
- assert.match(src,/catch\(e\)\{let key='';update\(x=>\{key=saveFailed\(x,e\);\}\);if\(key\)setTimeout\(\(\)=>root\.querySelector\('\[name="source-'\+key\+'"\]'\)\?\.focus\(\),0\);\}/);
+ assert.match(src,/catch\(e\)\{if\(started!==generation\)return;let key='';update\(x=>\{key=saveFailed\(x,e\);\}\);if\(key\)setTimeout\(\(\)=>root\.querySelector\('\[name="source-'\+key\+'"\]'\)\?\.focus\(\),0\);\}/);
  assert.match(src,/const field=\(s,key,type='text'\)=>sourceField\(/);
  assert.match(src,/clearFieldError\(x,k\)/);
  // the save starts by taking back the old field errors

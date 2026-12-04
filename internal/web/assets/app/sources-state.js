@@ -12,6 +12,13 @@ export function applySaved(state,snapshot,answer,notice){
  if(state.draft)state.draft.name=name;
  state.fresh=false;state.editorNotice=notice;
 }
+// The answer of a save belongs to the editor that sent it. When the editor was closed and another one opened meanwhile (the generation changed),
+// the answer must not touch the draft, the base or fresh of the new editor. Returns whether it was applied.
+export function saveFinished(state,started,current,snapshot,answer,notice){
+ if(started!==current)return false;
+ applySaved(state,snapshot,answer,notice);
+ return true;
+}
 export const dirty=(draft,base)=>JSON.stringify(draft)!==JSON.stringify(base);
 export const previewRequest=(draft,names,simulate)=>({...draft?{source:draft}:{names},simulate});
 export const valueText=name=>'{'+name+'}';
@@ -77,7 +84,7 @@ export function deleteParts(item,list,t){
 // The list rows carry the camera ids of the body; a saved source does not, so the draft drops them.
 export const sourceDraft=source=>{const {cameras,...draft}=source;return structuredClone(draft);};
 export function clearEditor(state){
- state.draft=null;state.base=null;state.preview=null;state.warnings=[];
+ state.draft=null;state.base=null;state.busy=false;state.preview=null;state.warnings=[];
  state.valueGroups=[];state.valuesOpen=false;state.valuesError='';
  state.previewError='';state.editorError='';state.fieldErrors={};state.editorNotice='';state.diagnostics=[];
 }
