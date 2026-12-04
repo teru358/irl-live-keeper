@@ -55,7 +55,7 @@ test('"restart" says the restart was accepted, saving still says saved',async()=
 test('a value row label holds the name, the meaning and the current value (— when undefined)',()=>{
  const groups=[{kind:'obs',values:[{name:'obs.fps',text:'60.0'},{name:'obs.scene'}]}];
  const text=key=>({src_value_obs_fps:'fps',src_value_obs_scene:'scene',src_values_obs:'OBS'}[key]||key);
- const rows=sourceValueGroups(groups,'',key=>key.replace(/\./g,'_')).flatMap(g=>g.values);
+ const rows=sourceValueGroups(groups,key=>key.replace(/\./g,'_')).flatMap(g=>g.values);
  assert.equal(rows[0].label,'obs.fps: src_value_obs_fps: 60.0');
  assert.equal(rows[1].label,'obs.scene: src_value_obs_scene: —');
  assert.ok(text);

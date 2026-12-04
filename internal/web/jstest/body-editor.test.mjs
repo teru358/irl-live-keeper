@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {templateCompletion,bodyCompletion,styleStart} from '../assets/app/template-lexer.js';
 import {tokenizeTemplate} from './tokens.mjs';
 const insideStyle=prefix=>styleStart(prefix)>=0;
-import {sourceTemplates,templateBody,bodyAssetInsertion,fileAccept} from '../assets/app/source-body.js';
+import {newSourceBody,bodyAssetInsertion,fileAccept} from '../assets/app/source-body.js';
 test('HTML attributes and template precedence',()=>{
  const ts=tokenizeTemplate('<span class="{if cam1.kbps < 8}low{end}">文字</span>');
  assert.ok(ts.some(t=>t.text==='span'&&t.style==='tagName'));
@@ -25,12 +25,10 @@ test('completion values and usable nested paths',()=>{
  assert.deepEqual(bodyCompletion('{cam',['cam1.kbps'],files).options.map(x=>x.label),['cam1.kbps']);
  assert.deepEqual(bodyCompletion('<img src="/source/files/a/',[],files).options.map(x=>x.label),['a/b.png']);
 });
-test('four templates use lowest numeric camera id or retain cam1',()=>{
- assert.equal(sourceTemplates.length,4);
- for(let i=0;i<4;i++){
-  assert.ok(templateBody(i,[{id:'cam8'},{id:'cam2'}]).includes('cam2.'));
-  assert.ok(templateBody(i,[]).includes('cam1.'));
- }
+test('the body of a new source is the one text line, with the lowest numeric camera id or cam1',()=>{
+ assert.equal(newSourceBody([{id:'cam8'},{id:'cam2'}]),'<span>{cam2.kbps} kbps</span>');
+ assert.equal(newSourceBody([]),'<span>{cam1.kbps} kbps</span>');
+ assert.equal(newSourceBody(),'<span>{cam1.kbps} kbps</span>');
 });
 test('asset insertion uses cursor context and preserves nested paths',()=>{
  assert.equal(bodyAssetInsertion('<style>.x { background: ',{from:25,to:25},true,'a/b.png').insert,'url("/source/files/a/b.png")');

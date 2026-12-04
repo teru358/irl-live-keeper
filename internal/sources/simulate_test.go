@@ -301,26 +301,11 @@ func TestSimulationFreezesSimulatedValues(t *testing.T) {
 	}
 }
 
-func TestSimulationFreeValuesLayered(t *testing.T) {
-	s := simSnapshot(true, "monitored", true)
+func TestSimulationAllActualKeepsActualValues(t *testing.T) {
 	now := time.Unix(1000, 0)
-	// 軸がすべて実際なら、実際の値の上に重ねる。
-	v, err := (Simulation{Values: map[string]any{"cam1.kbps": float64(123), "obs.scene": nil}}).Apply(s, now, nil)
-	if err != nil || v["cam1.kbps"].Number != 123 || v["obs.scene"].Defined || v["cam2.state"].String != "DOWN" || !v["obs.connected"].Bool {
-		t.Fatal(v, err)
-	}
 	d, _ := (Simulation{}).Apply(simSnapshot(false, "", false), now, nil)
 	if d["obs.connected"].Bool || d["obs.fps"].Defined {
 		t.Fatal("all actual must keep actual connected / fps")
-	}
-	d, _ = (Simulation{Values: map[string]any{"cam1.kbps": float64(1)}}).Apply(simSnapshot(false, "", false), now, nil)
-	if d["obs.connected"].Bool {
-		t.Fatal("free values alone must not touch connected")
-	}
-	// 軸の値の上に重ねる（軸の値より自由が勝つ）。
-	v, err = (Simulation{Line: "DOWN", Stream: "offline", Values: map[string]any{"cam1.kbps": float64(777), "cam2.state": "LOW", "stream.kbps": float64(5)}}).Apply(s, now, nil)
-	if err != nil || v["cam1.kbps"].Number != 777 || v["cam2.state"].String != "LOW" || v["cam2.kbps"].Number != 0 || v["cam1.state"].String != "DOWN" || v["stream.kbps"].Number != 5 || v["stream.elapsed"].Defined {
-		t.Fatal(v, err)
 	}
 }
 
@@ -328,9 +313,6 @@ func TestSimulationRejectsInvalid(t *testing.T) {
 	s := simSnapshot(true, "monitored", true)
 	for _, sim := range []Simulation{
 		{Line: "bad"}, {Line: "ok"}, {Line: "none"}, {Standby: "OK"}, {Standby: "standby"}, {Stream: "online"}, {Stream: "Streaming"},
-		{Values: map[string]any{"secret": true}}, {Values: map[string]any{"cam1.kbps": "bad"}}, {Values: map[string]any{"now": 1.0}},
-		{Line: "OK", Values: map[string]any{"obs.streaming": 1.0}},
-		{Values: map[string]any{"camera.kbps": float64(1)}}, {Values: map[string]any{"camera.cam1.kbps": float64(1)}},
 	} {
 		if _, err := sim.Apply(s, time.Now(), nil); err == nil {
 			t.Errorf("accepted %+v", sim)
@@ -341,27 +323,24 @@ func TestSimulationRejectsInvalid(t *testing.T) {
 			t.Errorf("%+v must be actual", sim)
 		}
 	}
-	for _, sim := range []Simulation{{Line: "OK"}, {Standby: "none"}, {Stream: "offline"}, {Values: map[string]any{"cam1.kbps": 1.0}}} {
+	for _, sim := range []Simulation{{Line: "OK"}, {Standby: "none"}, {Stream: "offline"}} {
 		if sim.IsActual() {
 			t.Errorf("%+v must not be actual", sim)
 		}
 	}
-	if (Simulation{Values: map[string]any{}}).IsActual() != true {
-		t.Error("empty values")
-	}
 }
 
 func TestSimulationSameChoices(t *testing.T) {
-	a := Simulation{Line: "OK", Values: map[string]any{"cam1.kbps": 1.0}}
-	if !a.SameChoices(Simulation{Line: "OK", Standby: "actual", Values: map[string]any{"cam1.kbps": 2.0}}) {
-		t.Error("values must not count")
+	a := Simulation{Line: "OK"}
+	if !a.SameChoices(Simulation{Line: "OK", Standby: "actual"}) {
+		t.Error("actual and empty must be the same")
 	}
-	if a.SameChoices(Simulation{Line: "OK"}) || a.SameChoices(Simulation{Line: "LOW", Values: a.Values}) {
+	if a.SameChoices(Simulation{}) || a.SameChoices(Simulation{Line: "LOW"}) {
 		t.Error("choices must count")
 	}
-	for _, f := range (Simulation{Values: map[string]any{"obs.scene": "secret-value"}}).LogFields() {
-		if f == "secret-value" {
-			t.Error("values in log")
+	for _, f := range a.LogFields() {
+		if f == "free" {
+			t.Error("free is gone")
 		}
 	}
 }

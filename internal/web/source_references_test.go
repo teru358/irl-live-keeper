@@ -180,7 +180,7 @@ func TestAssetUsageIncludesASourceThatNeedsRepair(t *testing.T) {
 func TestMissingAssetCanBeSavedAndPreviewWarns(t *testing.T) {
 	b, dir := refBackend(t)
 	writeTestFile(t, filepath.Join(dir, "source-files"), "here.png", pngBytes(t))
-	src := testSource("pic", "", "<img src=\"/source/files/here.png\"><img src=\"/source/files/d/gone.png\">")
+	src := testSource("pic", "絵", "<img src=\"/source/files/here.png\"><img src=\"/source/files/d/gone.png\">")
 	w := apiCall(b, nil, "POST", "/api/sources", src)
 	if w.Code != 201 {
 		t.Fatalf("a body with a missing asset was not saved: %d %s", w.Code, w.Body.String())
@@ -369,7 +369,14 @@ func TestPreviewDoesNotRefuseBadNames(t *testing.T) {
 			t.Fatalf("name %q: %d %s", name, w.Code, w.Body.String())
 		}
 		// Saving still says why the name is wrong.
-		w = apiCall(b, nil, "POST", "/api/sources", map[string]any{"name": name, "body": "<b>x</b>", "obs_width": 800, "obs_height": 200})
+		w = apiCall(b, nil, "POST", "/api/sources", map[string]any{"name": name, "title": "t", "body": "<b>x</b>", "obs_width": 800, "obs_height": 200})
+		if name == "" {
+			// 名前を送らないときは本体が決める。
+			if w.Code != 201 {
+				t.Fatalf("an empty name must be generated: %d %s", w.Code, w.Body.String())
+			}
+			continue
+		}
 		if w.Code != 422 {
 			t.Fatalf("name %q was saved: %d %s", name, w.Code, w.Body.String())
 		}

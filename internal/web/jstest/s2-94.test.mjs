@@ -196,8 +196,8 @@ test('the error of the login is in the card above the button, tied to the fields
  const sources=read('app/sources.js');
  assert.ok(sources.indexOf('id="source-body-label">')<sources.indexOf('class="warn source-edit-error" role="alert">${s.editorError||s.previewError}')&&sources.indexOf('class="warn source-edit-error"')<sources.indexOf('id="source-body" class="source-body"'));
  assert.ok(!sources.includes('<p role="alert">${s.editorError||s.previewError}</p>'));
- // with the preview only, the error is still read
- assert.ok(flat.includes('.source-workspace.previewonly>.source-edit>:not(.source-edit-error){display:none;}')||flat.includes('.source-workspace.previewonly>.source-edit>:not(.source-edit-error){display:none}'));
+ // the editor is always split: no rule hides the editor or the preview
+ assert.ok(!flat.includes('previewonly')&&!flat.includes('editonly'));
 });
 
 // ---- the preview and the editor ----

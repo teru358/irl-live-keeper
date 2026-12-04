@@ -24,7 +24,7 @@ func TestEverySourceValueHasMeaning(t *testing.T) {
 				t.Errorf("%s missing meaning for %s (key %s)", lang, name, keyName)
 			}
 		}
-		for _, key := range []string{"src_values", "src_values_filter", "src_values_filter_hint", "src_values_empty", "src_values_test", "src_values_camera", "src_values_standby", "src_values_obs", "src_values_stream", "src_values_other"} {
+		for _, key := range []string{"src_values", "src_values_empty", "src_values_test", "src_values_camera", "src_values_standby", "src_values_obs", "src_values_stream", "src_values_other"} {
 			if ui[key] == "" {
 				t.Errorf("%s missing %s", lang, key)
 			}

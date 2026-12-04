@@ -260,7 +260,7 @@ test('details headings, switches, segmented buttons, the menu button and the eye
  assert.match(rule('.menu-btn'),/min-height:var\(--h-tap\)/);
  assert.match(rule('.password-eye'),/width:44px/);
  assert.match(rule('.password-eye'),/min-height:var\(--h-tap\)/);
- assert.match(rule('.source-obs label, .source-free label'),/min-height:var\(--h-tap\)/);
+ assert.match(rule('.source-obs label'),/min-height:var\(--h-tap\)/);
  assert.ok(!/font-size:12px;padding:6px8px/.test(flat));
 });
 test('the height of the header is one number, used by what sticks under it and by what is scrolled to',()=>{
@@ -278,18 +278,18 @@ test('a switch that cannot be pressed is faint and says so with the cursor',()=>
 
 // ---- the switch 「OBS にも反映」 says why it cannot be pressed ----
 test('the OBS switch: not pressable while streaming, or before a situation of the test is chosen, and each has its reason',()=>{
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'actual',standby:'actual',free:false,custom:''}),{disabled:true,reason:'src_obs_need_test'});
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'bad',standby:'actual',free:false,custom:''}),{disabled:false,reason:''});
- assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',line:'bad',standby:'actual',free:false,custom:''}),{disabled:true,reason:'src_obs_streaming'});
+ assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'actual',standby:'actual'}),{disabled:true,reason:'src_obs_need_test'});
+ assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'bad',standby:'actual'}),{disabled:false,reason:''});
+ assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',line:'bad',standby:'actual'}),{disabled:true,reason:'src_obs_streaming'});
  // already on: it can be turned off
- assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',line:'actual',standby:'actual',free:false,custom:''}),{disabled:false,reason:''});
+ assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',line:'actual',standby:'actual'}),{disabled:false,reason:''});
  assert.equal(ui.ja.src_obs_need_test,'テストの状況を選ぶと、OBS にも反映できます。');
  assert.equal(ui.en.src_obs_need_test,'Choose a test situation to show it in OBS too.');
  for(const key of ['src_obs_need_test','src_obs_streaming','menu_close']){assert.ok(ui.ja[key],key);assert.ok(ui.en[key],key);}
  const sources=read('app/sources.js');
  assert.match(sources,/const state=obsSwitchState\(s\);/);
  assert.match(sources,/\?disabled=\$\{state\.disabled\} aria-describedby=\$\{state\.reason\?'source-obs-reason':nothing\}/);
- assert.match(sources,/state\.reason\?html`<p id="source-obs-reason" class="hint">\$\{t\(state\.reason\)\}<\/p>`:''/);
+ assert.match(sources,/state\.reason\?html`<p id="source-obs-reason" class="hint source-test-reason">\$\{t\(state\.reason\)\}<\/p>`:''/);
 });
 
 // ---- the title and the lines of a confirmation window do not say the same words twice ----

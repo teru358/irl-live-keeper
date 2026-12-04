@@ -10,12 +10,10 @@ import (
 
 // Simulation は表示だけの差し替え（第9章「回線の状況のテスト」）。
 // 3つの軸（回線・待機・配信）は、それぞれ別の値だけを決める。空か "actual" の軸は実際の値のまま。
-// Values は「自由」で、軸で決めた値（軸がすべて実際なら実際の値）の上に重ねる。
 type Simulation struct {
-	Line    string         `json:"line,omitempty"`
-	Standby string         `json:"standby,omitempty"`
-	Stream  string         `json:"stream,omitempty"`
-	Values  map[string]any `json:"values,omitempty"`
+	Line    string `json:"line,omitempty"`
+	Standby string `json:"standby,omitempty"`
+	Stream  string `json:"stream,omitempty"`
 }
 
 const actualChoice = "actual"
@@ -32,23 +30,19 @@ func axisChoice(v string, choices ...string) (string, bool) {
 	return "", false
 }
 
-// IsActual は、すべての軸が実際で、自由の値もないときに true を返す。
+// IsActual は、すべての軸が実際のときに true を返す。
 func (sim Simulation) IsActual() bool {
 	return (sim.Line == "" || sim.Line == actualChoice) && (sim.Standby == "" || sim.Standby == actualChoice) &&
-		(sim.Stream == "" || sim.Stream == actualChoice) && len(sim.Values) == 0
+		(sim.Stream == "" || sim.Stream == actualChoice)
 }
 
-// SameChoices は軸の選びと自由の有無が同じか（ログで状況が変わったかを見るため。値の中身は見ない）。
+// SameChoices は軸の選びが同じか（ログで状況が変わったかを見るため）。
 func (sim Simulation) SameChoices(o Simulation) bool {
-	norm := func(s Simulation) [4]string {
+	norm := func(s Simulation) [3]string {
 		line, _ := axisChoice(s.Line, "OK", "LOW", "DOWN")
 		standby, _ := axisChoice(s.Standby, "none", "auto")
 		stream, _ := axisChoice(s.Stream, "streaming", "offline")
-		free := "no"
-		if len(s.Values) > 0 {
-			free = "yes"
-		}
-		return [4]string{line, standby, stream, free}
+		return [3]string{line, standby, stream}
 	}
 	return norm(sim) == norm(o)
 }
@@ -58,10 +52,10 @@ func (sim Simulation) LogFields() []any {
 	line, _ := axisChoice(sim.Line, "OK", "LOW", "DOWN")
 	standby, _ := axisChoice(sim.Standby, "none", "auto")
 	stream, _ := axisChoice(sim.Stream, "streaming", "offline")
-	return []any{"line", line, "standby", standby, "stream", stream, "free", len(sim.Values) > 0}
+	return []any{"line", line, "standby", standby, "stream", stream}
 }
 
-// Apply は実際の値に軸と自由の差し替えを当てる。s は変えない。
+// Apply は実際の値に軸の差し替えを当てる。s は変えない。
 func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]template.Value) (map[string]template.Value, error) {
 	line, ok1 := axisChoice(sim.Line, "OK", "LOW", "DOWN")
 	standby, ok2 := axisChoice(sim.Standby, "none", "auto")
@@ -103,17 +97,8 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 		return nil
 	}
 	put := func(n string, x any) { _ = set(n, x) }
-	// 自由の値は軸の値の上に重ねる。軸がすべて実際でも、知らない名前や型の違いは誤り。
-	free := func() (map[string]template.Value, error) {
-		for n, x := range sim.Values {
-			if err := set(n, x); err != nil {
-				return nil, err
-			}
-		}
-		return v, nil
-	}
 	if line == actualChoice && standby == actualChoice && stream == actualChoice {
-		return free()
+		return v, nil
 	}
 	put("obs.connected", true)
 	put("obs.fps", float64(60))
@@ -205,7 +190,7 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 			put(n, nil)
 		}
 	}
-	return free()
+	return v, nil
 }
 
 // putText は空の文字を未定義として入れる。

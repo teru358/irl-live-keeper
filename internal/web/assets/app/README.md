@@ -88,7 +88,7 @@ Escape は「いいえ」と同じ。ブラウザの `confirm()` は使わない
 `confirmationDanger`（settings-state.js）は、カメラを消す保存と、配信中に本体を再起動する操作（再起動、再起動して反映の保存、再起動を伴う作り直し）を赤にし、開いたときのフォーカスを「いいえ」に置く。配信していなければ青。警告の行（`settings_stream_warning`）と同じ条件。
 項目の名前と説明は `settingText(t, path, key, suffix)`。ふつうは `setting_<最後の名前>` だが、同じ名前で意味が違う `specificSettings`（obs.port、admin.port、obs.password、admin.password、on_stream_start.enabled）だけは `setting_<パス>` を使う。
 「＊ 保存すると本体が再起動します」は、1ページに1回だけ、項目の並びの下に出す（印は `settings_restart_mark`）。カメラの保存で config.yaml のコメントが消えることは、保存の確認の窓の行で言う。
-ソースの保存の誤りは、理由ごとの鍵（`sources.name_empty`・`name_chars`・`name_long`・`title_long`・`size_range`・`reserved_name`・`duplicate`）で返る。「URL 用の名前」の欄の下に、使える文字と「作ったあとは変えられません」を出す。
+ソースの保存の誤りは、理由ごとの鍵（`sources.title_empty`・`title_long`・`size_range` など）で返る。表示名の誤り（`title_empty`・`title_long`）だけ「表示名」の欄の下に出す。URL に使う `name` は欄にせず、新しく作るときに本体が `src-` と6文字で決める。
 OBS につながっていないとき、状態の画面のシーンの欄は「OBS の設定を開く」を出し、`keeper-settings-group`（設定の区分）と `keeper-navigate` で設定の「OBS」へ移る。
 
 ## 移り方とスマホのメニュー（S2-93）

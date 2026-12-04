@@ -22,7 +22,7 @@ func TestPreviewSimulation(t *testing.T) {
 		path, body string
 		status     int
 		want       string
-	}{{"/api/sources", `{"name":"a","body":"{obs.streaming}"}`, 201, `"ok":true`}, {"/api/sources/preview", `{"names":["a"],"simulate":{"stream":"streaming"}}`, 200, `"a":"true"`}, {"/api/sources/preview", `{"source":{"body":"{obs.streaming}"},"simulate":{"stream":"offline"}}`, 200, `"text":"false"`}, {"/api/sources/preview", `{"source":{"body":"{unknown}"}}`, 200, `"template_error":`}, {"/api/sources/preview", `{"source":{"template":"x"}}`, 400, `"error":`}, {"/api/sources/preview", `{"source":{"body":"x","css":"a{}"}}`, 400, `"error":`}, {"/api/sources/preview", `{"source":{"body":"x","style":{}}}`, 400, `"error":`}, {"/api/sources/preview", `{"names":[],"source":{}}`, 400, `"error":`}} {
+	}{{"/api/sources", `{"title":"t","name":"a","body":"{obs.streaming}"}`, 201, `"ok":true`}, {"/api/sources/preview", `{"names":["a"],"simulate":{"stream":"streaming"}}`, 200, `"a":"true"`}, {"/api/sources/preview", `{"source":{"body":"{obs.streaming}"},"simulate":{"stream":"offline"}}`, 200, `"text":"false"`}, {"/api/sources/preview", `{"source":{"body":"{unknown}"}}`, 200, `"template_error":`}, {"/api/sources/preview", `{"source":{"template":"x"}}`, 400, `"error":`}, {"/api/sources/preview", `{"source":{"body":"x","css":"a{}"}}`, 400, `"error":`}, {"/api/sources/preview", `{"source":{"body":"x","style":{}}}`, 400, `"error":`}, {"/api/sources/preview", `{"names":[],"source":{}}`, 400, `"error":`}} {
 		r := httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body))
 		r.Header.Set(headerName, "1")
 		w := httptest.NewRecorder()
@@ -73,7 +73,7 @@ func TestTestOBSExpiry(t *testing.T) {
 		t.Fatal("not disabled")
 	}
 	for _, kind := range []string{"stream", "obs_connected"} {
-		call("PUT", "/api/sources/test-obs", `{"line":"OK","standby":"none","stream":"streaming","values":{"obs.fps":1}}`, true, 200)
+		call("PUT", "/api/sources/test-obs", `{"line":"OK","standby":"none","stream":"streaming"}`, true, 200)
 		e.stopSimulationEvent(simStream{kind, true})
 		if !e.simulation(time.Now()).IsActual() {
 			t.Fatal(kind)
@@ -107,7 +107,7 @@ func TestTestOBSStreamingRejected(t *testing.T) {
 func TestPublicSimulationOptIn(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
 	api := apiHandler(b, nil)
-	r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(`{"name":"a","body":"{obs.streaming}"}`))
+	r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(`{"title":"t","name":"a","body":"{obs.streaming}"}`))
 	r.Header.Set(headerName, "1")
 	api.ServeHTTP(httptest.NewRecorder(), r)
 	e := NewEvents(b, nil, nil)
@@ -160,12 +160,12 @@ func TestPreviewErrorContracts(t *testing.T) {
 		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"line":"bad"}}`, 422},
 		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"mode":"OK"}}`, 400},
 		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"standby":"standby"}}`, 422},
-		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"values":{"nope":1}}}`, 422},
+		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"values":{"cam1.kbps":1}}}`, 400},
 		{"POST", "/api/sources/preview", `{"source":{},"simulate":{"values":[1]}}`, 400},
 		{"POST", "/api/sources/preview", `{"names":["missing"]}`, 404},
-		{"POST", "/api/sources", `{"name":"a","body":"ok"}`, 201},
-		{"POST", "/api/sources", `{"name":"b","body":"{unknown}"}`, 422},
-		{"PUT", "/api/sources/a", `{"name":"a","body":"{if "}`, 422},
+		{"POST", "/api/sources", `{"title":"t","name":"a","body":"ok"}`, 201},
+		{"POST", "/api/sources", `{"title":"t","name":"b","body":"{unknown}"}`, 422},
+		{"PUT", "/api/sources/a", `{"title":"t","name":"a","body":"{if "}`, 422},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		r.Header.Set(headerName, "1")
@@ -242,8 +242,8 @@ func TestSimulationOperationLogs(t *testing.T) {
 	call("PUT", `{"line":"LOW","standby":"auto"}`)
 	call("DELETE", "")
 	call("DELETE", "")
-	call("PUT", `{"values":{"obs.scene":"secret-value"}}`)
-	call("PUT", `{"values":{"obs.scene":"another-secret"}}`)
+	call("PUT", `{"standby":"auto"}`)
+	call("PUT", `{"standby":"auto"}`)
 	e.mu.Lock()
 	at := e.testOBS.Alive
 	e.mu.Unlock()
@@ -260,16 +260,16 @@ func TestSimulationOperationLogs(t *testing.T) {
 	log.mu.Lock()
 	defer log.mu.Unlock()
 	want := []string{
-		"test obs enabled line=OK standby=actual stream=actual free=false",
-		"test obs enabled line=LOW standby=auto stream=actual free=false",
+		"test obs enabled line=OK standby=actual stream=actual",
+		"test obs enabled line=LOW standby=auto stream=actual",
 		"test obs disabled",
-		"test obs enabled line=actual standby=actual stream=actual free=true",
+		"test obs enabled line=actual standby=auto stream=actual",
 		"test obs stopped reason=timeout",
-		"test obs enabled line=actual standby=actual stream=streaming free=false",
+		"test obs enabled line=actual standby=actual stream=streaming",
 		"test obs stopped reason=stream_started",
-		"test obs enabled line=actual standby=actual stream=streaming free=false",
+		"test obs enabled line=actual standby=actual stream=streaming",
 		"test obs stopped reason=stream_started",
-		"test obs enabled line=DOWN standby=actual stream=actual free=false",
+		"test obs enabled line=DOWN standby=actual stream=actual",
 		"test obs stopped reason=stream_started",
 	}
 	if !reflect.DeepEqual(log.lines, want) {
@@ -292,7 +292,7 @@ func TestTestOBSRequestShape(t *testing.T) {
 	}
 	enabled := func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.testOBS.Enabled }
 	// すべて実際で値もなければ 422（空の本文、空の値、実際の明示）。
-	for _, body := range []string{`{}`, `{"values":{}}`, `{"line":"actual","standby":"actual","stream":"actual"}`, `{"line":"actual","values":{}}`} {
+	for _, body := range []string{`{}`, `{"line":"actual","standby":"actual","stream":"actual"}`} {
 		if got := call("PUT", "/api/sources/test-obs", body); got != 422 || enabled() {
 			t.Errorf("%s: %d enabled=%v", body, got, enabled())
 		}
@@ -303,14 +303,19 @@ func TestTestOBSRequestShape(t *testing.T) {
 			t.Errorf("%s: %d", body, got)
 		}
 	}
-	// 軸の値の誤りと、知らない自由の値は 422。
-	for _, body := range []string{`{"line":"ok"}`, `{"standby":"standby"}`, `{"stream":"offline ","values":{}}`, `{"values":{"password":"x"}}`, `{"line":"OK","values":{"obs.streaming":1}}`} {
+	// 軸の値の誤りは 422。「自由」の values は読まない（400）。
+	for _, body := range []string{`{"line":"ok"}`, `{"standby":"standby"}`, `{"stream":"offline "}`} {
 		if got := call("PUT", "/api/sources/test-obs", body); got != 422 || enabled() {
 			t.Errorf("%s: %d", body, got)
 		}
 	}
-	// 自由だけでも、軸だけでもオンにできる。
-	for _, body := range []string{`{"values":{"obs.fps":1}}`, `{"stream":"offline"}`, `{"line":"LOW","standby":"none","stream":"streaming","values":{"obs.fps":1}}`} {
+	for _, body := range []string{`{"values":{}}`, `{"values":{"obs.fps":1}}`, `{"line":"OK","values":{"obs.streaming":1}}`} {
+		if got := call("PUT", "/api/sources/test-obs", body); got != 400 || enabled() {
+			t.Errorf("%s: %d", body, got)
+		}
+	}
+	// 軸だけでオンにできる。
+	for _, body := range []string{`{"stream":"offline"}`, `{"line":"LOW","standby":"none","stream":"streaming"}`} {
 		if got := call("PUT", "/api/sources/test-obs", body); got != 200 || !enabled() {
 			t.Errorf("%s: %d", body, got)
 		}
@@ -322,7 +327,7 @@ func TestSimulatedPagesFollowAllAxes(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
 	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", Kbps: 777, State: "OK"}}
 	api := apiHandler(b, nil)
-	r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(`{"name":"a","body":"{cam1.state}/{cam1.kbps}/{obs.streaming}"}`))
+	r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(`{"title":"t","name":"a","body":"{cam1.state}/{cam1.kbps}/{obs.streaming}"}`))
 	r.Header.Set(headerName, "1")
 	api.ServeHTTP(httptest.NewRecorder(), r)
 	preview := func(path, body string) string {
@@ -340,8 +345,7 @@ func TestSimulatedPagesFollowAllAxes(t *testing.T) {
 		{`{}`, `OK/777/false`},
 		{`{"line":"LOW"}`, `LOW/600/false`},
 		{`{"stream":"streaming"}`, `OK/777/true`},
-		{`{"line":"DOWN","stream":"streaming","values":{"cam1.kbps":5}}`, `DOWN/5/true`},
-		{`{"values":{"cam1.state":"LOW"}}`, `LOW/777/false`},
+		{`{"line":"DOWN","stream":"streaming"}`, `DOWN/0/true`},
 	} {
 		if got := preview("/api/sources/preview", `{"names":["a"],"simulate":`+tc.sim+`}`); !strings.Contains(got, `"a":"`+tc.want+`"`) {
 			t.Errorf("%s: %s", tc.sim, got)
@@ -357,7 +361,7 @@ func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	h := apiHandler(b, e)
 	put := func() {
 		t.Helper()
-		r := httptest.NewRequest("PUT", "/api/sources/test-obs", strings.NewReader(`{"line":"LOW","standby":"auto","stream":"offline","values":{"obs.fps":1}}`))
+		r := httptest.NewRequest("PUT", "/api/sources/test-obs", strings.NewReader(`{"line":"LOW","standby":"auto","stream":"offline"}`))
 		r.Header.Set(headerName, "1")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -436,9 +440,9 @@ func TestSimulationDoesNotChangeStatus(t *testing.T) {
 			t.Fatal(method, path, w.Code, w.Body.String())
 		}
 	}
-	call("PUT", "/api/sources/test-obs", `{"line":"DOWN","standby":"auto","stream":"streaming","values":{"cam1.kbps":1}}`)
+	call("PUT", "/api/sources/test-obs", `{"line":"DOWN","standby":"auto","stream":"streaming"}`)
 	call("POST", "/api/sources/preview", `{"names":[],"simulate":{"line":"LOW","standby":"none","stream":"offline"}}`)
-	call("POST", "/api/source-values", `{"simulate":{"line":"OK","values":{"cam2.state":"LOW"}}}`)
+	call("POST", "/api/source-values", `{"simulate":{"line":"OK"}}`)
 	e.updateSources(time.Now())
 	if got := status(); got != before {
 		t.Fatalf("status changed:\n%s\n%s", before, got)

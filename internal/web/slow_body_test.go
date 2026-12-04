@@ -43,7 +43,7 @@ func TestSourcesSlowBodyDoesNotHoldStore(t *testing.T) {
 		}
 	})
 	within(t, "別の保存", func() {
-		body := `{"name":"other","body":"x"}`
+		body := `{"title":"t","name":"other","body":"x"}`
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(body))
 		r.Header.Set(headerName, "1")

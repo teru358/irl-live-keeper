@@ -1,14 +1,9 @@
 import {styleStart} from './template-lexer.js';
 export const fileAccept='.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.svg';
-export const sourceTemplates=[
- {key:'plain',body:'<span>{cam1.kbps} kbps</span>'},
- {key:'outline',body:'<style>.text { color: white; -webkit-text-stroke: 1px black; }</style><span class="text">{cam1.kbps} kbps</span>'},
- {key:'background',body:'<style>.box { background: #000a; color: white; padding: 8px; }</style><div class="box">{cam1.name}</div>'},
- {key:'state',body:'<style>.OK { color: lime; } .LOW { color: orange; } .DOWN { color: red; }</style><span class="{cam1.state}">{cam1.state}</span>'},
-];
-export function templateBody(index,cameras=[]){
+// The body a new source starts with: the number of the lowest-numbered camera.
+export function newSourceBody(cameras=[]){
  const first=[...cameras].sort((a,b)=>Number(a.id.slice(3))-Number(b.id.slice(3)))[0]?.id||'cam1';
- return sourceTemplates[index].body.replace(/\bcam1\b/g,first);
+ return '<span>{'+first+'.kbps} kbps</span>';
 }
 const groupRules=new Set(['media','supports','container','layer','scope','document','-moz-document']);
 // Where the end of a piece of CSS is (spec chapter 14, v0.32).

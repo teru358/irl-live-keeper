@@ -49,24 +49,24 @@ func TestSourcesBodyAPI(t *testing.T) {
 	}
 	// Old fields and unknown fields are rejected.
 	for _, extra := range []string{`"template":"x"`, `"css":"a{}"`, `"style":{}`, `"nope":1`} {
-		call("POST", "/api/sources", `{"name":"old","body":"x",`+extra+`}`, 400)
-		call("PUT", "/api/sources/demo", `{"name":"demo","body":"x",`+extra+`}`, 400)
+		call("POST", "/api/sources", `{"title":"t","name":"old","body":"x",`+extra+`}`, 400)
+		call("PUT", "/api/sources/demo", `{"title":"t","name":"demo","body":"x",`+extra+`}`, 400)
 	}
 	// 64 KiB: exactly 65536 bytes is accepted, 65537 is not.
-	call("PUT", "/api/sources/demo", `{"name":"demo","body":"`+strings.Repeat("x", 65536)+`"}`, 200)
-	big := call("PUT", "/api/sources/demo", `{"name":"demo","body":"`+strings.Repeat("x", 65537)+`"}`, 422)
+	call("PUT", "/api/sources/demo", `{"title":"t","name":"demo","body":"`+strings.Repeat("x", 65536)+`"}`, 200)
+	big := call("PUT", "/api/sources/demo", `{"title":"t","name":"demo","body":"`+strings.Repeat("x", 65537)+`"}`, 422)
 	if !strings.Contains(big, "sources.body_too_large") && !strings.Contains(big, "64 KiB") {
 		t.Fatal(big)
 	}
 	// Reserved names.
 	for _, name := range []string{"files", "assets"} {
-		reserved := call("POST", "/api/sources", `{"name":"`+name+`","body":"x"}`, 422)
+		reserved := call("POST", "/api/sources", `{"title":"t","name":"`+name+`","body":"x"}`, 422)
 		if !strings.Contains(reserved, name) || !strings.Contains(reserved, "\"error\"") {
 			t.Fatal(reserved)
 		}
 	}
 	// A broken body is refused on save, and a stored one is reported as needing repair.
-	call("PUT", "/api/sources/demo", `{"name":"demo","body":"{unknown}"}`, 422)
+	call("PUT", "/api/sources/demo", `{"title":"t","name":"demo","body":"{unknown}"}`, 422)
 	if err := os.WriteFile(b.store.Path, []byte("- name: bad\n  body: '{unknown}'\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
