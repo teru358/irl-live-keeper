@@ -2,6 +2,16 @@ import {cameraHeading} from './camera-name.js';
 // The editor is always split; only the direction is kept. A layout stored before with a view mode is read as its direction.
 export function layout(storage){try{const v=JSON.parse(storage.getItem('source-layout'));return {axis:v?.axis==='vertical'?'vertical':'horizontal'};}catch(_){return {axis:'horizontal'};}}
 export function remember(storage,value){try{storage.setItem('source-layout',JSON.stringify(value));}catch(_){}}
+// The path of the save: a new source is POSTed to the collection, a saved one is PUT under its name.
+export const savePath=(fresh,name)=>'sources'+(fresh?'':'/'+encodeURIComponent(name));
+// After a save: what was sent becomes the saved base. A new source gets the name the server decided (the answer of the POST); the name cannot be
+// edited, so it goes into the draft too, even if the draft changed while the answer was awaited.
+export function applySaved(state,snapshot,answer,notice){
+ const name=snapshot.name||answer?.name||'';
+ state.base={...snapshot,name};
+ if(state.draft)state.draft.name=name;
+ state.fresh=false;state.editorNotice=notice;
+}
 export const dirty=(draft,base)=>JSON.stringify(draft)!==JSON.stringify(base);
 export const previewRequest=(draft,names,simulate)=>({...draft?{source:draft}:{names},simulate});
 export const valueText=name=>'{'+name+'}';

@@ -13,7 +13,7 @@ import {copyValue} from './clipboard.js';
 import {loadRules} from './rules.js';
 import {focusHeading} from './navigation.js';
 import {openStream} from './events.js';
-import {createFilesRefresher,layout,remember,dirty,previewRequest,sourceURL,valueText,conditionText,applyPreview,applySourceEvent,deleteParts,clearEditor,visibleLayout,templateDiagnostics,applyCollection,openEditor,testAxes,testInitial,testChoiceKey,simulateOf,testActive,testSignature,brokenError,sourceValueGroups,streamingChanged,testNoticeFor,obsSwitchState,previewRatio} from './sources-state.js';
+import {savePath,applySaved,createFilesRefresher,layout,remember,dirty,previewRequest,sourceURL,valueText,conditionText,applyPreview,applySourceEvent,deleteParts,clearEditor,visibleLayout,templateDiagnostics,applyCollection,openEditor,testAxes,testInitial,testChoiceKey,simulateOf,testActive,testSignature,brokenError,sourceValueGroups,streamingChanged,testNoticeFor,obsSwitchState,previewRatio} from './sources-state.js';
 export function mountSources(t,request,lang){
  const root=document.querySelector('#sources-panel');
  const mobile=window.matchMedia('(max-width:700px)');
@@ -81,7 +81,7 @@ export function mountSources(t,request,lang){
  async function close(){if(draftChanged()&&!await askConfirm(confirmSpec(t,{title:t('src_discard'),lines:[t('confirm_discard_note')],danger:true})))return false;leaveEditor();queueMicrotask(()=>focusHeading(root));return true;}
  const askDelete=(item,opener)=>{const {title,lines}=deleteParts(item,store.get().list,t);return askConfirm(confirmSpec(t,{title,lines,danger:true}),opener);};
  async function open(src){if(!await close())return;update(s=>{s.notice='';openEditor(s,src);if(!src){s.draft.body=newSourceBody(s.settings?.cameras);s.base=structuredClone(s.draft);}});queueMicrotask(()=>focusHeading(root));preview();refreshFiles();}
- async function save(){const s=store.get(),snapshot=structuredClone(s.draft);update(x=>{x.busy=true;x.editorError='';x.fieldErrors={};x.editorNotice='';});try{await request('sources'+(s.fresh?'':'/'+encodeURIComponent(snapshot.name)),snapshot,s.fresh?'POST':'PUT');update(x=>{x.base=snapshot;x.fresh=false;x.editorNotice=t('src_saved');});await load();}catch(e){let key='';update(x=>{key=saveFailed(x,e);});if(key)setTimeout(()=>root.querySelector('[name="source-'+key+'"]')?.focus(),0);}finally{update(x=>{x.busy=false;});}}
+ async function save(){const s=store.get(),snapshot=structuredClone(s.draft);update(x=>{x.busy=true;x.editorError='';x.fieldErrors={};x.editorNotice='';});try{const answer=await request(savePath(s.fresh,snapshot.name),snapshot,s.fresh?'POST':'PUT');update(x=>applySaved(x,snapshot,answer,t('src_saved')));await load();}catch(e){let key='';update(x=>{key=saveFailed(x,e);});if(key)setTimeout(()=>root.querySelector('[name="source-'+key+'"]')?.focus(),0);}finally{update(x=>{x.busy=false;});}}
  async function remove(src,opener){if(!await askDelete(src,opener))return;update(s=>{s.notice='';});try{await request('sources/'+encodeURIComponent(src.name),undefined,'DELETE');await load();}catch(e){fail(e);}}
  async function obs(enabled){update(x=>{x.testNotice='';});try{const d=await request('sources/test-obs',enabled?sim(store.get()):undefined,enabled?'PUT':'DELETE');receive(d);}catch(e){fail(e);}}
  function receive(d){

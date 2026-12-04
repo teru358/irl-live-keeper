@@ -173,7 +173,7 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 		if collection {
 			status = 201
 		}
-		writeJSON(w, status, map[string]bool{"ok": true})
+		writeJSON(w, status, map[string]any{"ok": true, "name": name})
 	}
 }
 

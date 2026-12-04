@@ -23,8 +23,16 @@ func TestSourcesCreateWithoutNameGeneratesOne(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	answers := map[string]bool{}
 	for i := 0; i < 5; i++ {
-		call("POST", "/api/sources", `{"title":"回線","body":"ok"}`, 201)
+		var answer struct {
+			OK   bool
+			Name string
+		}
+		if err := json.Unmarshal([]byte(call("POST", "/api/sources", `{"title":"回線","body":"ok"}`, 201)), &answer); err != nil || !answer.OK || !strings.HasPrefix(answer.Name, "src-") {
+			t.Fatal(err, answer)
+		}
+		answers[answer.Name] = true
 	}
 	var list struct{ Sources []sources.Source }
 	if err := json.Unmarshal([]byte(call("GET", "/api/sources", "", 200)), &list); err != nil || len(list.Sources) != 5 {
@@ -34,6 +42,9 @@ func TestSourcesCreateWithoutNameGeneratesOne(t *testing.T) {
 	for _, src := range list.Sources {
 		if !strings.HasPrefix(src.Name, "src-") || len(src.Name) != 10 || !sources.NamePattern.MatchString(src.Name) || seen[src.Name] || src.Title != "回線" {
 			t.Fatalf("bad source %+v", src)
+		}
+		if !answers[src.Name] {
+			t.Fatalf("the answer of the POST did not carry the name %q", src.Name)
 		}
 		seen[src.Name] = true
 	}
