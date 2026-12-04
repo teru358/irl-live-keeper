@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 13 件。完了分は closed/。
+未完了: 14 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,13 +11,14 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (12)
+## 設計待ち (13)
 
-### 機能 (9)
+### 機能 (10)
 
 | id | 優先 | 起票 | 概要 |
 |---|---|---|---|
 | [source-unknown-name-reason](open/source-unknown-name-reason.md) | 中 | 2026-11-27 | 「直しが要る」と書きかけの誤りに、知らない値の名前を出す |
+| [camera-placeholder-video](open/camera-placeholder-video.md) | 中 | 2026-12-04 | カメラの仮の映像を送り、OBS で配置しやすくする |
 | [ntfy-notify](open/ntfy-notify.md) | 低 | 2026-11-24 | ntfy で回線の悪化と待機の切り替えをスマホに知らせる（検討） |
 | [unused-camera-display](open/unused-camera-display.md) | 低 | 2026-11-25 | 今のコレクションにメディアソースがないカメラを、警告でなく「使っていない」と出す（検討） |
 | [source-font-candidates](open/source-font-candidates.md) | 低 | 2026-11-27 | ソースの本文で、PC に入っているフォント名の候補を出す |
