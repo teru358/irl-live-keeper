@@ -17,7 +17,7 @@ func TestHTMLValidationAPI(t *testing.T) {
 		path, body string
 		status     int
 	}{
-		{"/api/sources", `{"name":"unsafe","body":"<script></script>"}`, 422},
+		{"/api/sources", `{"title":"t","name":"unsafe","body":"<script></script>"}`, 422},
 		{"/api/sources/preview", `{"source":{"body":"<script></script>"}}`, 200},
 	} {
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))

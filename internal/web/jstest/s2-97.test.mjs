@@ -23,53 +23,49 @@ function fakeHTML(){
 const deps=f=>({html:f.html,live:v=>v,nothing:''});
 const draft=(over={})=>({draft:{name:'',title:'',body:'',obs_width:800,obs_height:200,...over},fresh:true,busy:false,fieldErrors:{}});
 
-// ---- 1, 2: the error of the name is under the field, the field says so, and the preview has nothing to do with it ----
-test('the server codes of the name and of the display name belong to their fields; every other error stays the error of the edit',()=>{
- for(const code of ['sources.name_empty','sources.name_chars','sources.name_long','sources.reserved_name','sources.duplicate'])assert.equal(errorField(code),'name',code);
- assert.equal(errorField('sources.title_long'),'title');
- for(const code of ['sources.invalid','sources.size_range','sources.body_too_large','template.unknown',undefined,'api.unreachable'])assert.equal(errorField(code),'',String(code));
+// ---- 1, 2: the error of the display name is under the field, the field says so, and the preview has nothing to do with it ----
+test('the server codes of the display name belong to its field; every other error (the URL name too, which the server decides) stays the error of the edit',()=>{
+ for(const code of ['sources.title_empty','sources.title_long'])assert.equal(errorField(code),'title',code);
+ for(const code of ['sources.name_empty','sources.name_chars','sources.name_long','sources.reserved_name','sources.duplicate','sources.invalid','sources.size_range','sources.body_too_large','template.unknown',undefined,'api.unreachable'])assert.equal(errorField(code),'',String(code));
  const s=draft();
- const e=Object.assign(Error('URL 用の名前に使えるのは、英数字と - と _ だけです。'),{code:'sources.name_chars'});
- assert.equal(saveFailed(s,e),'name');
- assert.deepEqual(s.fieldErrors,{name:e.message});assert.equal(s.editorError??'','');
+ const e=Object.assign(Error('表示名を入れてください。'),{code:'sources.title_empty'});
+ assert.equal(saveFailed(s,e),'title');
+ assert.deepEqual(s.fieldErrors,{title:e.message});assert.equal(s.editorError??'','');
  const other=Object.assign(Error('サイズ'),{code:'sources.size_range'});
  assert.equal(saveFailed(s,other),'');assert.equal(s.editorError,'サイズ');
- // a saved source has no name field: its name error is the error of the edit
+ const dup=Object.assign(Error('同じ名前'),{code:'sources.duplicate'});
+ assert.equal(saveFailed(s,dup),'');assert.equal(s.editorError,'同じ名前');
+ // a saved source has the display name field too
  const saved={...draft(),fresh:false};
- assert.equal(saveFailed(saved,e),'');assert.equal(saved.editorError,e.message);
  const title=Object.assign(Error('表示名が長すぎます。'),{code:'sources.title_long'});
  assert.equal(saveFailed(saved,title),'title');assert.equal(saved.fieldErrors.title,title.message);
 });
 
-test('the name field: the error is right under the field, the field is aria-invalid and points to the error and to the note',()=>{
+test('the display name field: the error is right under the field, the field is aria-invalid and points to the error',()=>{
  const f=fakeHTML();
- const view=(s,key='name')=>f.text(sourceField(deps(f),{s,key,t:tja,onInput(){}}));
+ const view=(s,key='title')=>f.text(sourceField(deps(f),{s,key,t:tja,onInput(){}}));
  const ok=view(draft());
  assert.ok(!ok.includes('aria-invalid=true'));
- assert.match(ok,/aria-describedby=source-name-help /);
- assert.match(ok,/<small id=source-name-error class="warn source-field-error" role="alert"><\/small>/);
- const s={...draft({name:'夕焼け'}),fieldErrors:{name:'URL 用の名前に使えるのは、英数字と - と _ だけです。'}};
+ assert.ok(!ok.includes('aria-describedby=source-'));
+ assert.match(ok,/<small id=source-title-error class="warn source-field-error" role="alert"><\/small>/);
+ const s={...draft({title:''}),fieldErrors:{title:'表示名を入れてください。'}};
  const bad=view(s);
  assert.ok(bad.includes('aria-invalid=true'));
- assert.match(bad,/aria-describedby=source-name-help source-name-error /);
- assert.match(bad,/<small id=source-name-error class="warn source-field-error" role="alert">URL 用の名前に使えるのは/);
- // order: the input, then the error, then the note (the error is the first thing under the field)
- assert.ok(bad.indexOf('<input')<bad.indexOf('<small id=source-name-error')&&bad.indexOf('<small id=source-name-error')<bad.indexOf('<small id="source-name-help"'));
+ assert.match(bad,/aria-describedby=source-title-error /);
+ assert.match(bad,/<small id=source-title-error class="warn source-field-error" role="alert">表示名を入れてください。/);
+ assert.ok(bad.indexOf('<input')<bad.indexOf('<small id=source-title-error'));
  assert.ok(bad.endsWith('</label>'));
- // the display name has the same: an error and no note
- const title={...draft(),fieldErrors:{title:'表示名が長すぎます。'}};
- const t1=view(title,'title');
- assert.ok(t1.includes('aria-invalid=true')&&t1.includes('aria-describedby=source-title-error ')&&t1.includes('id=source-title-error'));
- assert.ok(!view(draft(),'title').includes('aria-invalid=true'));
- assert.equal(fieldErrorID('name'),'source-name-error');
+ assert.equal(fieldErrorID('title'),'source-title-error');
  // a number has no place for an error
  assert.ok(!view(draft(),'obs_width').includes('source-obs_width-error'));
+ // the URL name is not a field any more
+ assert.ok(!view(draft(),'name').includes('source-name-error'));
 });
 
 test('typing in a field takes back the error of that field only; a new edit starts with none',()=>{
- const s={fieldErrors:{name:'a',title:'b'}};
- clearFieldError(s,'name');
- assert.deepEqual(s.fieldErrors,{name:'',title:'b'});
+ const s={fieldErrors:{obs_width:'a',title:'b'}};
+ clearFieldError(s,'obs_width');
+ assert.deepEqual(s.fieldErrors,{obs_width:'',title:'b'});
  const e={fieldErrors:{name:'x'},draft:{},base:{},valueGroups:[]};
  clearEditor(e);assert.deepEqual(e.fieldErrors,{});
  const o={fieldErrors:{name:'x'},defaults:{obs_width:1},broken:{}};
@@ -78,7 +74,7 @@ test('typing in a field takes back the error of that field only; a new edit star
 
 test('sources.js: a failed save puts the error beside its field and moves the focus there; the preview error is not the name error',()=>{
  const src=read('app/sources.js');
- assert.match(src,/catch\(e\)\{let key='';update\(x=>\{key=saveFailed\(x,e\);\}\);if\(key\)setTimeout\(\(\)=>root\.querySelector\('\[name="source-'\+key\+'"\]'\)\?\.focus\(\),0\);\}/);
+ assert.match(src,/catch\(e\)\{if\(started!==generation\)return;let key='';update\(x=>\{key=saveFailed\(x,e\);\}\);if\(key\)setTimeout\(\(\)=>root\.querySelector\('\[name="source-'\+key\+'"\]'\)\?\.focus\(\),0\);\}/);
  assert.match(src,/const field=\(s,key,type='text'\)=>sourceField\(/);
  assert.match(src,/clearFieldError\(x,k\)/);
  // the save starts by taking back the old field errors

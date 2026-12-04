@@ -158,15 +158,13 @@ test('the sources page copies a URL through the same part as the destinations',(
  assert.ok(!/async function copyValue/.test(main));
 });
 
-// ---- Minor 5: an unreadable free JSON ----
-test('an unreadable free JSON is the sentence of the text table, never the browser English',()=>{
- const state={line:'actual',standby:'actual',stream:'actual',free:true,custom:'{'};
- assert.throws(()=>simulateOf(state,t),e=>e.message==='T:src_custom_invalid');
- for(const custom of ['[1]','3','null'])assert.throws(()=>simulateOf({...state,custom},t),e=>e.message==='T:src_custom_invalid',custom);
- assert.deepEqual(simulateOf({...state,custom:'{"cam1.kbps":600}'},t),{values:{'cam1.kbps':600}});
- assert.deepEqual(simulateOf({...state,free:false,custom:'{'},t),{});
- assert.equal(ui.ja.src_custom_invalid,'「値を自分で書く」の内容を JSON のオブジェクトとして読めません。');assert.ok(ui.en.src_custom_invalid);
- assert.match(read('sources.js'),/const sim=s=>simulateOf\(s,t\)/);
+// ---- Minor 5 (was: an unreadable free JSON): there is no free JSON now, so the simulate object never throws ----
+test('the simulate object has the three axes only, and there is no text for a custom JSON any more',()=>{
+ const state={line:'actual',standby:'actual',stream:'actual'};
+ assert.deepEqual(simulateOf(state),{});
+ assert.deepEqual(simulateOf({...state,line:'LOW'}),{line:'LOW'});
+ for(const lang of ['ja','en'])for(const key of ['src_custom','src_custom_hint','src_custom_invalid'])assert.equal(ui[lang][key],undefined,key);
+ assert.match(read('sources.js'),/const sim=s=>simulateOf\(s\)/);
 });
 
 // ---- Minor 6: a failed read has no "not saved" ----

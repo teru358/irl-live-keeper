@@ -52,7 +52,7 @@ func init() { Codes = append(Codes, "api.wrong_password") }
 
 // S2-92: ソースの保存の誤りを理由ごとに分けた。
 func init() {
-	Codes = append(Codes, "sources.name_empty", "sources.name_chars", "sources.name_long", "sources.title_long", "sources.size_range")
+	Codes = append(Codes, "sources.name_empty", "sources.name_chars", "sources.name_long", "sources.title_empty", "sources.title_long", "sources.size_range")
 }
 
 // S2-103a: the name of a camera (spec v0.43).

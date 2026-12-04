@@ -31,13 +31,14 @@ func TestSourceSaveErrorsHaveReasons(t *testing.T) {
 		return decodeBody(t, w)
 	}
 	for _, tc := range []struct{ body, code, ja, en string }{
-		{`{"name":"","title":"x","body":"a"}`, "sources.name_empty", "URL 用の名前を入れてください。", "Enter a URL name."},
-		{`{"name":"日本語","body":"a"}`, "sources.name_chars", "URL 用の名前に使えるのは、英数字と - と _ だけです。", "The URL name can only use letters, digits, - and _."},
-		{`{"name":"my source","body":"a"}`, "sources.name_chars", "", ""},
-		{`{"name":"` + strings.Repeat("a", 33) + `","body":"a"}`, "sources.name_long", "", ""},
-		{`{"name":"demo","obs_width":0,"obs_height":200,"body":"a"}`, "sources.size_range", "", ""},
+		{`{"name":"demo","title":" 　","body":"a"}`, "sources.title_empty", "表示名を入れてください。", "Enter a display name."},
+		{`{"name":"demo","body":"a"}`, "sources.title_empty", "", ""},
+		{`{"title":"t","name":"日本語","body":"a"}`, "sources.name_chars", "URL 用の名前に使えるのは、英数字と - と _ だけです。", "The URL name can only use letters, digits, - and _."},
+		{`{"title":"t","name":"my source","body":"a"}`, "sources.name_chars", "", ""},
+		{`{"title":"t","name":"` + strings.Repeat("a", 33) + `","body":"a"}`, "sources.name_long", "", ""},
+		{`{"title":"t","name":"demo","obs_width":0,"obs_height":200,"body":"a"}`, "sources.size_range", "", ""},
 		{`{"name":"demo","title":"` + strings.Repeat("x", 1025) + `","body":"a"}`, "sources.title_long", "", ""},
-		{`{"name":"files","body":"a"}`, "sources.reserved_name", "「files」は予約されているため、URL 用の名前に使えません。", "\"files\" is reserved and cannot be used as a URL name."},
+		{`{"title":"t","name":"files","body":"a"}`, "sources.reserved_name", "「files」は予約されているため、URL 用の名前に使えません。", "\"files\" is reserved and cannot be used as a URL name."},
 	} {
 		for lang, want := range map[string]string{"ja": tc.ja, "en": tc.en} {
 			got := post(lang, tc.body, 422)
@@ -52,8 +53,8 @@ func TestSourceSaveErrorsHaveReasons(t *testing.T) {
 			}
 		}
 	}
-	post("ja", `{"name":"demo","body":"{cam1.kbps}"}`, 201)
-	if got := post("ja", `{"name":"demo","body":"a"}`, 409); got["code"] != "sources.duplicate" || !strings.Contains(got["error"].(string), "すでにあります") {
+	post("ja", `{"title":"t","name":"demo","body":"{cam1.kbps}"}`, 201)
+	if got := post("ja", `{"title":"t","name":"demo","body":"a"}`, 409); got["code"] != "sources.duplicate" || !strings.Contains(got["error"].(string), "すでにあります") {
 		t.Fatal(got)
 	}
 }
@@ -112,10 +113,10 @@ func TestUIKeysAreUsed(t *testing.T) {
 	for _, dir := range []string{"../gui", "../i18n", "../app", "../web"} {
 		source += readAll(t, dir, "*.go", true)
 	}
-	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "sender_", "theme_", "src_value_", "src_values_", "src_template_", "src_url_", "src_line_", "src_standby_", "src_stream_", "window_"}
+	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "sender_", "theme_", "src_value_", "src_values_", "src_url_", "src_line_", "src_standby_", "src_stream_", "window_"}
 	// 画面が 'settings_'+kind、'settings_'+state、'src_'+欄の名前 などで作る鍵と、本体の小さな窓が状態の値から作る鍵（down）。
 	built := map[string]bool{"settings_added": true, "settings_removed": true, "settings_failed": true, "settings_reverted": true, "standby_kind_auto": true, "standby_kind_manual": true, "settings_added_camera": true, "settings_removed_camera": true, "settings_save": true, "settings_reload": true, "settings_restart": true, "down": true,
-		"src_title": true, "src_name": true, "src_obs_width": true, "src_obs_height": true, "src_editonly": true, "src_previewonly": true, "src_split": true, "src_horizontal": true, "src_vertical": true, "src_line": true, "src_standby": true, "src_stream": true}
+		"src_title": true, "src_obs_width": true, "src_obs_height": true, "src_horizontal": true, "src_vertical": true, "src_line": true, "src_standby": true, "src_stream": true}
 	var unused []string
 	for key := range ja {
 		if built[key] || strings.Contains(source, "'"+key+"'") || strings.Contains(source, "\""+key+"\"") {

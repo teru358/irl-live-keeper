@@ -1,6 +1,24 @@
 import {cameraHeading} from './camera-name.js';
-export function layout(storage){try{const v=JSON.parse(storage.getItem('source-layout'));return {mode:['editonly','previewonly','split'].includes(v?.mode)?v.mode:'split',axis:v?.axis==='vertical'?'vertical':'horizontal'};}catch(_){return {mode:'split',axis:'horizontal'};}}
+// The editor is always split; only the direction is kept. A layout stored before with a view mode is read as its direction.
+export function layout(storage){try{const v=JSON.parse(storage.getItem('source-layout'));return {axis:v?.axis==='vertical'?'vertical':'horizontal'};}catch(_){return {axis:'horizontal'};}}
 export function remember(storage,value){try{storage.setItem('source-layout',JSON.stringify(value));}catch(_){}}
+// The path of the save: a new source is POSTed to the collection, a saved one is PUT under its name.
+export const savePath=(fresh,name)=>'sources'+(fresh?'':'/'+encodeURIComponent(name));
+// After a save: what was sent becomes the saved base. A new source gets the name the server decided (the answer of the POST); the name cannot be
+// edited, so it goes into the draft too, even if the draft changed while the answer was awaited.
+export function applySaved(state,snapshot,answer,notice){
+ const name=snapshot.name||answer?.name||'';
+ state.base={...snapshot,name};
+ if(state.draft)state.draft.name=name;
+ state.fresh=false;state.editorNotice=notice;
+}
+// The answer of a save belongs to the editor that sent it. When the editor was closed and another one opened meanwhile (the generation changed),
+// the answer must not touch the draft, the base or fresh of the new editor. Returns whether it was applied.
+export function saveFinished(state,started,current,snapshot,answer,notice){
+ if(started!==current)return false;
+ applySaved(state,snapshot,answer,notice);
+ return true;
+}
 export const dirty=(draft,base)=>JSON.stringify(draft)!==JSON.stringify(base);
 export const previewRequest=(draft,names,simulate)=>({...draft?{source:draft}:{names},simulate});
 export const valueText=name=>'{'+name+'}';
@@ -18,29 +36,22 @@ export function editorInsertion(doc,selection,hasCursor,text){
  const from=hasCursor?selection.from:doc.length,to=hasCursor?selection.to:doc.length;
  return {from,to,insert:text};
 }
-// 回線の状況のテスト: 3つの軸（回線・待機・配信。どれも実際を持つ）と、軸とは別の「自由」。
+// 回線の状況のテスト: 3つの軸（回線・待機・配信。どれも実際を持つ）。
 export const testAxes={line:['actual','OK','LOW','DOWN'],standby:['actual','none','auto'],stream:['actual','streaming','offline']};
-export const testInitial=()=>({line:'actual',standby:'actual',stream:'actual',free:false,custom:'{}'});
+export const testInitial=()=>({line:'actual',standby:'actual',stream:'actual'});
 export const testChoiceKey=(axis,value)=>value==='actual'?'src_actual':'src_'+axis+'_'+value;
-// 自由の JSON が、値の連想配列として読めればそれを、読めなければ null を返す。
-export function freeValues(text){try{const v=JSON.parse(text);return v&&typeof v==='object'&&!Array.isArray(v)?v:null;}catch(_){return null;}}
 const axisOf=(state,axis)=>state[axis]||'actual';
-// サーバーの simulate の形。実際の軸は省く。自由がオンなら values を足す（読めない JSON は、文の表の文の例外）。
-export function simulateOf(state,t=key=>key){
+// サーバーの simulate の形。実際の軸は省く。
+export function simulateOf(state){
  const sim={};
  for(const axis of Object.keys(testAxes))if(axisOf(state,axis)!=='actual')sim[axis]=state[axis];
- if(state.free){
-  const values=freeValues(state.custom);
-  if(values===null)throw Error(t('src_custom_invalid'));
-  sim.values=values;
- }
  return sim;
 }
-// テスト中か（どれかの軸が実際でないか、自由に値がある）。「OBS にも反映」を使える条件も同じ。
-export const testActive=state=>Object.keys(testAxes).some(axis=>axisOf(state,axis)!=='actual')||(!!state.free&&Object.keys(freeValues(state.custom)||{}).length>0);
-export const testSignature=state=>JSON.stringify([state.line,state.standby,state.stream,state.free,state.custom]);
-// 配信の開始で、すべての軸を実際に戻し、自由も切る。
-export function testReset(state){state.line='actual';state.standby='actual';state.stream='actual';state.free=false;}
+// テスト中か（どれかの軸が実際でないか）。「OBS にも反映」を使える条件も同じ。
+export const testActive=state=>Object.keys(testAxes).some(axis=>axisOf(state,axis)!=='actual');
+export const testSignature=state=>JSON.stringify([state.line,state.standby,state.stream]);
+// 配信の開始で、すべての軸を実際に戻す。
+export function testReset(state){state.line='actual';state.standby='actual';state.stream='actual';}
 // The switch 「OBS にも反映」: it cannot be pressed while streaming, nor before a situation of the test is chosen (unless it is on, to turn it off). The reason is the key of the sentence under it.
 export const obsSwitchState=s=>s.streaming?{disabled:true,reason:'src_obs_streaming'}:(!s.test&&!testActive(s))?{disabled:true,reason:'src_obs_need_test'}:{disabled:false,reason:''};
 // The notice that the OBS test was released stays only while the stream runs (the reason the server keeps outlives the stream).
@@ -73,11 +84,11 @@ export function deleteParts(item,list,t){
 // The list rows carry the camera ids of the body; a saved source does not, so the draft drops them.
 export const sourceDraft=source=>{const {cameras,...draft}=source;return structuredClone(draft);};
 export function clearEditor(state){
- state.draft=null;state.base=null;state.preview=null;state.warnings=[];
- state.valueGroups=[];state.valuesOpen=false;state.valuesFilter='';state.valuesError='';
+ state.draft=null;state.base=null;state.busy=false;state.preview=null;state.warnings=[];
+ state.valueGroups=[];state.valuesOpen=false;state.valuesError='';
  state.previewError='';state.editorError='';state.fieldErrors={};state.editorNotice='';state.diagnostics=[];
 }
-export const visibleLayout=(saved,mobile)=>({axis:mobile?'vertical':saved.axis,showAxis:saved.mode==='split'&&!mobile});
+export const visibleLayout=(saved,mobile)=>({axis:mobile?'vertical':saved.axis,showAxis:!mobile});
 
 export const brokenError=(broken,name)=>Object.hasOwn(broken,name)?broken[name]:null;
 export const templateDiagnostics=error=>error?[{line:error.line,column:error.column,message:error.error}]:[];
@@ -107,8 +118,7 @@ export function createFilesRefresher({request,update,fail}){
 }
 
 // Labels use src_value_<definition name>; camera IDs share cam<n>.* labels.
-export function sourceValueGroups(groups,filter,t){
- const query=filter.toLowerCase();
+export function sourceValueGroups(groups,t){
  return groups.map(group=>{
   const camera=group.kind==='camera'?group.camera:null;
   const key=camera?'camera:'+camera.id:group.kind;
@@ -118,7 +128,7 @@ export function sourceValueGroups(groups,filter,t){
    const meaning=t('src_value_'+name);
    const text=value.text??'—';
    return {...value,meaning,label:value.name+': '+meaning+': '+text,text};
-  }).filter(value=>value.name.toLowerCase().includes(query)||value.meaning.toLowerCase().includes(query));
+  });
   return {key,title,values};
  }).filter(group=>group.values.length);
 }

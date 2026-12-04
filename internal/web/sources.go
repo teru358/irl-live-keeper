@@ -105,6 +105,26 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 			res = errorReply(400, lang, i18n.New("sources.invalid"))
 			return nil, false
 		}
+		// 編集の画面から保存するとき、表示名は必須。新しく作るときの name は本体が決める（名前を送ってきたときは、その名前を今までどおり検べる）。
+		if strings.TrimSpace(v.Title) == "" {
+			res = errorReply(422, lang, i18n.New("sources.title_empty"))
+			return nil, false
+		}
+		if collection && v.Name == "" {
+			generated, genErr := sources.GenerateName(func(n string) bool {
+				for _, old := range list {
+					if old.Name == n {
+						return true
+					}
+				}
+				return false
+			})
+			if genErr != nil {
+				res = errorReply(500, lang, i18n.New("sources.write_failed"))
+				return nil, false
+			}
+			v.Name = generated
+		}
 		if e := v.Validate(b.Snapshot()); e != nil {
 			var te *template.Error
 			if errors.As(e, &te) {
@@ -153,7 +173,7 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 		if collection {
 			status = 201
 		}
-		writeJSON(w, status, map[string]bool{"ok": true})
+		writeJSON(w, status, map[string]any{"ok": true, "name": name})
 	}
 }
 

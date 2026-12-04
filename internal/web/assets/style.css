@@ -280,11 +280,9 @@ body.in-standby .standby-banner { display: block; }
 #sources-panel .seg button { color:var(--ink); }
 #sources-panel .seg button[aria-pressed="true"] { color:var(--bg); }
 .source-test .seg button { font-size:var(--fs-2); padding:var(--s2) var(--s2); }
-.source-obs.settings-field, .source-free.settings-field { margin:0; }
-.source-obs label, .source-free label { display:flex; align-items:center; gap:var(--s2); min-height: var(--h-tap); }
-.source-obs input, .source-free input { margin:0; flex-shrink:0; }
-.source-free-values { flex:1 1 100%; }
-.source-free-values textarea { min-height: calc(var(--h-btn-lg) + var(--s4)); font-family:monospace; }
+.source-obs.settings-field { margin:0; }
+.source-obs label { display:flex; align-items:center; gap:var(--s2); min-height: var(--h-tap); }
+.source-obs input { margin:0; flex-shrink:0; }
 .source-field { display:flex; flex-direction:column; gap:var(--s2); min-width:0; font-size:var(--fs-2); }
 .source-input { display:flex; align-items:center; gap:var(--s2); min-width:0; }
 #sources-panel input:not([type=checkbox]), #sources-panel select, #sources-panel textarea { min-width:0; max-width:100%; padding:var(--s2); background:var(--surface); color:var(--ink); border:1px solid var(--field-line); border-radius:var(--r-sm); font:inherit; }
@@ -296,11 +294,7 @@ body.in-standby .standby-banner { display: block; }
 .source-dirty::before { content:'● '; }
 .source-workspace { display:grid; gap:var(--s4); margin:var(--s4) 0; min-width:0; }
 .source-workspace.horizontal { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-.source-workspace.vertical, .source-workspace.editonly, .source-workspace.previewonly { grid-template-columns:minmax(0,1fr); }
-.source-workspace.editonly > .source-preview { display:none; }
-/* preview only: the editor is not drawn, but an error of the edit is still read (it is by the heading of the body) */
-.source-workspace.previewonly > .source-edit > :not(.source-edit-error) { display:none; }
-.source-workspace.previewonly > .source-edit:not(:has(.source-edit-error:not(:empty))) { display:none; }
+.source-workspace.vertical { grid-template-columns:minmax(0,1fr); }
 .source-edit-error { margin:var(--s2) 0; }
 .source-workspace > .source-preview { align-self:start; }
 .source-edit { min-width:0; }
@@ -422,6 +416,8 @@ h2[tabindex="-1"]:focus{outline:none}
 .source-page-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);margin-bottom:var(--s3)}
 .source-page-head h2{margin:0}
 .source-test-title{flex:0 0 100%;font-weight:700;color:var(--ink)}
+/* the reason the switch cannot be pressed is a line of its own under the row of the three choices and the switch */
+.source-test-reason{flex:0 0 100%;margin:0}
 
 /* S2-98: the safe areas of a phone (a notch at the side in landscape, the home bar at the bottom: viewport-fit=cover in page.html makes env() count). */
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}

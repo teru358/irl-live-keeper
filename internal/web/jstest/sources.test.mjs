@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {layout,remember,dirty,valueText,conditionText,previewRequest,sourceURL} from '../assets/app/sources-state.js';
-test('layout survives storage failure and rejects invalid values',()=>{assert.deepEqual(layout({getItem(){throw Error();}}),{mode:'split',axis:'horizontal'});assert.deepEqual(layout({getItem:()=>'{"mode":"bad","axis":"vertical"}'}),{mode:'split',axis:'vertical'});remember({setItem(){throw Error();}},{});let saved;remember({setItem(k,v){saved=v;}},{mode:'previewonly',axis:'vertical'});assert.equal(layout({getItem:()=>saved}).mode,'previewonly');});
+test('layout survives storage failure and rejects invalid values; a remembered edit-only / preview-only is read as the split of its direction',()=>{assert.deepEqual(layout({getItem(){throw Error();}}),{axis:'horizontal'});assert.deepEqual(layout({getItem:()=>'{"mode":"bad","axis":"vertical"}'}),{axis:'vertical'});remember({setItem(){throw Error();}},{});let saved;remember({setItem(k,v){saved=v;}},{axis:'vertical'});assert.deepEqual(layout({getItem:()=>saved}),{axis:'vertical'});for(const mode of ['editonly','previewonly'])assert.deepEqual(layout({getItem:()=>JSON.stringify({mode,axis:'vertical'})}),{axis:'vertical'},mode);assert.deepEqual(layout({getItem:()=>'{"mode":"previewonly"}'}),{axis:'horizontal'});assert.deepEqual(layout({getItem:()=>null}),{axis:'horizontal'});});
 test('insertions and unsaved changes',()=>{assert.equal(valueText('cam1.kbps'),'{cam1.kbps}');assert.equal(conditionText('cam1.online','x'),'{if cam1.online}x{end}');assert.equal(dirty({body:'a'},{body:'a'}),false);assert.equal(dirty({body:'b'},{body:'a'}),true);});
 test('preview payload distinguishes draft and names',()=>{assert.deepEqual(previewRequest(null,['a'],{}),{names:['a'],simulate:{}});assert.deepEqual(previewRequest({body:'x'},[],{line:'LOW'}),{source:{body:'x'},simulate:{line:'LOW'}});});
 
@@ -42,14 +42,13 @@ test('preview errors belong to editor and clear on success',()=>{
  assert.equal(s.previewError,'bad');assert.equal(s.notice,'kept');assert.equal(s.preview,null);
  state.applyPreview(s,{text:'ok'});assert.equal(s.previewError,'');assert.equal(s.preview.text,'ok');assert.equal(s.editorNotice,'saved');
 });
-test('stream start resets all axes and free without overwriting operation notice; timeout and disabled do not',()=>{
+test('stream start resets all axes without overwriting operation notice; timeout and disabled do not',()=>{
  for(const reason of ['stream_started','timeout','disabled']){
   const reset=reason==='stream_started';
-  const s={test:true,line:'OK',standby:'auto',stream:'offline',free:true,custom:'{"cam1.kbps":1}',texts:{a:'fake'},notice:'kept',testNotice:'',testReason:''};
+  const s={test:true,line:'OK',standby:'auto',stream:'offline',texts:{a:'fake'},notice:'kept',testNotice:'',testReason:''};
   const got=state.applySourceEvent(s,{sources:{a:'real'},test_obs:{enabled:false,reason}},'stopped');
   assert.equal(got,reset);
   for(const [axis,value] of [['line','OK'],['standby','auto'],['stream','offline']])assert.equal(s[axis],reset?'actual':value);
-  assert.equal(s.free,!reset);assert.equal(s.custom,'{"cam1.kbps":1}');
   assert.equal(state.testActive(s),!reset);
   assert.equal(s.texts.a,reset?'real':'fake');assert.equal(s.notice,'kept');
   assert.equal(s.testNotice,reset?'stopped':'');
@@ -58,28 +57,23 @@ test('stream start resets all axes and free without overwriting operation notice
 });
 test('three test choices: each axis has an actual, labels and the simulate object',()=>{
  assert.deepEqual(state.testAxes,{line:['actual','OK','LOW','DOWN'],standby:['actual','none','auto'],stream:['actual','streaming','offline']});
- assert.deepEqual(state.testInitial(),{line:'actual',standby:'actual',stream:'actual',free:false,custom:'{}'});
+ assert.deepEqual(state.testInitial(),{line:'actual',standby:'actual',stream:'actual'});
  assert.equal(state.testChoiceKey('line','actual'),'src_actual');assert.equal(state.testChoiceKey('standby','auto'),'src_standby_auto');assert.equal(state.testChoiceKey('stream','offline'),'src_stream_offline');
  const s=state.testInitial();
  assert.deepEqual(state.simulateOf(s),{});assert.equal(state.testActive(s),false);
  s.line='DOWN';assert.deepEqual(state.simulateOf(s),{line:'DOWN'});assert.equal(state.testActive(s),true);
  s.standby='none';s.stream='streaming';assert.deepEqual(state.simulateOf(s),{line:'DOWN',standby:'none',stream:'streaming'});
  assert.equal('mode' in state.simulateOf(s),false);
- // 自由は別の切り替え。オフなら JSON を送らない。オンなら values に入れる。
- s.custom='{"cam1.kbps":300,"cam2.state":"DOWN"}';assert.equal('values' in state.simulateOf(s),false);
- s.free=true;assert.deepEqual(state.simulateOf(s).values,{'cam1.kbps':300,'cam2.state':'DOWN'});
- s.line=s.standby=s.stream='actual';assert.equal(state.testActive(s),true);assert.deepEqual(state.simulateOf(s),{values:{'cam1.kbps':300,'cam2.state':'DOWN'}});
- // 自由が空の値や読めない JSON なら、軸がすべて実際のときは「テスト中」ではない（OBS にも反映は使えない）。
- for(const custom of ['{}','','{','[1]','null'])assert.equal(state.testActive({...s,custom}),false,custom);
- assert.throws(()=>state.simulateOf({...s,custom:'{'}));
- assert.deepEqual(state.freeValues('{"a":1}'),{a:1});assert.equal(state.freeValues('[1]'),null);assert.equal(state.freeValues('x'),null);
+ // 「値を自分で書く」はない。古い状態の入れ物に free や custom が残っていても、送らず、テスト中にも数えない。
+ s.line=s.standby=s.stream='actual';assert.equal(state.testActive({...s,free:true,custom:'{"cam1.kbps":300}'}),false);assert.deepEqual(state.simulateOf({...s,free:true,custom:'{"cam1.kbps":300}'}),{});
+ assert.equal('free' in s,false);assert.equal('custom' in s,false);assert.equal('freeValues' in state,false);
  // 未設定の軸は実際として扱う（古い状態の入れ物でも壊れない）。
  assert.equal(state.testActive({}),false);assert.deepEqual(state.simulateOf({}),{});
 });
-test('testReset sets every axis to actual and turns free off, keeping the typed JSON',()=>{
- const s={line:'LOW',standby:'auto',stream:'streaming',free:true,custom:'{"a":1}'};
+test('testReset sets every axis to actual',()=>{
+ const s={line:'LOW',standby:'auto',stream:'streaming'};
  state.testReset(s);
- assert.deepEqual(s,{line:'actual',standby:'actual',stream:'actual',free:false,custom:'{"a":1}'});
+ assert.deepEqual(s,{line:'actual',standby:'actual',stream:'actual'});
  assert.equal(state.testSignature(s)===state.testSignature({...s,line:'OK'}),false);
 });
 
@@ -127,12 +121,12 @@ test('incomplete template retains last preview until stream reset',()=>{
  state.applySourceEvent(s,{sources:{},test_obs:{enabled:false,reason:'stream_started'}},'stopped');
  assert.equal(s.preview.text,'');
 });
-test('mobile split hides axis choice and preserves desktop preference',()=>{
- const saved={mode:'split',axis:'horizontal'};
+test('mobile split hides axis choice and preserves desktop preference; the editor is always split',()=>{
+ const saved={axis:'horizontal'};
  assert.deepEqual(state.visibleLayout(saved,true),{axis:'vertical',showAxis:false});
- assert.deepEqual(saved,{mode:'split',axis:'horizontal'});
+ assert.deepEqual(saved,{axis:'horizontal'});
  assert.deepEqual(state.visibleLayout(saved,false),{axis:'horizontal',showAxis:true});
- assert.equal(state.visibleLayout({mode:'editonly',axis:'vertical'},false).showAxis,false);
+ assert.deepEqual(state.visibleLayout({axis:'vertical'},false),{axis:'vertical',showAxis:true});
 });
 test('saved broken sources expose the same positioned error as draft previews',()=>{
  const error={code:'template.unknown',error:'1 行 2 文字目: 知らない値の名前です',line:1,column:2};
