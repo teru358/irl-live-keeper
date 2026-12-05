@@ -32,7 +32,7 @@ func TestEndToEndAutoFail(t *testing.T) {
 	h.connect(true, camera)
 	h.waitSnap("camera", sceneIs(camera))
 
-	h.samplesN(3, 0) // 0 が3秒続いて LOW
+	h.samplesN(5, 0) // 0 が5秒続いて DOWN（LOW は切り替えない）
 	h.waitCall("scene:" + standby)
 	h.waitSeen("BatchDone{Completed}", isBatchDone(switcher.BatchCompleted))
 	s := h.waitSnap("自動の待機", both(sceneIs(standby), standbyIs("auto", camera)))
@@ -40,7 +40,7 @@ func TestEndToEndAutoFail(t *testing.T) {
 		t.Errorf("scene_class = %q, want standby", s.OBS.SceneClass)
 	}
 
-	want := `msg="scene switch" from=Camera to=Standby reason=low camera=cam1 kbps=0`
+	want := `msg="scene switch" from=Camera to=Standby reason=down camera=cam1 kbps=0`
 	if out := h.log.String(); !strings.Contains(out, want) {
 		t.Errorf("ログに %q がない:\n%s", want, out)
 	}
@@ -147,8 +147,8 @@ func TestApproveRejectsWhenLinkDropsDuringRestart(t *testing.T) {
 	h.samplesN(5, goodKbps)
 	h.waitCall("restart:IRL") // 実行役は RestartMedia の中で止まっている
 
-	h.samplesN(3, 0)
-	h.waitSnap("LOW", linkIs("LOW"))
+	h.samplesN(5, 0)
+	h.waitSnap("DOWN", linkIs("DOWN"))
 	close(release)
 
 	seen := h.waitSeen("BatchDone{Rejected}", isBatchDone(switcher.BatchRejected))
@@ -184,8 +184,8 @@ func TestOffRejectedWhenPlanChanges(t *testing.T) {
 	if err, _ := h.command(switcher.CmdStreamStop); err != nil {
 		t.Fatalf("StreamStop: %v", err)
 	}
-	h.samplesN(3, 0)
-	h.waitSnap("LOW", linkIs("LOW"))
+	h.samplesN(5, 0)
+	h.waitSnap("DOWN", linkIs("DOWN"))
 	close(release)
 
 	seen := h.waitSeen("StopStream の BatchDone", func(v any) bool {
@@ -600,14 +600,14 @@ func waitInflightZero(t *testing.T, f *fakeOBS) {
 // status の JSON の形（カメラの spec 第9節の 0a の分）。sources、hidden、user_shown、unusable、studio_mode を含む（0b）。
 const specStatusJSON = `{
   "cameras": [
-    {"id": "cam1", "name": "メイン", "fail_kbps":1000, "recover_kbps":2000, "on_bad": "standby", "state": "LOW", "kbps": 4200.5, "online": true, "protocol": "srt",
+    {"id": "cam1", "name": "メイン", "fail_kbps":1000, "recover_kbps":2000, "on_bad": "standby", "state": "DOWN", "kbps": 4200.5, "online": true, "protocol": "srt",
      "srt": {"rtt_ms": 85.2, "loss_rate": 0.01, "recv_mbps": 4.2},
      "sources": ["IRL"], "hidden": 0, "user_shown": false, "unusable": false},
     {"id": "cam2", "name": "サブ", "fail_kbps":1000, "recover_kbps":2000, "on_bad": "hide", "state": "DOWN", "kbps": 0, "online": false, "protocol": "", "srt": null,
      "sources": [], "hidden": 0, "user_shown": false, "unusable": false}
   ],
   "obs":     {"connected": true, "streaming": false, "scene": "Camera", "scene_uuid": "Camera", "scene_class": "monitored",
-              "scene_cameras": ["cam1"], "scene_health": "LOW", "studio_mode": false,
+              "scene_cameras": ["cam1"], "scene_health": "DOWN", "studio_mode": false,
               "standby": {"owner": "none", "return_scene": null, "stack": []},
               "auto_enabled": true,
               "warnings": []},
@@ -684,7 +684,7 @@ func TestSnapshotJSONShape(t *testing.T) {
 	}})
 	h.waitSnap("srt", func(s Snapshot) bool { return s.Cameras[0].SRT != nil && s.OBS.SceneHealth != nil })
 	full := marshalMap(t, h.core.Snapshot())
-	// 受信は DOWN から good 1回なので LOW（Judge の規則）。
+	// 受信は DOWN から good 1回なので DOWN のまま（回復の秒数まで DOWN。spec v0.71）。
 	if !reflect.DeepEqual(keyPaths(full, ""), keyPaths(spec, "")) {
 		t.Errorf("キー = %v, want %v", keyPaths(full, ""), keyPaths(spec, ""))
 	}
@@ -692,7 +692,7 @@ func TestSnapshotJSONShape(t *testing.T) {
 		t.Errorf("cameras = %#v, want %#v", full["cameras"], spec["cameras"])
 	}
 	fo := full["obs"].(map[string]any)
-	if !reflect.DeepEqual(fo["scene_cameras"], []any{"cam1"}) || fo["scene_health"] != "LOW" || fo["scene"] != "Camera" || fo["scene_class"] != "monitored" {
+	if !reflect.DeepEqual(fo["scene_cameras"], []any{"cam1"}) || fo["scene_health"] != "DOWN" || fo["scene"] != "Camera" || fo["scene_class"] != "monitored" {
 		t.Errorf("obs = %#v", fo)
 	}
 

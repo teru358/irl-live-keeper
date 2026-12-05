@@ -94,7 +94,7 @@ func (c *Core) emitSample(set ingest.SampleSet) {
 		if !ok {
 			continue
 		}
-		v := CameraSample{ID: cam.cfg.ID, IVMs: s.Interval.Milliseconds(), Kbps: s.Kbps,
+		v := CameraSample{ID: cam.cfg.ID, IVMs: s.Interval.Milliseconds(), Kbps: cam.judge.AvgKbps(),
 			State: cam.judge.State().String(), Online: s.Online, Protocol: s.Protocol, Err: s.Err != nil}
 		if s.Protocol == "srt" && s.SRT != nil {
 			rtt, loss, mbps := s.SRT.RTTMs, s.SRT.LossRate, s.SRT.RecvMbps

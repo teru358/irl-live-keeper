@@ -136,6 +136,7 @@
     "config.validation_34": "language は auto、ja、en のどれかにしてください（現在 {a}）。",
     "config.validation_35": "「DOWN と判断するまでの秒数」（{b}）以上にしてください（現在 {c}）。",
     "config.validation_36": "「回復のしきい値」（{b}）より小さくしてください（現在 {c}）。",
+    "config.validation_37": "平均の秒数（switch.average_sec）は 1 以上 10 以下の整数にしてください（現在 {a}）。",
     "api.reason_streaming": "すでに配信しています。",
     "api.reason_not_streaming": "配信していないため、できません。",
     "api.reason_already_standby": "すでに待機シーンにいます。",

@@ -15,6 +15,7 @@ func TestSwitchingPageOwnsItsFieldsAndConfigFileValuesStay(t *testing.T) {
 	cfg.Stream.PublishHost = "keeper.example.net"
 	cfg.Stream.PublishRTMPPort = 11935
 	cfg.Stream.PublishSRTPort = 18890
+	cfg.Switch.AverageSec = 7
 	b.store.Raw = configBytes(t, cfg)
 	b.store.Current = cfg
 	hashOf := func(page string) string {
@@ -41,7 +42,7 @@ func TestSwitchingPageOwnsItsFieldsAndConfigFileValuesStay(t *testing.T) {
 	}
 	// The values that config.yaml alone changes are on no page.
 	for _, page := range []string{"cameras", "switching", "settings"} {
-		for _, values := range []string{`{"stream":{"publish_host":"x"}}`, `{"stream":{"publish_rtmp_port":1}}`, `{"stream":{"publish_srt_port":1}}`} {
+		for _, values := range []string{`{"stream":{"publish_host":"x"}}`, `{"stream":{"publish_rtmp_port":1}}`, `{"stream":{"publish_srt_port":1}}`, `{"switch":{"average_sec":5}}`} {
 			if code := call("POST", page, values); code != 400 {
 				t.Fatalf("%s %s: %d", page, values, code)
 			}
@@ -67,6 +68,9 @@ func TestSwitchingPageOwnsItsFieldsAndConfigFileValuesStay(t *testing.T) {
 	saved, _ := config.Parse(b.store.Raw)
 	if saved.Stream.PublishHost != "keeper.example.net" || saved.Stream.PublishRTMPPort != 11935 || saved.Stream.PublishSRTPort != 18890 {
 		t.Fatalf("config.yaml-only values changed: %+v", saved.Stream)
+	}
+	if saved.Switch.AverageSec != 7 {
+		t.Fatalf("average_sec lost by a page save: %d", saved.Switch.AverageSec)
 	}
 	if saved.Switch.FailKbps != 999 || saved.Log.KeepDays != 3 || saved.OBS.StudioModeHide != "ignore" {
 		t.Fatal("a page save lost a value")

@@ -136,6 +136,7 @@
     "config.validation_34": "Use auto, ja or en for language (current {a}).",
     "config.validation_35": "Use the seconds before DOWN ({b}) or more (current {c}).",
     "config.validation_36": "Use a value less than the recovery threshold ({b}) (current {c}).",
+    "config.validation_37": "Use a whole number from 1 to 10 for the averaging seconds (switch.average_sec) (current {a}).",
     "api.reason_streaming": "Already streaming.",
     "api.reason_not_streaming": "Not streaming, so this cannot be done.",
     "api.reason_already_standby": "Already in the standby scene.",

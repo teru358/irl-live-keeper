@@ -1,7 +1,7 @@
 # irl-live-keeper 設計 — 全体構成と第1段階（コア）
 
 - 作成日: 2026-11-18
-- 版: v2.19（変更は末尾の変更履歴を参照）
+- 版: v2.20（変更は末尾の変更履歴を参照）
 - **複数のカメラ（v2.15）**: 4章〜10章の一部（1本の path と1つの受信状態、`stream.name`、`obs.media_source`、`obs.monitored_scenes`、`LinkChanged`、分類、AutoFail と AutoRecover の条件など）は、`docs/superpowers/specs/2026-11-21-multi-camera-design.md`（第2段階の区切り0）で置き換える。置き換える箇所はその文書の第10節の表。食い違うときはその文書を優先する
 - 状態: ユーザー承認済みの設計（セクション1〜5）を文書化したもの。v2.0 でシーンのモデルを 2026-11-19 のユーザーの裁定に合わせて書き直した（6章の末尾に「実装前に決めたこと」がある）
 - 対象バージョン: MediaMTX v1.21.4（2026-11-15 リリース）、obs-websocket v5
@@ -123,11 +123,12 @@ on_stream_start:             # 配信開始時の切替（安全機能）
 
 switch:
   auto_enabled: true         # 自動切替。あえて乱れた映像を出したいときに false にする
-  fail_kbps: 800             # これ未満が low_sec 続いたら LOW
-  low_sec: 5
-  recover_kbps: 1500         # これ以上が recover_sec 続いたら OK
+  fail_kbps: 800             # 平均の速度がこれ未満なら LOW（注意の段階。まだ切り替えない）
+  low_sec: 5                 # LOW がこれだけ続いたら DOWN（待機へ切り替える）
+  recover_kbps: 1500         # DOWN から、平均がこれ以上の状態が recover_sec 続いたら OK
   recover_sec: 10
-  down_sec: 2                # 受信0または未接続がこれだけ続いたら DOWN
+  down_sec: 2                # 受信0または未接続がこれだけ続いたら DOWN（待機へ切り替える）
+  # average_sec: 3           # 平均の窓の秒数（1〜10。書かなければ 3。config.yaml にだけ書く。v2.20）
 
 log:
   dir: logs
@@ -201,43 +202,37 @@ type Sample struct {
 
 `Judge.Update(Sample) LinkState` は時刻を `Sample` から受け取る純粋な処理とし、内部で時計を読まない。
 
-受信状態は `OK` / `LOW` / `DOWN` の3つ。起動直後は `DOWN`。
+> **v2.20 で、この節の Judge を置き換えた（第2段階の spec v0.71「v0.71 の決め」。実時刻の例の表 A1〜A9 はそちらにあり、テストで確かめる）。**
+
+受信状態は `OK` / `LOW` / `DOWN` の3つ。起動直後は `DOWN`（理由は `down`）。意味は次のとおり。
+- `OK`: 回線が安定している。
+- `LOW`: 回線が不安定（切れてはいないが、速度が低い）。**まだ待機に移らない**注意の段階。
+- `DOWN`: 低い状態が続いたか、受信が途切れて、**待機に移った**状態。切り替えを決める所（AutoFail、非表示、シーンごとの待機先、シーンの状態）は、`DOWN` だけを悪い状態として扱う。`LOW` は切り替えの上では `OK` と同じ（core が switcher に渡すとき `LOW` を `OK` にする）。
 
 各 Sample は直前の Sample からの区間（`Interval`）を表す。「X 秒続く」は、条件を満たす Sample が連続している間の `Interval` の合計が X 秒以上になったこと、と定義する（1秒間隔なら `down_sec: 2` は2回連続、`low_sec: 5` は5回連続）。
 
+**平均の速度。** `LOW` と回復は、直近 `switch.average_sec` 秒（既定 3、1〜10）の平均の速度で決める。Judge は Sample（`Kbps` と `Interval`）を新しい方から合わせて 10 秒分まで持つ。平均は新しい方から `average_sec` 秒分を時間の重みで足して割る（いちばん古い Sample が窓をはみ出すときは窓の中の分だけ。持っている分が足りない起動直後などは、持っている分だけで平均する）。`!Online` と `Err != nil` の Sample は 0 kbps として入れる。
+
 | Sample の分類 | 条件 |
 |---|---|
-| zero | `!Online`、`Err != nil`、または `Kbps == 0` |
-| below | `Kbps < fail_kbps`（zero を含む） |
-| good | `Kbps >= recover_kbps`（zero は含まない） |
+| zero | `!Online`、`Err != nil`、または `Kbps == 0`（生の値） |
+| below | 平均 `< fail_kbps` |
+| good | 平均 `>= recover_kbps`（zero の Sample は 0 として平均に入るが、good の判定は平均だけで行う） |
 
-zero、below、good の各累積は、その条件を満たさない Sample が来た時点で 0 に戻る。
+zero、below、good の各累積は、その条件を満たさない Sample が来た時点で 0 に戻る。`SetThresholds`（設定の変更）では累積は捨てるが、平均の窓は捨てない。
 
-遷移: Sample ごとに、まず3つの累積を更新し、次の順に上から評価して、最初に当てはまったものだけを適用する。どれにも当てはまらなければ今の状態のまま。1つの Sample で状態は1回だけ変わる。
-1. 状態が `LOW` / `DOWN` で、good が `recover_sec` 続いた → `OK`
-2. 状態が `OK` / `LOW` で、zero が `down_sec` 続いた → `DOWN`（LOW と DOWN の区別は表示のため。切替の扱いは同じ）
-3. 状態が `OK` で、below が `low_sec` 続いた → `LOW`
-4. 状態が `DOWN` で、非 zero の Sample が来た → `LOW`（good の累積はそのまま続ける）
+遷移: Sample ごとに、まず平均と3つの累積を更新し、次の順に上から評価して、最初に当てはまったものだけを適用する。どれにも当てはまらなければ今の状態のまま。1つの Sample で状態は1回だけ変わる。
+1. 状態が `DOWN` で、good が `recover_sec` 続いた → `OK`
+2. 状態が `OK` / `LOW` で、zero が `down_sec` 続いた → `DOWN`（理由 `down`。`LOW` を経ずに `DOWN` になる）
+3. 状態が `LOW` で、below が `low_sec` 続いた → `DOWN`（理由 `low`）
+4. 状態が `OK` で、below → `LOW`（すぐ。`low_sec` の数えは、この Sample から始まる）
+5. 状態が `LOW` で、below でない → `OK`（すぐ。待機に移っていないので、回復の秒数は待たない）
 
-したがって `fail_kbps` 以上 `recover_kbps` 未満の Sample は、`OK` を `LOW` にはしないが、`OK` への復帰の累積を 0 に戻す。
+`DOWN` の間は、受信が戻っても 1 の条件まで `DOWN` のまま（「DOWN で 0 でない受信が来たら LOW」はやめた）。平均が `fail_kbps` のあたりを行き来すると `OK` と `LOW` を行き来し、そのたびに `low_sec` の数えが 0 に戻るので `DOWN` にならない（境目では待機しない）。Judge は `DOWN` になった理由（`low` / `down`）を持ち、`DOWN` の間は変えない。ログの理由と「OBS の読み取りが遅い」の警告を止める条件（理由が `down` のときだけ止める）はこの理由を使う。画面とログの kbps は、この平均の速度を出す。
 
-### 実時刻の例（既定値。テストでこの値を確かめる）
+### 実時刻の例
 
-`t` は Sample の `At`（開始からの秒）。特記がなければ `Interval` は 1 秒。
-
-| # | 始めの状態 | Sample の列 | 期待 |
-|---|---|---|---|
-| 1 | OK | t=1、2 が zero | t=1 は OK のまま、t=2 で DOWN |
-| 2 | OK | t=1〜5 が 600kbps | t=4 は OK のまま、t=5 で LOW |
-| 3 | OK | t=1〜4 が 600kbps、t=5 が 1000kbps、t=6 以降 600kbps | t=5 で below の累積が 0 に戻り、t=10 で LOW |
-| 4 | DOWN | t=1〜10 が 2000kbps | t=1 で LOW、t=9 は LOW のまま、t=10 で OK |
-| 5 | LOW | t=1〜6 が 2000kbps、t=7 が 1200kbps、t=8 以降 2000kbps | t=7 で good の累積が 0 に戻り、t=17 で OK |
-| 6 | OK | `Interval` 1.5 秒で t=1.5、3.0 が zero | t=1.5 は OK のまま（1.5 秒）、t=3.0 で DOWN（3.0 秒） |
-| 7 | OK | t=1 だけ `Err`、t=2 以降 2000kbps | OK のまま変わらない |
-| 8 | LOW | t=1、2 が zero | t=2 で DOWN |
-| 9 | OK | t=1 が zero、t=2 が 600kbps、t=3〜5 が 600kbps | zero の累積は t=2 で 0 に戻り DOWN にならない。below は t=1 から続くので t=5 で LOW |
-| 10 | OK（`down_sec: 2`、`low_sec: 2`） | t=1、2 が zero | t=2 で DOWN と LOW の両方が成り立つが、評価順で DOWN |
-| 11 | DOWN（`recover_sec: 1`） | t=1 が 2000kbps | 「→ LOW」と「→ OK」の両方が成り立つが、評価順で t=1 に OK |
+既定値（`fail_kbps` 800、`low_sec` 5、`recover_kbps` 1500、`recover_sec` 10、`down_sec` 2、`average_sec` 3、1秒ごとの Sample）の例 A1〜A9 は、第2段階の spec 14章の「v0.71 の決め」の表にある。`internal/ingest/judge_test.go` がその表を1行ずつ確かめる（A1: 600 に落ちて t=3 で LOW、t=7 で DOWN（理由 low）。A2: 0 が2回で t=2 に DOWN（理由 down）。A3: 瞬断は OK のまま。A4: LOW から平均が戻って DOWN にならない。A5: 起動直後の DOWN から t=10 で OK。A6: 0 が続いた DOWN から t=12 で OK。A7: 1000 では DOWN のまま。A8: LOW から 0 が2回で DOWN（理由 down）。A9: 2秒ごとの Sample）。
 
 Poller の例（Judge ではなく Poller のテストで確かめる。1秒ごとに読む）:
 
@@ -325,7 +320,7 @@ switcher は、待機シーンに「誰が入れたか」と「どこへ戻す�
 
 | Purpose | 出すバッチ | 有効条件（共通の条件に加えて） | 条件を満たさないとき |
 |---|---|---|---|
-| AutoFail | `[SetScene(待機シーン)]` | 配信中、`auto_enabled`、現在のシーンが Monitored、受信状態が LOW / DOWN、持ち主が `none`、切替中の抑止（下記）に当たらない | 却下 |
+| AutoFail | `[SetScene(待機シーン)]` | 配信中、`auto_enabled`、現在のシーンが Monitored、受信状態が DOWN（v2.20: LOW は切り替えない）、持ち主が `none`、切替中の抑止（下記）に当たらない | 却下 |
 | AutoRecover | `[RestartMedia, SetScene(戻り先)]` | 配信中、`auto_enabled`、持ち主が `auto`、現在のシーンが待機シーン、受信状態が OK、切替中の抑止に当たらない | 却下 |
 | StandbyOn | `[SetScene(待機シーン)]` | 配信中、持ち主が `none`、現在のシーンが待機シーンでない（通常の列では共通の条件で先に却下されるため起きない組み合わせがあり、テストは状態を直接作って `Approve` を呼ぶ。V-13） | 却下（`Skip` にはしない。`last_error` に記録する。承認の前に待機シーンへ切り替わっていた場合の却下で、通常の列ではそれは人の切替なので、`SceneEpoch`（共通の条件）による。StandbyOn のバッチが未完了の間と、その期待が残る間は AutoFail が出ず、AutoFail のバッチが未完了の間と、先に出た期待が残る間は StandbyOn を受け付けないため、AutoFail が先に待機シーンへ届く列はなく、この行の条件そのものでの却下は、状態を直接作ったテストで確かめる） |
 | StandbyOffMonitored | `[RestartMedia, SetScene(戻り先)]` | 配信中、持ち主が `manual`、現在のシーンが待機シーン、`auto_enabled` が true なら受信状態が OK（false なら受信状態を見ない） | `auto_enabled` が true で受信状態だけが悪くなったなら、`Replace`（代わりのバッチなし）を返し、その場で持ち主を `auto` にする（シーンは変えない。回復したら AutoRecover で戻る）。それ以外は却下 |
@@ -344,7 +339,7 @@ switcher は、待機シーンに「誰が入れたか」と「どこへ戻す�
 
 自動切替は、**OBS に接続していて、配信中で、`auto_enabled` が true のときだけ**行う。現在のシーンは OBS のイベントで追う。
 
-- **AutoFail:** 現在のシーンが Monitored、受信状態が `LOW` か `DOWN`、持ち主が `none` → `[SetScene(待機シーン)]`。バッチは戻り先として、その時点の現在のシーン名を持つ。戻り先と持ち主（`auto`）が入るのは、待機シーンへの期待どおりの `SceneChanged` が届いた時点
+- **AutoFail:** 現在のシーンが Monitored、受信状態が `DOWN`（v2.20: `LOW` は注意の段階で、切り替えない。core が switcher に渡す状態では `LOW` は `OK`）、持ち主が `none` → `[SetScene(待機シーン)]`。バッチは戻り先として、その時点の現在のシーン名を持つ。戻り先と持ち主（`auto`）が入るのは、待機シーンへの期待どおりの `SceneChanged` が届いた時点
 - **AutoRecover:** 持ち主が `auto`、現在のシーンが待機シーン、受信状態が `OK` → `[RestartMedia, SetScene(戻り先)]`
   - `RestartMedia` は `TriggerMediaInputAction`（`OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART`）を `obs.media_source` に送る
   - RESTART と切替の順序、間に置く待ち時間（`RestartMedia.Wait`）は spike ②（12章）で決めた: RESTART を送り、1秒待ってから切り替える。Windows と Linux の OBS で、RESTART から再生開始（`MediaInputPlaybackStarted`）まで約 1.02秒で、切替のトランジションの時間も加わるので、戻った瞬間に映像が出た
@@ -369,7 +364,7 @@ switcher は、待機シーンに「誰が入れたか」と「どこへ戻す�
 | 人が切り替えた先 | 受信状態 | 結果 |
 |---|---|---|
 | Monitored | OK | 何もしない |
-| Monitored | LOW / DOWN | AutoFail が出る。**そのシーンが新しい戻り先になる**（待機シーンから入った場合も、トークのシーンなど Other から入った場合も同じ） |
+| Monitored | DOWN（v2.20: LOW は OK と同じ） | AutoFail が出る。**そのシーンが新しい戻り先になる**（待機シーンから入った場合も、トークのシーンなど Other から入った場合も同じ） |
 | 待機シーン | どちらでも | 何もしない。持ち主は `none` で、回復しても自動では戻さない |
 | Other | どちらでも | 何もしない |
 
@@ -408,7 +403,7 @@ switcher は、待機シーンに「誰が入れたか」と「どこへ戻す�
 | 戻り先 | 受信状態 | 動き |
 |---|---|---|
 | Monitored | OK | StandbyOffMonitored のバッチ（`[RestartMedia, SetScene(戻り先)]`） |
-| Monitored | LOW / DOWN | シーンを変えず、持ち主を `auto` にする（バッチは出さない。`cmdErr` は nil で、web は 200 を返す）。回復したら AutoRecover で戻り先へ戻る |
+| Monitored | DOWN（v2.20: LOW は OK と同じ） | シーンを変えず、持ち主を `auto` にする（バッチは出さない。`cmdErr` は nil で、web は 200 を返す）。回復したら AutoRecover で戻り先へ戻る |
 | Monitored でない | どちらでも | StandbyOffOther のバッチ（`[SetScene(戻り先)]`） |
 
 - `auto_enabled` が true のとき、StandbyOffMonitored のバッチが承認を待つ間（`RestartMedia.Wait` の待ちを含む）に受信状態が悪くなったら、`Approve` は `Replace`（代わりのバッチなし）を返し、その場で持ち主を `auto` にする。上の表の2行目と同じ結果になる。置き換えは `last_error` に記録しない
@@ -694,7 +689,7 @@ goroutine 1本が switcher の状態を持ち、次を `select` で受ける: in
   - 期待: 承認の時点で登録され、応答を待つ間は期限切れにならない。期限は応答の時点 + 実際に使われるトランジションの長さ（上書きを含む）+ 3秒、上書きありか長さ不明なら10秒以上。タイムアウトの応答でも期限まで残り、エラーの応答ではすぐ消える。応答が5秒でタイムアウトしたあとに届いた本体の `SceneChanged` を手動とみなさない。一致した期待より前の期待も消える（前の期待は持ち主と戻り先に作用しない）。一致しない `SceneChanged` で全部消える。期限切れは手動として扱わない
   - 有効条件: 復帰のバッチ `[RestartMedia, SetScene(戻り先)]` の待ち時間中に、受信状態の悪化、手動のシーン切替、配信の停止、OBS の切断のどれかが起きたら、`SetScene(戻り先)` の `Approve` が却下される。一方、StopStream と StandbyOn のバッチは、承認の前に受信状態が何度変わっても却下されない
   - 承認の `Skip`: 現在のシーンがすでに切替先のシーンなら送らない（比較はシーン名）
-  - 重複の歯止め: Monitored のシーンで LOW → DOWN と続いても、AutoFail のバッチは1本だけ出る
+  - 重複の歯止め: Monitored のシーンで（switcher の入力として）LOW → DOWN と続いても、AutoFail のバッチは1本だけ出る
   - 上書きの状態: `Override` が `None` / `Known` / `Unknown` のそれぞれで期限が 6章の式どおりになる
   - 配信の区切り: StopStream のバッチが実行待ちの間に配信が止まって始め直されたら（`StreamEpoch` が進む）、その StopStream は却下される
   - 配信状態: `RECONNECTING` → `RECONNECTED` の列では、持ち主、戻り先、未完了のバッチがどれも変わらない
@@ -791,3 +786,4 @@ goobs のラッパーは実際の OBS を相手に手動で確かめる。自動
 | 2026-11-22 | v2.17 | 9章の status の例のあとに、`srt.loss_rate` の単位（%）と `recv_mbps` の意味を書いた | M-9 の Windows の T-15（Larix の SRT で 0.76）、gosrt v0.13.0 のソース | c8533c2 |
 | 2026-11-22 | v2.18 | 9章の送信用 URL の `<name>` が、カメラの path（`<stream.app>/<id>`）に置き換わることを注記した | path の2段（カメラの spec v0.18） | この版の commit |
 | 2026-11-29 | v2.19 | `obs.standby_scene` の空を許し（選んでいない＝OBS に待機シーンがないのと同じ扱い、warnings に出す）、初回生成の既定値を空にした | 2026-11-29 のユーザーの見直し（初期値 Standby が選んだように見える。第2段階の spec v0.55） | この版の commit |
+| 2026-12-05 | v2.20 | 5章の Judge を置き換えた。LOW は待機に移らない注意の段階、DOWN が待機に移った状態（低い状態が `low_sec` 続くか、受信 0 が `down_sec` 続いたとき）。LOW と回復は `switch.average_sec`（既定 3、1〜10）の時間の重みの平均で、zero は生の値で判定する。DOWN は平均が回復のしきい値以上で `recover_sec` 続くまで DOWN のまま。Judge は DOWN の理由（low / down）を持つ。4章に `average_sec`、6章の AutoFail などを「DOWN のとき」にした。実時刻の例は第2段階の spec v0.71 の A1〜A9 に移した（switcher には LOW を OK にして渡すので、switcher の表と試験は変えない） | 2026-12-05 のユーザーの決め（第2段階の spec v0.71、S2-121） | この版の commit |

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 )
@@ -12,47 +13,72 @@ var defaultTh = Thresholds{
 	LowSec:      5 * time.Second,
 	RecoverSec:  10 * time.Second,
 	DownSec:     2 * time.Second,
+	AverageSec:  3 * time.Second,
 }
 
-// step は Sample の列の1要素。want はその Sample の後の状態。
-type step struct {
-	s    Sample
-	want LinkState
-}
+const sec = time.Second
 
 func zero(iv time.Duration) Sample { return Sample{Interval: iv, Online: false} }
 func kbps(k float64, iv time.Duration) Sample {
 	return Sample{Interval: iv, Online: true, Protocol: "rtmp", Kbps: k}
 }
 
-const sec = time.Second
-
-func run(t *testing.T, th Thresholds, start LinkState, steps []step) {
-	t.Helper()
+// newJudgeAt は状態と DOWN の理由を決め、窓に prior kbps の 1 秒の Sample を n 個入れた Judge を返す
+// （「2000 が続いていた」などの始めの状態を作る。累積は 0）。
+func newJudgeAt(th Thresholds, state LinkState, reason string, prior float64, n int) *Judge {
 	j := NewJudge(th)
-	j.state = start
-	for i, st := range steps {
-		if got := j.Update(st.s); got != st.want {
-			t.Fatalf("sample %d: got %v, want %v", i+1, got, st.want)
+	j.state, j.reason = state, reason
+	for range n {
+		j.win = append(j.win, avgSample{prior, sec})
+	}
+	return j
+}
+
+// step は Sample の列の1要素。want はその Sample の後の状態、avg は平均（NaN なら見ない）。
+type step struct {
+	s      Sample
+	want   LinkState
+	avg    float64
+	reason string // DOWN のときの理由
+}
+
+func st(s Sample, want LinkState, avg float64) step { return step{s: s, want: want, avg: avg} }
+func stDown(s Sample, avg float64, reason string) step {
+	return step{s: s, want: LinkDown, avg: avg, reason: reason}
+}
+
+func runJ(t *testing.T, j *Judge, steps []step) {
+	t.Helper()
+	for i, x := range steps {
+		got := j.Update(x.s)
+		if got != x.want || j.State() != x.want {
+			t.Fatalf("t=%d: got %v, want %v", i+1, got, x.want)
 		}
-		if j.State() != st.want {
-			t.Fatalf("sample %d: State() = %v, want %v", i+1, j.State(), st.want)
+		if !math.IsNaN(x.avg) && math.Abs(j.AvgKbps()-x.avg) > 1 {
+			t.Fatalf("t=%d: avg %.1f, want %.1f", i+1, j.AvgKbps(), x.avg)
+		}
+		if x.want == LinkDown && j.DownReason() != x.reason {
+			t.Fatalf("t=%d: reason %q, want %q", i+1, j.DownReason(), x.reason)
+		}
+		if x.want != LinkDown && j.DownReason() != "" {
+			t.Fatalf("t=%d: reason %q while not DOWN", i+1, j.DownReason())
 		}
 	}
 }
 
-// repeat は同じ Sample を n 回、期待も同じで並べる。
-func repeat(n int, s Sample, want LinkState) []step {
+// rep は同じ Sample を n 回、状態の期待だけで並べる（平均は見ない）。
+func rep(n int, s Sample, want LinkState, reason string) []step {
 	var out []step
-	for i := 0; i < n; i++ {
-		out = append(out, step{s, want})
+	for range n {
+		out = append(out, step{s: s, want: want, avg: math.NaN(), reason: reason})
 	}
 	return out
 }
 
 func TestJudgeInitialDown(t *testing.T) {
-	if got := NewJudge(defaultTh).State(); got != LinkDown {
-		t.Fatalf("got %v, want DOWN", got)
+	j := NewJudge(defaultTh)
+	if j.State() != LinkDown || j.DownReason() != "down" {
+		t.Fatalf("got %v %q", j.State(), j.DownReason())
 	}
 }
 
@@ -64,159 +90,231 @@ func TestLinkStateString(t *testing.T) {
 	}
 }
 
-func TestJudgeRow1(t *testing.T) {
-	run(t, defaultTh, LinkOK, []step{{zero(sec), LinkOK}, {zero(sec), LinkDown}})
-}
-
-func TestJudgeRow2(t *testing.T) {
-	steps := repeat(4, kbps(600, sec), LinkOK)
-	steps = append(steps, step{kbps(600, sec), LinkLow})
-	run(t, defaultTh, LinkOK, steps)
-}
-
-func TestJudgeRow3(t *testing.T) {
-	steps := repeat(4, kbps(600, sec), LinkOK)
-	steps = append(steps, step{kbps(1000, sec), LinkOK})        // t=5
-	steps = append(steps, repeat(4, kbps(600, sec), LinkOK)...) // t=6..9
-	steps = append(steps, step{kbps(600, sec), LinkLow})        // t=10
-	run(t, defaultTh, LinkOK, steps)
-}
-
-func TestJudgeRow4(t *testing.T) {
-	steps := []step{{kbps(2000, sec), LinkLow}}
-	steps = append(steps, repeat(8, kbps(2000, sec), LinkLow)...) // t=2..9
-	steps = append(steps, step{kbps(2000, sec), LinkOK})          // t=10
-	run(t, defaultTh, LinkDown, steps)
-}
-
-func TestJudgeRow5(t *testing.T) {
-	steps := repeat(6, kbps(2000, sec), LinkLow)
-	steps = append(steps, step{kbps(1200, sec), LinkLow})         // t=7
-	steps = append(steps, repeat(9, kbps(2000, sec), LinkLow)...) // t=8..16
-	steps = append(steps, step{kbps(2000, sec), LinkOK})          // t=17
-	run(t, defaultTh, LinkLow, steps)
-}
-
-func TestJudgeRow6(t *testing.T) {
-	iv := 1500 * time.Millisecond
-	run(t, defaultTh, LinkOK, []step{{zero(iv), LinkOK}, {zero(iv), LinkDown}})
-}
-
-func TestJudgeRow7(t *testing.T) {
-	steps := []step{{Sample{Interval: sec, Err: errors.New("api"), Kbps: 0}, LinkOK}}
-	steps = append(steps, repeat(15, kbps(2000, sec), LinkOK)...)
-	run(t, defaultTh, LinkOK, steps)
-}
-
-func TestJudgeRow8(t *testing.T) {
-	run(t, defaultTh, LinkLow, []step{{zero(sec), LinkLow}, {zero(sec), LinkDown}})
-}
-
-func TestJudgeRow9(t *testing.T) {
+// A1: 2000 が続いていた OK から 600 に落ちる。平均 1533、1067、600。t=3 で LOW、t=7 で DOWN（理由 low）。
+func TestJudgeA1(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
 	steps := []step{
-		{zero(sec), LinkOK},       // t=1
-		{kbps(600, sec), LinkOK},  // t=2 zero の累積が 0 に戻る
-		{kbps(600, sec), LinkOK},  // t=3
-		{kbps(600, sec), LinkOK},  // t=4
-		{kbps(600, sec), LinkLow}, // t=5 below は t=1 から続く
+		st(kbps(600, sec), LinkOK, 1533), st(kbps(600, sec), LinkOK, 1067), st(kbps(600, sec), LinkLow, 600),
 	}
-	run(t, defaultTh, LinkOK, steps)
+	steps = append(steps, rep(3, kbps(600, sec), LinkLow, "")...) // t=4..6
+	steps = append(steps, stDown(kbps(600, sec), 600, "low"))     // t=7
+	runJ(t, j, steps)
 }
 
-func TestJudgeRow10(t *testing.T) {
-	th := defaultTh
-	th.DownSec, th.LowSec = 2*sec, 2*sec
-	run(t, th, LinkOK, []step{{zero(sec), LinkOK}, {zero(sec), LinkDown}})
+// A2: t=1 と 2 が 0。平均 1333、667。t=2 で DOWN（理由 down。LOW を経ない）。
+func TestJudgeA2(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{st(zero(sec), LinkOK, 1333), stDown(zero(sec), 667, "down")})
 }
 
-func TestJudgeRow11(t *testing.T) {
-	th := defaultTh
-	th.RecoverSec = sec
-	run(t, th, LinkDown, []step{{kbps(2000, sec), LinkOK}})
+// A3: t=1 だけ 0。平均 1333、1333、1333、2000。OK のまま（瞬断）。
+func TestJudgeA3(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{
+		st(zero(sec), LinkOK, 1333), st(kbps(2000, sec), LinkOK, 1333),
+		st(kbps(2000, sec), LinkOK, 1333), st(kbps(2000, sec), LinkOK, 2000),
+	})
+}
+
+// A4: t=1〜3 が 600、t=4 以降 2000。t=3 で LOW、t=4 の平均 1067 で OK（回復の秒数は待たない）。DOWN にならない。
+func TestJudgeA4(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	steps := []step{
+		st(kbps(600, sec), LinkOK, 1533), st(kbps(600, sec), LinkOK, 1067), st(kbps(600, sec), LinkLow, 600),
+		st(kbps(2000, sec), LinkOK, 1067),
+	}
+	steps = append(steps, rep(20, kbps(2000, sec), LinkOK, "")...)
+	runJ(t, j, steps)
+}
+
+// A5: 起動直後（窓は空）の DOWN。平均は持っている分だけで 2000。t=1 から good、t=10 で OK。
+func TestJudgeA5(t *testing.T) {
+	j := NewJudge(defaultTh)
+	var steps []step
+	for range 9 {
+		steps = append(steps, stDown(kbps(2000, sec), 2000, "down"))
+	}
+	steps = append(steps, st(kbps(2000, sec), LinkOK, 2000))
+	runJ(t, j, steps)
+}
+
+// A6: 0 が続いていた DOWN から 2000。平均 667、1333、2000。t=3 から good、t=12 で OK。t=1〜11 は DOWN のまま。
+func TestJudgeA6(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkDown, "down", 0, 3)
+	steps := []step{
+		stDown(kbps(2000, sec), 667, "down"), stDown(kbps(2000, sec), 1333, "down"), stDown(kbps(2000, sec), 2000, "down"),
+	}
+	for range 8 { // t=4..11
+		steps = append(steps, stDown(kbps(2000, sec), 2000, "down"))
+	}
+	steps = append(steps, st(kbps(2000, sec), LinkOK, 2000)) // t=12
+	runJ(t, j, steps)
+}
+
+// A7: 理由 low の DOWN（600 が続いていた）に 1000。回復のしきい値に届かず DOWN のまま。
+func TestJudgeA7(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkDown, "low", 600, 10)
+	runJ(t, j, rep(30, kbps(1000, sec), LinkDown, "low"))
+}
+
+// A8: LOW（600 が続き、LOW になって 2 秒）に t=1、2 が 0。t=2 で DOWN（理由 down）。
+func TestJudgeA8(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkLow, "", 600, 10)
+	j.below = 2 * sec
+	runJ(t, j, []step{st(zero(sec), LinkLow, 400), stDown(zero(sec), 200, "down")})
+}
+
+// A9: 2 秒ごとの Sample で t=2 以降 600。t=2 の平均は (2000×1+600×2)/3=1067、t=4 は 600 で LOW。
+// below は Interval の合計で数え、t=8 で 5 秒を超えて DOWN（理由 low）。
+func TestJudgeA9(t *testing.T) {
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	iv := 2 * sec
+	runJ(t, j, []step{
+		st(kbps(600, iv), LinkOK, 1067), st(kbps(600, iv), LinkLow, 600),
+		st(kbps(600, iv), LinkLow, 600), stDown(kbps(600, iv), 600, "low"),
+	})
+}
+
+func TestJudgeDownReasonSticksWhileDown(t *testing.T) {
+	// 理由 low の DOWN の間に受信が 0 になっても low のまま。
+	j := newJudgeAt(defaultTh, LinkDown, "low", 600, 10)
+	runJ(t, j, rep(3, zero(sec), LinkDown, "low"))
+}
+
+func TestJudgeDownNoLowOnReceive(t *testing.T) {
+	// DOWN で 0 でない受信が来ても LOW にならない（回復まで DOWN）。
+	j := NewJudge(defaultTh)
+	if got := j.Update(kbps(100, sec)); got != LinkDown {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestJudgeFlappingNeverDown(t *testing.T) {
+	// 平均が fail_kbps のあたりを行き来すると OK と LOW を行き来し、low_sec の数えが戻って DOWN にならない。
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	seq := []float64{100, 100, 100, 1500, 1500, 1500, 100, 100, 100, 1500, 1500, 1500, 100, 100, 100}
+	sawLow := false
+	for i, k := range seq {
+		got := j.Update(kbps(k, sec))
+		if got == LinkDown {
+			t.Fatalf("i=%d: DOWN", i)
+		}
+		sawLow = sawLow || got == LinkLow
+	}
+	if !sawLow {
+		t.Fatal("LOW を経ていない")
+	}
 }
 
 func TestJudgeBoundaries(t *testing.T) {
-	// fail_kbps ちょうどは below ではない: 5 秒続けても OK のまま。
-	run(t, defaultTh, LinkOK, repeat(6, kbps(800, sec), LinkOK))
-	// 800 未満なら LOW になる（上の確認が意味を持つことの対照）。
-	run(t, defaultTh, LinkOK, append(repeat(4, kbps(799.9, sec), LinkOK), step{kbps(799.9, sec), LinkLow}))
-	// recover_kbps ちょうどは good: 10 秒で OK。
-	run(t, defaultTh, LinkLow, append(repeat(9, kbps(1500, sec), LinkLow), step{kbps(1500, sec), LinkOK}))
-	// 1499.9 は good ではない。
-	run(t, defaultTh, LinkLow, repeat(12, kbps(1499.9, sec), LinkLow))
+	// 平均がちょうど fail_kbps なら below ではない（OK のまま）。
+	j := newJudgeAt(defaultTh, LinkOK, "", 800, 3)
+	runJ(t, j, rep(5, kbps(800, sec), LinkOK, ""))
+	j = newJudgeAt(defaultTh, LinkOK, "", 799.9, 3)
+	runJ(t, j, []step{st(kbps(799.9, sec), LinkLow, math.NaN())})
+	// recover_kbps ちょうどは good。
+	j = newJudgeAt(defaultTh, LinkDown, "low", 1500, 3)
+	steps := rep(9, kbps(1500, sec), LinkDown, "low")
+	runJ(t, j, append(steps, st(kbps(1500, sec), LinkOK, math.NaN())))
 }
 
-func TestJudgeErrCountsAsZero(t *testing.T) {
-	e := Sample{Interval: sec, Online: true, Kbps: 5000, Err: errors.New("x")}
-	run(t, defaultTh, LinkOK, []step{{e, LinkOK}, {e, LinkDown}})
-}
-
-func TestJudgeOfflineCountsAsZero(t *testing.T) {
+func TestJudgeZeroCountsErrAndOffline(t *testing.T) {
+	// Err と !Online は 0 kbps で、zero に数える（Kbps が高くても）。
+	e := Sample{Interval: sec, Online: true, Kbps: 5000, Err: errors.New("api")}
+	j := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{st(e, LinkOK, 1333), stDown(e, 667, "down")})
 	o := Sample{Interval: sec, Online: false, Kbps: 5000}
-	run(t, defaultTh, LinkOK, []step{{o, LinkOK}, {o, LinkDown}})
+	j = newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{st(o, LinkOK, 1333), stDown(o, 667, "down")})
 }
 
-func TestJudgeFirstSampleIntervalZero(t *testing.T) {
-	// Interval 0 の最初の Sample は累積に何も足さない。
+func TestJudgeErrDoesNotBecomeGood(t *testing.T) {
+	// Err の Sample は 0 として入るので、回復の数えを切る（回復は Err のあと 10 回の good が要る）。
+	g := kbps(2000, sec)
+	e := Sample{Interval: sec, Online: true, Kbps: 5000, Err: errors.New("x")}
+	j := newJudgeAt(defaultTh, LinkDown, "down", 2000, 3)
+	steps := rep(9, g, LinkDown, "down")
+	steps = append(steps, stDown(e, math.NaN(), "down"))
+	steps = append(steps, rep(3, g, LinkDown, "down")...) // 平均が戻るまでと、その後の数え直し
+	steps = append(steps, rep(8, g, LinkDown, "down")...)
+	runJ(t, j, steps)
+	if got := j.Update(g); got != LinkOK {
+		t.Fatalf("got %v, want OK", got)
+	}
+}
+
+func TestJudgeIntervalZero(t *testing.T) {
+	// Interval 0 の Sample は累積に何も足さない。
 	j := NewJudge(defaultTh)
 	if got := j.Update(Sample{Interval: 0, Online: false}); got != LinkDown {
-		t.Fatalf("DOWN の最初の zero で %v", got)
+		t.Fatalf("got %v", got)
 	}
-	j2 := NewJudge(defaultTh)
-	j2.state = LinkOK
+	j2 := newJudgeAt(defaultTh, LinkOK, "", 2000, 3)
 	if got := j2.Update(Sample{Interval: 0, Online: false}); got != LinkOK {
 		t.Fatalf("got %v, want OK", got)
 	}
 	if j2.zero != 0 || j2.below != 0 || j2.good != 0 {
 		t.Fatalf("累積が 0 でない: %v %v %v", j2.zero, j2.below, j2.good)
 	}
-	// DOWN で Interval 0 の非 zero の最初の Sample は規則4により LOW になるが、good は 0 のまま。
-	j3 := NewJudge(defaultTh)
-	if got := j3.Update(Sample{Interval: 0, Online: true, Kbps: 2000}); got != LinkLow {
-		t.Fatalf("got %v, want LOW", got)
+}
+
+func TestJudgeWindowKeepsTenSeconds(t *testing.T) {
+	j := NewJudge(defaultTh)
+	for range 40 {
+		j.Update(kbps(1000, sec))
 	}
-	if j3.good != 0 {
-		t.Fatalf("good = %v, want 0", j3.good)
+	var total time.Duration
+	for _, w := range j.win {
+		total += w.d
+	}
+	if total < 10*sec || total > 11*sec {
+		t.Fatalf("窓の合計 %v", total)
 	}
 }
 
-func TestJudgeZeroIsNeverGood(t *testing.T) {
-	// zero の Sample は Kbps が高くても good に数えない。good の累積は 0 に戻る。
-	g := kbps(2000, sec)
-	e := Sample{Interval: sec, Online: true, Kbps: 5000, Err: errors.New("x")}
-	steps := append(repeat(9, g, LinkLow), step{e, LinkLow})
-	steps = append(steps, repeat(9, g, LinkLow)...)
-	steps = append(steps, step{g, LinkOK})
-	run(t, defaultTh, LinkLow, steps)
+func TestJudgeAverageSecConfigurable(t *testing.T) {
+	th := defaultTh
+	th.AverageSec = time.Second // 窓 1 秒 = 生の値
+	j := newJudgeAt(th, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{st(kbps(600, sec), LinkLow, 600)})
+	th.AverageSec = 10 * sec
+	j = newJudgeAt(th, LinkOK, "", 2000, 10)
+	runJ(t, j, []step{st(kbps(600, sec), LinkOK, 1860)})
+	th.AverageSec = 0 // 0 は既定の 3 秒
+	j = newJudgeAt(th, LinkOK, "", 2000, 3)
+	runJ(t, j, []step{st(kbps(600, sec), LinkOK, 1533)})
 }
 
-func TestSetThresholdsPreservesStateAndResetsCounters(t *testing.T) {
+func TestSetThresholdsKeepsStateAndWindowResetsCounters(t *testing.T) {
 	for _, state := range []LinkState{LinkOK, LinkLow, LinkDown} {
-		j := NewJudge(Thresholds{})
-		j.state = state
-		j.zero, j.below, j.good = time.Second, time.Second, time.Second
-		th := Thresholds{FailKbps: 100, RecoverKbps: 200, LowSec: 3 * time.Second, RecoverSec: 3 * time.Second, DownSec: 3 * time.Second}
+		j := newJudgeAt(Thresholds{}, state, "low", 1000, 5)
+		j.zero, j.below, j.good = sec, sec, sec
+		th := Thresholds{FailKbps: 100, RecoverKbps: 200, LowSec: 3 * sec, RecoverSec: 3 * sec, DownSec: 3 * sec, AverageSec: 5 * sec}
 		j.SetThresholds(th)
-		if j.State() != state || j.zero != 0 || j.below != 0 || j.good != 0 || j.th != th {
+		if j.State() != state || j.zero != 0 || j.below != 0 || j.good != 0 || j.th != th || len(j.win) != 5 {
 			t.Fatalf("state %v: %+v", state, j)
+		}
+		if state == LinkDown && j.DownReason() != "low" {
+			t.Fatalf("reason %q", j.DownReason())
 		}
 	}
 }
 
 func TestSetThresholdsCountsAgain(t *testing.T) {
-	th := Thresholds{FailKbps: 100, RecoverKbps: 200, LowSec: 3 * time.Second, RecoverSec: 3 * time.Second, DownSec: 3 * time.Second}
+	th := Thresholds{FailKbps: 100, RecoverKbps: 200, LowSec: 3 * sec, RecoverSec: 3 * sec, DownSec: 3 * sec, AverageSec: sec}
 	for _, row := range []struct {
 		name  string
 		state LinkState
 		kbps  float64
 		want  LinkState
 	}{
-		{"below", LinkOK, 50, LinkLow}, {"zero", LinkLow, 0, LinkDown}, {"good", LinkLow, 300, LinkOK},
+		{"low-to-down", LinkLow, 50, LinkDown}, {"zero", LinkLow, 0, LinkDown}, {"good", LinkDown, 300, LinkOK},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			j := NewJudge(th)
 			j.state = row.state
-			sample := Sample{Online: true, Kbps: row.kbps, Interval: time.Second}
+			j.reason = "low"
+			sample := Sample{Online: true, Kbps: row.kbps, Interval: sec}
 			j.Update(sample)
 			j.Update(sample)
 			j.SetThresholds(th)

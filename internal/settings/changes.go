@@ -50,7 +50,7 @@ var applyModes = map[string]ApplyMode{
 	"cameras[].publish_pass": ApplyRestart, "cameras[].id": ApplyRestart, "cameras[].name": ApplyImmediate, "cameras[].on_bad": ApplyImmediate, "cameras[].switch.fail_kbps": ApplyImmediate, "cameras[].switch.low_sec": ApplyImmediate, "cameras[].switch.recover_kbps": ApplyImmediate, "cameras[].switch.recover_sec": ApplyImmediate, "cameras[].switch.down_sec": ApplyImmediate,
 	"obs.host": ApplyRestart, "obs.port": ApplyRestart, "obs.password": ApplyRestart, "obs.standby_scene": ApplyImmediate, "obs.scene_fallbacks[].scene": ApplyImmediate, "obs.scene_fallbacks[].fallback": ApplyImmediate, "obs.studio_mode_hide": ApplyImmediate,
 	"on_stream_start.enabled": ApplyImmediate, "on_stream_start.scene": ApplyImmediate,
-	"switch.auto_enabled": ApplyImmediate, "switch.fail_kbps": ApplyImmediate, "switch.low_sec": ApplyImmediate, "switch.recover_kbps": ApplyImmediate, "switch.recover_sec": ApplyImmediate, "switch.down_sec": ApplyImmediate,
+	"switch.auto_enabled": ApplyImmediate, "switch.fail_kbps": ApplyImmediate, "switch.low_sec": ApplyImmediate, "switch.recover_kbps": ApplyImmediate, "switch.recover_sec": ApplyImmediate, "switch.down_sec": ApplyImmediate, "switch.average_sec": ApplyImmediate,
 	"log.dir": ApplyRestart, "log.keep_days": ApplyImmediate, "gui.close_action": ApplyImmediate,
 }
 

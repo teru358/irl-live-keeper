@@ -486,7 +486,7 @@ func (w *world) sendNowSerial(ev switcher.Event) {
 
 // canRestoreOracle は、独立に計算した「そのカメラの本体の項目を戻してよい」条件（Machine の分類は使わない）。
 func (w *world) canRestoreOracleLocked(cam string) bool {
-	if !w.streaming || !w.autoOn || w.judges[cam].State() == ingest.LinkOK {
+	if !w.streaming || !w.autoOn || w.judges[cam].State() != ingest.LinkDown {
 		return true
 	}
 	if w.isStandbyCam(cam) { // cam1（と alt）は on_bad: standby

@@ -269,7 +269,9 @@ func (r *runner) second() {
 		k := w.kbps[id]
 		s := ingest.Sample{Camera: id, At: now, Interval: time.Second, Online: k > 0, Protocol: "srt", Kbps: k}
 		set.Cameras = append(set.Cameras, s)
-		if w.judges[id].Update(s) == ingest.LinkOK && w.mark[id] {
+		// 印を消すのは switcher が OK を受けたとき（DOWN から OK）。OK と LOW の行き来では消えない。
+		wasDown := w.judges[id].State() == ingest.LinkDown
+		if w.judges[id].Update(s) == ingest.LinkOK && wasDown && w.mark[id] {
 			delete(w.mark, id)
 			w.logf("印を消した: %s が OK", id)
 		}
