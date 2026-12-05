@@ -319,7 +319,7 @@ body.in-standby .standby-banner { display: block; }
 .source-section[open] > summary { margin-bottom:var(--s4); }
 .source-section .hint { margin-bottom:var(--s3); }
 .source-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:var(--s4); }
-.source-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:var(--s4); margin-top:var(--s4); }
+.source-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:var(--s4); margin-top:var(--s4); align-items:start; }
 .source-cards article { display:flex; flex-direction:column; gap:var(--s4); min-width:0; }
 .source-cards h3 { margin:0; overflow-wrap:anywhere; }
 .source-url { margin:var(--s3) 0; }
