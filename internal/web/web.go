@@ -51,6 +51,9 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 			method = r.Method
 			if !sourcesMethod(r.URL.Path, r.Method) {
 				method = "GET"
+				if _, rename := renameTarget(r.URL.Path); rename {
+					method = "POST"
+				}
 			}
 		}
 		if isSourceFilesAPI(r.URL.Path) {
@@ -87,7 +90,7 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 			if serveSimulation(w, r, b, events, lang) {
 				return
 			}
-			serveSources(w, r, b, lang)
+			serveSources(w, r, b, events, lang)
 			return
 		}
 		if isSourceFilesAPI(r.URL.Path) {

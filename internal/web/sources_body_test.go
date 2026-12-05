@@ -79,7 +79,7 @@ func TestSourcePreviewRendersBody(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
 	b.snap.Cameras = []core.CameraStatus{{ID: "cam1"}}
 	h := apiHandler(b, nil)
-	r := httptest.NewRequest("POST", "/api/sources/preview", strings.NewReader(`{"source":{"body":"<b>{cam1.state}</b>"},"simulate":{"line":"LOW"}}`))
+	r := httptest.NewRequest("POST", "/api/sources/preview", strings.NewReader(`{"source":{"body":"<b>{cam1.state}</b>"},"simulate":{"cameras":{"cam1":{"state":"LOW"}}}}`))
 	r.Header.Set(headerName, "1")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)

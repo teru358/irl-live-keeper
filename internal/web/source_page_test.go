@@ -135,7 +135,7 @@ func TestSourceFrame(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	serveSources(w, httptest.NewRequest("GET", "/api/sources/frame", nil), b, "en")
+	serveSources(w, httptest.NewRequest("GET", "/api/sources/frame", nil), b, nil, "en")
 	if w.Code != 200 || w.Header().Get("Content-Security-Policy") != sourceCSP || strings.Contains(w.Body.String(), "<script") || !strings.Contains(w.Body.String(), `class="irl-source irl-source-preview"></div>`) {
 		t.Fatal(w.Code, w.Body.String())
 	}

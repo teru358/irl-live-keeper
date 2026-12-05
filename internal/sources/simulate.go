@@ -4,19 +4,30 @@ import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/sources/template"
+	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
+// CameraSim は1台のカメラの回線の差し替え。State は OK / LOW / DOWN。Kbps が nil なら状態の決まった値（OK 4200、LOW 600、DOWN 0）。
+// 状態と kbps の組み合わせは調べない（OK で 300 も入れられる）。
+type CameraSim struct {
+	State string   `json:"state"`
+	Kbps  *float64 `json:"kbps,omitempty"`
+}
+
 // Simulation は表示だけの差し替え（第9章「回線の状況のテスト」）。
-// 3つの軸（回線・待機・配信）は、それぞれ別の値だけを決める。空か "actual" の軸は実際の値のまま。
+// カメラごとの回線と、待機・配信の軸は、それぞれ別の値だけを決める。Cameras に書かないカメラと、空か "actual" の軸は実際の値のまま。
 type Simulation struct {
-	Line    string `json:"line,omitempty"`
-	Standby string `json:"standby,omitempty"`
-	Stream  string `json:"stream,omitempty"`
+	Cameras map[string]CameraSim `json:"cameras,omitempty"`
+	Standby string               `json:"standby,omitempty"`
+	Stream  string               `json:"stream,omitempty"`
 }
 
 const actualChoice = "actual"
+
+var stateKbps = map[string]float64{"OK": 4200, "LOW": 600, "DOWN": 0}
 
 func axisChoice(v string, choices ...string) (string, bool) {
 	if v == "" {
@@ -30,38 +41,53 @@ func axisChoice(v string, choices ...string) (string, bool) {
 	return "", false
 }
 
-// IsActual は、すべての軸が実際のときに true を返す。
+// IsActual は、すべてが実際のときに true を返す。
 func (sim Simulation) IsActual() bool {
-	return (sim.Line == "" || sim.Line == actualChoice) && (sim.Standby == "" || sim.Standby == actualChoice) &&
+	return len(sim.Cameras) == 0 && (sim.Standby == "" || sim.Standby == actualChoice) &&
 		(sim.Stream == "" || sim.Stream == actualChoice)
 }
 
-// SameChoices は軸の選びが同じか（ログで状況が変わったかを見るため）。
-func (sim Simulation) SameChoices(o Simulation) bool {
-	norm := func(s Simulation) [3]string {
-		line, _ := axisChoice(s.Line, "OK", "LOW", "DOWN")
-		standby, _ := axisChoice(s.Standby, "none", "auto")
-		stream, _ := axisChoice(s.Stream, "streaming", "offline")
-		return [3]string{line, standby, stream}
+func (sim Simulation) cameraNames() string {
+	if len(sim.Cameras) == 0 {
+		return actualChoice
 	}
-	return norm(sim) == norm(o)
+	ids := make([]string, 0, len(sim.Cameras))
+	for id := range sim.Cameras {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for i, id := range ids {
+		ids[i] = id + "=" + sim.Cameras[id].State
+	}
+	return strings.Join(ids, " ")
+}
+
+// SameChoices は選びが同じか（ログで状況が変わったかを見るため。kbps は見ない）。
+func (sim Simulation) SameChoices(o Simulation) bool {
+	return fmt.Sprint(sim.LogFields()) == fmt.Sprint(o.LogFields())
 }
 
 // LogFields はログに書く状況の名前（値は書かない）。
 func (sim Simulation) LogFields() []any {
-	line, _ := axisChoice(sim.Line, "OK", "LOW", "DOWN")
 	standby, _ := axisChoice(sim.Standby, "none", "auto")
 	stream, _ := axisChoice(sim.Stream, "streaming", "offline")
-	return []any{"line", line, "standby", standby, "stream", stream}
+	return []any{"cameras", sim.cameraNames(), "standby", standby, "stream", stream}
 }
 
-// Apply は実際の値に軸の差し替えを当てる。s は変えない。
+// Apply は実際の値に差し替えを当てる。s は変えない。s にないカメラの id は無視する（設定から消えたカメラ）。
 func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]template.Value) (map[string]template.Value, error) {
-	line, ok1 := axisChoice(sim.Line, "OK", "LOW", "DOWN")
 	standby, ok2 := axisChoice(sim.Standby, "none", "auto")
 	stream, ok3 := axisChoice(sim.Stream, "streaming", "offline")
-	if !ok1 || !ok2 || !ok3 {
+	if !ok2 || !ok3 {
 		return nil, fmt.Errorf("invalid simulation axis")
+	}
+	for _, c := range sim.Cameras {
+		if _, ok := stateKbps[c.State]; !ok {
+			return nil, fmt.Errorf("invalid camera state")
+		}
+		if c.Kbps != nil && (math.IsNaN(*c.Kbps) || math.IsInf(*c.Kbps, 0) || *c.Kbps < 0) {
+			return nil, fmt.Errorf("invalid camera kbps")
+		}
 	}
 	v := Values(s, now, stats)
 	defs := Definitions(s)
@@ -97,7 +123,7 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 		return nil
 	}
 	put := func(n string, x any) { _ = set(n, x) }
-	if line == actualChoice && standby == actualChoice && stream == actualChoice {
+	if len(sim.Cameras) == 0 && standby == actualChoice && stream == actualChoice {
 		return v, nil
 	}
 	put("obs.connected", true)
@@ -106,23 +132,28 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 	put("mediamtx.state", "running")
 
 	monitored, standbyScene := scenesFor(s)
-	if line != actualChoice {
+	if len(sim.Cameras) > 0 {
+		effective := map[string]string{}
 		for _, c := range s.Cameras {
+			effective[c.ID] = c.State
+			cs, ok := sim.Cameras[c.ID]
+			if !ok {
+				continue
+			}
+			effective[c.ID] = cs.State
 			p := "srt"
 			if c.Online && c.Protocol != "" {
 				p = c.Protocol
 			}
-			state, kbps, online := line, float64(0), false
-			switch line {
-			case "OK":
-				kbps, online = 4200, true
-			case "LOW":
-				kbps, online = 600, true
-			default:
+			kbps, online := stateKbps[cs.State], cs.State != "DOWN"
+			if cs.Kbps != nil {
+				kbps = *cs.Kbps
+			}
+			if !online {
 				p = ""
 			}
 			prefix := c.ID + "."
-			put(prefix+"state", state)
+			put(prefix+"state", cs.State)
 			put(prefix+"kbps", kbps)
 			put(prefix+"online", online)
 			if p == "" {
@@ -137,7 +168,7 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 			}
 			if p == "srt" {
 				rtt, loss := float64(250), 0.05
-				if line == "OK" {
+				if cs.State == "OK" {
 					rtt, loss = 80, 0
 				}
 				put(sp+"rtt", rtt)
@@ -145,7 +176,7 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 				put(sp+"mbps", kbps/1000)
 			}
 		}
-		// scene_health は、OBS のシーンにカメラが映るときだけその状態になる。
+		// scene_health は、OBS のシーンにカメラが映るときだけ、映るカメラのうちいちばん悪い状態になる（映るカメラが分からないときはすべてのカメラ）。
 		shows := s.OBS.Connected && (s.OBS.SceneClass == "monitored" || len(s.OBS.SceneCameras) > 0)
 		switch standby {
 		case "none":
@@ -153,8 +184,24 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 		case "auto":
 			shows = false
 		}
+		health := ""
 		if shows {
-			put("obs.scene_health", line)
+			shown := s.OBS.SceneCameras
+			if len(shown) == 0 || standby == "none" {
+				shown = shown[:0:0]
+				for _, c := range s.Cameras {
+					shown = append(shown, c.ID)
+				}
+			}
+			rank := map[string]int{"OK": 1, "LOW": 2, "DOWN": 3}
+			for _, id := range shown {
+				if st, ok := effective[id]; ok && rank[st] > rank[health] {
+					health = st
+				}
+			}
+		}
+		if health != "" {
+			put("obs.scene_health", health)
 		} else {
 			put("obs.scene_health", nil)
 		}

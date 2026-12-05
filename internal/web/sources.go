@@ -13,10 +13,20 @@ import (
 	"strings"
 )
 
+// renameTarget returns the name in /api/sources/{name}/rename.
+func renameTarget(p string) (string, bool) {
+	rest, ok := strings.CutPrefix(p, "/api/sources/")
+	name, isRename := strings.CutSuffix(rest, "/rename")
+	return name, ok && isRename && sources.NamePattern.MatchString(name)
+}
 func isSourcesPath(p string) bool {
-	return p == "/api/source-values" || p == "/api/sources/test-obs/alive" || p == "/api/sources" || strings.HasPrefix(p, "/api/sources/") && sources.NamePattern.MatchString(strings.TrimPrefix(p, "/api/sources/"))
+	_, rename := renameTarget(p)
+	return rename || p == "/api/source-values" || p == "/api/sources/test-obs/alive" || p == "/api/sources" || strings.HasPrefix(p, "/api/sources/") && sources.NamePattern.MatchString(strings.TrimPrefix(p, "/api/sources/"))
 }
 func sourcesMethod(p, m string) bool {
+	if _, rename := renameTarget(p); rename {
+		return m == "POST"
+	}
 	if p == "/api/sources/frame" {
 		return m == "GET"
 	}
@@ -31,7 +41,7 @@ func sourcesMethod(p, m string) bool {
 	}
 	return m == "GET" || m == "PUT" || m == "DELETE"
 }
-func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.Lang) {
+func serveSources(w http.ResponseWriter, r *http.Request, b Backend, e *Events, lang i18n.Lang) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/api/sources/frame" {
 		writeSourceFrame(w, "preview", false)
@@ -44,7 +54,12 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 	}
 	collection := r.URL.Path == "/api/sources"
 	name := strings.TrimPrefix(r.URL.Path, "/api/sources/")
-	saved, deleted := false, false
+	renameName, renaming := renameTarget(r.URL.Path)
+	if renaming {
+		name = renameName
+	}
+	oldName := name
+	saved, deleted, renamed := false, false, false
 	// The body is read before the store lock is taken, and the reply is written
 	// after it is released: a slow sender or reader must not hold up other saves
 	// or the source list. Inside the transaction we only decide.
@@ -94,6 +109,40 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 			res = errorReply(404, lang, i18n.New("api.not_found"))
 			return nil, false
 		}
+		if renaming {
+			var req struct {
+				Name string `json:"name"`
+			}
+			d := json.NewDecoder(bytes.NewReader(body))
+			d.DisallowUnknownFields()
+			if bodyErr != nil || d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF {
+				res = errorReply(400, lang, i18n.New("sources.invalid"))
+				return nil, false
+			}
+			if e := sources.ValidateName(req.Name); e != nil {
+				var ve *sources.ValidationError
+				if errors.As(e, &ve) {
+					res = errorReply(422, lang, ve.Message)
+				} else {
+					res = errorReply(422, lang, i18n.New("sources.invalid"))
+				}
+				return nil, false
+			}
+			if req.Name == name {
+				res = reply{200, map[string]any{"ok": true, "name": name}}
+				return nil, false
+			}
+			for _, old := range list {
+				if old.Name == req.Name {
+					res = errorReply(409, lang, i18n.New("sources.duplicate"))
+					return nil, false
+				}
+			}
+			list[index].Name = req.Name
+			name = req.Name
+			renamed = true
+			return list, true
+		}
 		if r.Method == "DELETE" {
 			deleted = true
 			return append(list[:index], list[index+1:]...), true
@@ -111,7 +160,7 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 			return nil, false
 		}
 		if collection && v.Name == "" {
-			generated, genErr := sources.GenerateName(func(n string) bool {
+			v.Name = sources.GenerateName(func(n string) bool {
 				for _, old := range list {
 					if old.Name == n {
 						return true
@@ -119,11 +168,6 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 				}
 				return false
 			})
-			if genErr != nil {
-				res = errorReply(500, lang, i18n.New("sources.write_failed"))
-				return nil, false
-			}
-			v.Name = generated
 		}
 		if e := v.Validate(b.Snapshot()); e != nil {
 			var te *template.Error
@@ -161,6 +205,12 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.L
 	}
 	if res.status != 0 {
 		res.write(w)
+		return
+	}
+	if renamed {
+		requestLogger(r).Info("source renamed", "from", oldName, "name", name)
+		refreshSources(e)
+		writeJSON(w, 200, map[string]any{"ok": true, "name": name})
 		return
 	}
 	if saved || deleted {

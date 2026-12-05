@@ -31,13 +31,13 @@ func TestSourcesSlowBodyDoesNotHoldStore(t *testing.T) {
 	slow := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		w := httptest.NewRecorder()
-		serveSources(w, r, b, "en")
+		serveSources(w, r, b, nil, "en")
 		slow <- w
 	}()
 	time.Sleep(50 * time.Millisecond) // 本文を読み始めさせる
 	within(t, "一覧", func() {
 		w := httptest.NewRecorder()
-		serveSources(w, httptest.NewRequest("GET", "/api/sources", nil), b, "en")
+		serveSources(w, httptest.NewRequest("GET", "/api/sources", nil), b, nil, "en")
 		if w.Code != 200 {
 			t.Error(w.Code, w.Body.String())
 		}
@@ -47,7 +47,7 @@ func TestSourcesSlowBodyDoesNotHoldStore(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/api/sources", strings.NewReader(body))
 		r.Header.Set(headerName, "1")
-		serveSources(w, r, b, "en")
+		serveSources(w, r, b, nil, "en")
 		if w.Code != 201 {
 			t.Error(w.Code, w.Body.String())
 		}
