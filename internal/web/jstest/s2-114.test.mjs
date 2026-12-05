@@ -212,7 +212,7 @@ test('the test bar has a row for each camera of the settings; the list page and 
  // a camera taken out of the settings while selected is dropped when the settings are read
  assert.match(sources,/pruneCameras\(s,s\.settings\?\.cameras\)/);
  // typing a kbps sends the new situation to OBS when the typing stops, not at each key
- assert.match(sources,/typeKbps=\(id,raw\)=>\{change\(x=>\{setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(retest,400\);\}/);
+ assert.match(sources,/typeKbps=\(id,raw\)=>\{change\(x=>\{setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(\(\)=>\{kbpsTimer=null;retest\(\);\},400\);\}/);
  assert.match(css,/\.source-camera-test\s*\{[^}]*display:\s*flex/);
 });
 
@@ -225,9 +225,9 @@ test('the preview and the values of a source are asked with the cameras that are
  // the badge on the list of values follows the cameras too
  assert.match(sources,/\$\{testActive\(s\)\?html`/);
  assert.equal(state.testActive(s),true);
- // the switch 「OBS にも反映」 is usable when only a camera is chosen
- assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...s}),{disabled:false,reason:''});
- assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...state.testInitial()}),{disabled:true,reason:'src_obs_need_test'});
+ // the switch 「OBS にも反映」 is usable when only a camera is chosen, and with everything at the current value too
+ assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...s}),{disabled:false,reason:'src_obs_hint'});
+ assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...state.testInitial()}),{disabled:false,reason:'src_obs_hint'});
 });
 
 test('the texts of the camera choices are in both languages',()=>{

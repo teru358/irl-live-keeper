@@ -85,13 +85,9 @@ func serveSimulation(w http.ResponseWriter, r *http.Request, b Backend, e *Event
 				fail(400)
 				return true
 			}
-			// 今の設定にないカメラの id は捨てる（判定とログは捨てたあと）。
+			// 今の設定にないカメラの id は捨てる（ログは捨てたあと）。
 			sim = sim.Prune(b.Snapshot())
-			// すべての軸が実際で値もなければ、反映するものがない。
-			if sim.IsActual() {
-				fail(422)
-				return true
-			}
+			// すべて「現在値」でも受け付ける（OBS のページは実際の値で組み立てた文になる）。
 			if _, err := sim.Apply(b.Snapshot(), now, nil); err != nil {
 				fail(422)
 				return true

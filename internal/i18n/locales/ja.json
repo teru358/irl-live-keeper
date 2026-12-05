@@ -544,7 +544,7 @@
     "src_stream_streaming": "配信中",
     "src_stream_offline": "停止中",
     "src_obs": "OBS にも反映",
-    "src_obs_need_test": "テストの状況を選ぶと、OBS にも反映できます。",
+    "src_obs_hint": "オンの間は、ここで選んだ状況を OBS のソースにも出します。",
     "src_obs_streaming": "配信中は、テストを OBS に反映できません。",
     "src_discard": "変更を捨てますか？",
     "src_confirmdelete": "「{name}」を削除しますか？",

@@ -64,19 +64,19 @@ func TestTestOBSExpiry(t *testing.T) {
 	if e.simulation(at.Add(44 * time.Second)).Cameras["cam1"].State != "OK" {
 		t.Fatal("expired early")
 	}
-	if !e.simulation(at.Add(45 * time.Second)).IsActual() {
+	if !reflect.DeepEqual(e.simulation(at.Add(45*time.Second)), sources.Simulation{}) {
 		t.Fatal("not expired")
 	}
 	call("PUT", "/api/sources/test-obs", `{"cameras":{"cam1":{"state":"LOW"}}}`, true, 200)
 	call("POST", "/api/sources/test-obs/alive", ``, true, 200)
 	call("DELETE", "/api/sources/test-obs", ``, true, 200)
-	if !e.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("not disabled")
 	}
 	for _, kind := range []string{"stream", "obs_connected"} {
 		call("PUT", "/api/sources/test-obs", `{"cameras":{"cam1":{"state":"OK"}},"standby":"none","stream":"streaming"}`, true, 200)
 		e.stopSimulationEvent(simStream{kind, true})
-		if !e.simulation(time.Now()).IsActual() {
+		if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 			t.Fatal(kind)
 		}
 	}
@@ -102,7 +102,7 @@ func TestTestOBSStreamingRejected(t *testing.T) {
 	if w.Code != 409 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if !e.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("enabled in streaming")
 	}
 }
@@ -143,7 +143,7 @@ func TestPublicSimulationOptIn(t *testing.T) {
 	}
 	fresh := NewEvents(b, nil, nil)
 	defer fresh.Close()
-	if !fresh.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(fresh.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("new generation")
 	}
 }
@@ -294,10 +294,13 @@ func TestTestOBSRequestShape(t *testing.T) {
 		return w.Code
 	}
 	enabled := func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.testOBS.Enabled }
-	// すべて実際で値もなければ 422（空の本文、空の値、実際の明示）。
+	// すべて「現在値」でもオンにできる（空の本文、空の値、実際の明示）。
 	for _, body := range []string{`{}`, `{"cameras":{},"standby":"actual","stream":"actual"}`} {
-		if got := call("PUT", "/api/sources/test-obs", body); got != 422 || enabled() {
+		if got := call("PUT", "/api/sources/test-obs", body); got != 200 || !enabled() {
 			t.Errorf("%s: %d enabled=%v", body, got, enabled())
+		}
+		if got := call("DELETE", "/api/sources/test-obs", ""); got != 200 || enabled() {
+			t.Errorf("delete %s: %d enabled=%v", body, got, enabled())
 		}
 	}
 	// 古い mode は読まない（400）。
@@ -378,20 +381,20 @@ func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	e.mu.Lock()
 	at := e.testOBS.Alive
 	e.mu.Unlock()
-	if sim, _ := e.simulationState(at.Add(10 * time.Second)); sim.IsActual() {
+	if sim, _ := e.simulationState(at.Add(10 * time.Second)); reflect.DeepEqual(sim, sources.Simulation{}) {
 		t.Fatal("must stay on")
 	}
 	// 配信が始まったら、そのあとの読みでテストが止まり、理由が stream_started になる（軸も自由も全部戻る）。
 	b.snap.OBS.Streaming = true
 	sim, reason := e.simulationState(at.Add(11 * time.Second))
-	if !sim.IsActual() || reason != "stream_started" {
+	if !reflect.DeepEqual(sim, sources.Simulation{}) || reason != "stream_started" {
 		t.Fatalf("%+v %q", sim, reason)
 	}
 	e.mu.Lock()
 	state := e.testOBS
 	e.mu.Unlock()
 	payload, _ := json.Marshal(e.sourcesPayload(nil))
-	if state.Enabled || !state.Simulate.IsActual() || !strings.Contains(string(payload), `"reason":"stream_started"`) {
+	if state.Enabled || !reflect.DeepEqual(state.Simulate, sources.Simulation{}) || !strings.Contains(string(payload), `"reason":"stream_started"`) {
 		t.Fatalf("%+v %s", state, payload)
 	}
 	// 配信中はオンにできない。
@@ -408,10 +411,10 @@ func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	e.mu.Lock()
 	at = e.testOBS.Alive
 	e.mu.Unlock()
-	if sim, _ := e.simulationState(at.Add(44 * time.Second)); sim.IsActual() {
+	if sim, _ := e.simulationState(at.Add(44 * time.Second)); reflect.DeepEqual(sim, sources.Simulation{}) {
 		t.Fatal("expired early")
 	}
-	if sim, reason := e.simulationState(at.Add(45 * time.Second)); !sim.IsActual() || reason != "timeout" {
+	if sim, reason := e.simulationState(at.Add(45 * time.Second)); !reflect.DeepEqual(sim, sources.Simulation{}) || reason != "timeout" {
 		t.Fatalf("%+v %q", sim, reason)
 	}
 }
@@ -457,7 +460,7 @@ func TestSimulationDoesNotChangeStatus(t *testing.T) {
 	}
 }
 
-// 今の設定にないカメラの id は、判定（422）にもログにも数えず、捨てる。
+// 今の設定にないカメラの id は、ログに数えず、捨てる。
 func TestSimulationDropsUnknownCameras(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
 	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
@@ -472,8 +475,8 @@ func TestSimulationDropsUnknownCameras(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	// 消えたカメラだけなら、反映するものがない（422）。
-	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"}}}`); got != 422 {
+	// 消えたカメラだけなら、すべて「現在値」としてオンになる。
+	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"}}}`); got != 200 {
 		t.Fatal(got)
 	}
 	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"},"cam1":{"state":"DOWN"}}}`); got != 200 {
@@ -487,7 +490,29 @@ func TestSimulationDropsUnknownCameras(t *testing.T) {
 	}
 	log.mu.Lock()
 	defer log.mu.Unlock()
-	if len(log.lines) != 1 || log.lines[0] != "test obs enabled cameras=cam1=DOWN standby=actual stream=actual" {
+	if len(log.lines) != 2 || log.lines[1] != "test obs enabled cameras=cam1=DOWN standby=actual stream=actual" {
 		t.Fatal(log.lines)
+	}
+}
+
+// すべて「現在値」でオンの間は、オンのまま残る（15 秒の生存確認でも）。
+func TestTestOBSAllActualStaysOn(t *testing.T) {
+	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", Kbps: 777, State: "OK"}}
+	e := NewEvents(b, nil, nil)
+	defer e.Close()
+	h := apiHandler(b, e)
+	call := func(method, path, body string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set(headerName, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, out := call("PUT", "/api/sources/test-obs", `{}`); code != 200 || !strings.Contains(out, `"enabled":true`) {
+		t.Fatal(code, out)
+	}
+	if code, out := call("POST", "/api/sources/test-obs/alive", `{}`); code != 200 || !strings.Contains(out, `"enabled":true`) {
+		t.Fatal(code, out)
 	}
 }

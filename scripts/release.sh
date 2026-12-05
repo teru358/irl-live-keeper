@@ -10,7 +10,7 @@
 #
 # MediaMTX は公式の配布物を取ってきて、SHA-256 が THIRD_PARTY_NOTICES.md の値と同じことを確かめてから、
 # 中の mediamtx(.exe) だけを改変せずに取り出して入れる（違えば止まる）。公式の mediamtx.yml は入れない。
-# 本体と MediaMTX のほかに、文書、ライセンス、samples/（ソースのサンプル）を入れる。
+# 本体と MediaMTX のほかに、文書、ライセンス、samples/ の README 2つ（ソースのサンプル）を入れる。
 # 必要なもの: bash、go、curl、sha256sum、unzip、zip、GNU tar、gzip（objdump があれば Windows の exe のアイコンも確かめる）。
 # タグも Release も作らない（人が、確かめてから行う）。
 set -euo pipefail
@@ -65,7 +65,8 @@ copy_common() { # <stage>: 両方の版に入れる文書とライセンス
   local stage="$1"
   cp README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md "$stage/"
   cp -R licenses "$stage/licenses"
-  cp -R samples "$stage/samples"
+  mkdir -p "$stage/samples"
+  cp samples/README.md samples/README.en.md "$stage/samples/"
 }
 
 normalize() { # <stage-parent>: 権限と時刻をそろえる
@@ -129,7 +130,7 @@ check_entries() { # <list-file> <entry>...
     grep -qx -- "$NAME/$e" "$list" || { echo "archive に $e がない" >&2; exit 1; }
   done
 }
-COMMON_ENTRIES=(README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md licenses/MediaMTX-LICENSE.txt licenses/mediamtx-deps/README.md licenses/go-deps/README.md licenses/go-deps/go-standard-library/LICENSE samples/README.md samples/README.en.md samples/sources/line-status.yaml samples/sources/standby-notice.yaml samples/sources/clock.yaml samples/sources/bad-line-banner.yaml)
+COMMON_ENTRIES=(README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md licenses/MediaMTX-LICENSE.txt licenses/mediamtx-deps/README.md licenses/go-deps/README.md licenses/go-deps/go-standard-library/LICENSE samples/README.md samples/README.en.md)
 unzip -Z1 "$DIST/${NAME}_windows_amd64.zip" | sed 's|/$||' > "$WORK/windows.list"
 tar -tzf "$DIST/${NAME}_linux_amd64.tar.gz" | sed 's|/$||' > "$WORK/linux.list"
 check_entries "$WORK/windows.list" irl-live-keeper.exe mediamtx.exe "${COMMON_ENTRIES[@]}"

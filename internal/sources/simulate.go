@@ -49,12 +49,6 @@ func axisChoice(v string, choices ...string) (string, bool) {
 	return "", false
 }
 
-// IsActual は、すべてが実際のときに true を返す。
-func (sim Simulation) IsActual() bool {
-	return len(sim.Cameras) == 0 && (sim.Standby == "" || sim.Standby == actualChoice) &&
-		(sim.Stream == "" || sim.Stream == actualChoice)
-}
-
 func (sim Simulation) cameraNames() string {
 	if len(sim.Cameras) == 0 {
 		return actualChoice
@@ -311,7 +305,7 @@ func RenderSimulation(src Source, s core.Snapshot, now time.Time, stats map[stri
 	return versionedHTML(p.Render(v), versions)
 }
 
-// Prune は、スナップショット（今の設定）にないカメラの id を捨てた写しを返す。判定（IsActual）やログの前に使う。
+// Prune は、スナップショット（今の設定）にないカメラの id を捨てた写しを返す。ログの前に使う。
 func (sim Simulation) Prune(s core.Snapshot) Simulation {
 	if len(sim.Cameras) == 0 {
 		return sim
