@@ -59,5 +59,5 @@ func init() {
 func init() { Codes = append(Codes, "camera.named", "camera.unnamed") }
 
 func init() {
-	Codes = append(Codes, "send_failed.hint_auth", "send_failed.hint_no_data", "send_failed.hint_video_not_set_up", "send_failed.hint_audio_not_set_up", "send_failed.hint_no_tracks", "send_failed.hint_codec", "send_failed.hint_path", "send_failed.hint_other")
+	Codes = append(Codes, "send_failed.hint_auth", "send_failed.hint_no_data", "send_failed.hint_video_not_set_up", "send_failed.hint_audio_not_set_up", "send_failed.hint_no_tracks", "send_failed.hint_codec", "send_failed.hint_path", "send_failed.hint_lost", "send_failed.hint_other")
 }

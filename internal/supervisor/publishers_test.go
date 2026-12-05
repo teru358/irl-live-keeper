@@ -56,7 +56,7 @@ func TestSendFailureReasons(t *testing.T) {
 		{"codec params", []string{pre, closed("H265 parameters not provided")}, "codec", false},
 		{"path", []string{pre, closed("path 'x/y' is not configured")}, "path", false},
 		{"other", []string{pre, closed("someone is already publishing to path 'live/cam2'")}, "other", false},
-		{"timeout after publishing", []string{pre, pub, closed("read tcp 1:2->3:4: i/o timeout")}, "other", true},
+		{"timeout after publishing", []string{pre, pub, closed("read tcp 1:2->3:4: i/o timeout")}, "lost", true},
 		{"srt", []string{"[SRT] [conn " + c + "] opened", "[SRT] [conn " + c + "] is publishing to path 'live/cam2', 1 track (H264)", "[SRT] [conn " + c + "] closed: boom"}, "other", true},
 	}
 	for _, tc := range cases {
@@ -161,7 +161,7 @@ func TestSendFailureHintLanguage(t *testing.T) {
 			t.Errorf("%s: %v", tc.lang, got)
 		}
 	}
-	for _, r := range []string{ReasonAuth, ReasonNoData, ReasonVideoNotSetUp, ReasonAudioNotSetUp, ReasonNoTracks, ReasonCodec, ReasonPath, ReasonOther} {
+	for _, r := range []string{ReasonAuth, ReasonNoData, ReasonVideoNotSetUp, ReasonAudioNotSetUp, ReasonNoTracks, ReasonCodec, ReasonPath, ReasonLost, ReasonOther} {
 		for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
 			code := "send_failed.hint_" + r
 			if got := i18n.Render(lang, i18n.New(code)); got == code || got == "" {

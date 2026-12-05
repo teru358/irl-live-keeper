@@ -15,6 +15,7 @@ const (
 	ReasonNoTracks      = "no_tracks"
 	ReasonCodec         = "codec"
 	ReasonPath          = "path"
+	ReasonLost          = "lost"
 	ReasonOther         = "other"
 
 	// maxPublisherConns は覚える接続の数の上限（maxReaders と同じ考え）。
@@ -164,6 +165,8 @@ func classifySendClose(detail string, published bool) (reason string, ok bool) {
 		return ReasonCodec, true
 	case !published && has("i/o timeout"):
 		return ReasonNoData, true
+	case published && has("i/o timeout"):
+		return ReasonLost, true // 送信の途中で届かなくなった（屋外の回線の途切れ）
 	}
 	return ReasonOther, true
 }
