@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 14 件。完了分は closed/。
+未完了: 15 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,9 +11,9 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (13)
+## 設計待ち (14)
 
-### 機能 (10)
+### 機能 (11)
 
 | id | 優先 | 起票 | 概要 |
 |---|---|---|---|
@@ -27,6 +27,7 @@
 | [regenerate-button-placement](open/regenerate-button-placement.md) | 低 | 2026-11-28 | カメラごとの送信用パスワードの作り直しを「送り先」の外に置くか |
 | [stream-history](open/stream-history.md) | 低 | 2026-11-28 | 配信の記録と直近10分のグラフ（区切り3 全体。後回し） |
 | [camera-level-fallback](open/camera-level-fallback.md) | 低 | 2026-11-29 | シーンの中のカメラごとに待機先を割り振る（将来） |
+| [admin-bind-address](open/admin-bind-address.md) | 低 | 2026-12-05 | 管理ページの待ち受けを特定のアドレスに絞る（サーバー・VPN 向け） |
 
 ### 保守 (3)
 
