@@ -410,3 +410,32 @@ func TestSimulationLogHidesKbps(t *testing.T) {
 		t.Error("SameChoices")
 	}
 }
+
+// scene_health は core と同じ規則（scenemap.Health）: hide のカメラは、映るカメラがすべて hide で不良のときだけ数える。
+func TestSimulationSceneHealthFollowsCore(t *testing.T) {
+	now := time.Unix(1000, 0)
+	s := simSnapshot(true, "monitored", true)
+	s.Cameras = []core.CameraStatus{{ID: "cam1", OnBad: "hide", State: "OK", Online: true}, {ID: "cam2", OnBad: "standby", State: "OK", Online: true}}
+	s.OBS.SceneCameras = []string{"cam1", "cam2"}
+	health := func(sim Simulation) want {
+		v, err := sim.Apply(s, now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return valueOf(v["obs.scene_health"])
+	}
+	if h := health(Simulation{Cameras: map[string]CameraSim{"cam1": {State: "DOWN"}}}); h != str("OK") {
+		t.Error("hide camera is down but another shows", h)
+	}
+	if h := health(Simulation{Cameras: map[string]CameraSim{"cam2": {State: "LOW"}}}); h != str("LOW") {
+		t.Error(h)
+	}
+	s.OBS.SceneCameras = []string{"cam1"}
+	if h := health(Simulation{Cameras: map[string]CameraSim{"cam1": {State: "DOWN"}}}); h != str("DOWN") {
+		t.Error("only hide cameras and all bad", h)
+	}
+	s.Cameras[0].Unusable = true
+	if h := health(Simulation{Cameras: map[string]CameraSim{"cam1": {State: "OK"}}}); h != str("DOWN") {
+		t.Error("unusable counts as down", h)
+	}
+}

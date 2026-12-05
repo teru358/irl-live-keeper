@@ -34,6 +34,7 @@ func TestPreviewSimulation(t *testing.T) {
 }
 func TestTestOBSExpiry(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
 	e := NewEvents(b, nil, nil)
 	defer e.Close()
 	h := apiHandler(b, e)
@@ -90,6 +91,7 @@ func (s simStream) Kind() string { return s.kind }
 
 func TestTestOBSStreamingRejected(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
 	b.snap.OBS.Streaming = true
 	e := NewEvents(b, nil, nil)
 	defer e.Close()
@@ -221,6 +223,7 @@ func (l *simulationLog) WithGroup(string) slog.Handler      { return l }
 func (l *simulationLog) Slog() *slog.Logger                 { return slog.New(l) }
 func TestSimulationOperationLogs(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
 	log := &simulationLog{}
 	e := NewEvents(b, log, nil)
 	defer e.Close()
@@ -356,6 +359,7 @@ func TestSimulatedPagesFollowAllAxes(t *testing.T) {
 
 func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
 	log := &simulationLog{}
 	e := NewEvents(b, log, nil)
 	defer e.Close()
@@ -450,5 +454,40 @@ func TestSimulationDoesNotChangeStatus(t *testing.T) {
 	}
 	if after, _ := json.Marshal(b.snap); string(after) != string(deep) {
 		t.Fatal("snapshot changed")
+	}
+}
+
+// 今の設定にないカメラの id は、判定（422）にもログにも数えず、捨てる。
+func TestSimulationDropsUnknownCameras(t *testing.T) {
+	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}
+	log := &simulationLog{}
+	e := NewEvents(b, log, nil)
+	defer e.Close()
+	h := apiHandler(b, e)
+	call := func(method, path, body string) int {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set(headerName, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	// 消えたカメラだけなら、反映するものがない（422）。
+	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"}}}`); got != 422 {
+		t.Fatal(got)
+	}
+	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"},"cam1":{"state":"DOWN"}}}`); got != 200 {
+		t.Fatal(got)
+	}
+	e.mu.Lock()
+	cameras := e.testOBS.Simulate.Cameras
+	e.mu.Unlock()
+	if len(cameras) != 1 || cameras["cam1"].State != "DOWN" {
+		t.Fatal(cameras)
+	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	if len(log.lines) != 1 || log.lines[0] != "test obs enabled cameras=cam1=DOWN standby=actual stream=actual" {
+		t.Fatal(log.lines)
 	}
 }

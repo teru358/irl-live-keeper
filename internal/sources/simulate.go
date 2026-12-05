@@ -3,6 +3,7 @@ package sources
 import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/core"
+	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/sources/template"
 	"math"
 	"sort"
@@ -23,6 +24,13 @@ type Simulation struct {
 	Cameras map[string]CameraSim `json:"cameras,omitempty"`
 	Standby string               `json:"standby,omitempty"`
 	Stream  string               `json:"stream,omitempty"`
+}
+
+func (c CameraSim) valid() bool {
+	if _, ok := stateKbps[c.State]; !ok {
+		return false
+	}
+	return c.Kbps == nil || !(math.IsNaN(*c.Kbps) || math.IsInf(*c.Kbps, 0) || *c.Kbps < 0)
 }
 
 const actualChoice = "actual"
@@ -82,11 +90,8 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 		return nil, fmt.Errorf("invalid simulation axis")
 	}
 	for _, c := range sim.Cameras {
-		if _, ok := stateKbps[c.State]; !ok {
-			return nil, fmt.Errorf("invalid camera state")
-		}
-		if c.Kbps != nil && (math.IsNaN(*c.Kbps) || math.IsInf(*c.Kbps, 0) || *c.Kbps < 0) {
-			return nil, fmt.Errorf("invalid camera kbps")
+		if !c.valid() {
+			return nil, fmt.Errorf("invalid camera simulation")
 		}
 	}
 	v := Values(s, now, stats)
@@ -193,11 +198,23 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 					shown = append(shown, c.ID)
 				}
 			}
-			rank := map[string]int{"OK": 1, "LOW": 2, "DOWN": 3}
-			for _, id := range shown {
-				if st, ok := effective[id]; ok && rank[st] > rank[health] {
-					health = st
+			// core と同じ規則（scenemap.Health）で、テストの状態に置き換えたカメラの状態から計算する。
+			// Studio Mode の studio_mode_hide の設定は Snapshot にないので、Studio Mode の hide は standby と同じに扱う（既定）。
+			states := map[string]scenemap.CameraState{}
+			motions := map[string]scenemap.Motion{}
+			unusable := map[string]bool{}
+			order := make([]string, 0, len(s.Cameras))
+			for _, c := range s.Cameras {
+				states[c.ID] = scenemap.CameraState(effective[c.ID])
+				motions[c.ID] = scenemap.MotionStandby
+				if c.OnBad == string(scenemap.MotionHide) && !s.OBS.StudioMode {
+					motions[c.ID] = scenemap.MotionHide
 				}
+				unusable[c.ID] = c.Unusable
+				order = append(order, c.ID)
+			}
+			if h, _, has := scenemap.Health(shown, states, motions, false, unusable, order); has {
+				health = string(h)
 			}
 		}
 		if health != "" {
@@ -292,4 +309,24 @@ func RenderSimulation(src Source, s core.Snapshot, now time.Time, stats map[stri
 		return "", err
 	}
 	return versionedHTML(p.Render(v), versions)
+}
+
+// Prune は、スナップショット（今の設定）にないカメラの id を捨てた写しを返す。判定（IsActual）やログの前に使う。
+func (sim Simulation) Prune(s core.Snapshot) Simulation {
+	if len(sim.Cameras) == 0 {
+		return sim
+	}
+	known := make(map[string]bool, len(s.Cameras))
+	for _, c := range s.Cameras {
+		known[c.ID] = true
+	}
+	kept := make(map[string]CameraSim, len(sim.Cameras))
+	for id, c := range sim.Cameras {
+		// 形の誤りは、id が今の設定にあるかにかかわらず残す（Apply が断る）。
+		if known[id] || !c.valid() {
+			kept[id] = c
+		}
+	}
+	sim.Cameras = kept
+	return sim
 }

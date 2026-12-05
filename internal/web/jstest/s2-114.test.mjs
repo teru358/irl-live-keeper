@@ -192,7 +192,8 @@ test('sources.js: the list card has the button, the window opens with the warnin
  const fn=sources.slice(sources.indexOf('async function rename('),sources.indexOf('function insertBody('));
  assert.match(fn,/lines:\[t\('src_rename_warning'\),t\('src_rename_chars'\)\]/);
  assert.match(fn,/request\('sources\/'\+encodeURIComponent\(src\.name\)\+'\/rename',\{name:value\}\)/);
- assert.match(fn,/\.name\}/);
+ assert.match(fn,/\.name;\n/);
+ assert.match(fn,/data-rename=|\[data-rename=/);
  assert.match(fn,/await load\(\)/);
  assert.equal(ui.ja.src_rename_warning,'OBS のブラウザソースの URL も直す必要があります。直すまで OBS のソースは空になります。');
  for(const key of ['src_rename','src_rename_of','src_rename_title','src_rename_warning','src_rename_chars','src_rename_label','src_rename_yes','src_rename_no','src_renamed'])for(const lang of ['ja','en']){assert.ok(ui[lang][key],lang+' '+key);}
@@ -231,4 +232,27 @@ test('the preview and the values of a source are asked with the cameras that are
 
 test('the texts of the camera choices are in both languages',()=>{
  for(const lang of ['ja','en'])for(const key of ['src_actual','src_line_OK','src_line_LOW','src_line_DOWN','src_standby','src_stream','src_test'])assert.ok(ui[lang][key],lang+' '+key);
+});
+
+test('after a rename the focus goes to the button of the new card; a name that is gone (404) re-reads the list once and is not a notice; the cameras of the settings are followed',()=>{
+ assert.match(sources,/data-rename=\$\{src\.name\}/);
+ assert.match(sources,/if\(name\)setTimeout\(\(\)=>root\.querySelector\('\[data-rename="'\+CSS\.escape\(name\)\+'"\]'\)\?\.focus\(\),0\);/);
+ // the notice and the list are taken in when the server answers, even if the window was closed meanwhile
+ const fn=sources.slice(sources.indexOf('async function rename('),sources.indexOf('function insertBody('));
+ assert.ok(fn.indexOf('await load()')<fn.indexOf('await askRename'));
+ assert.match(sources,/else if\(e\.status===404\)relist\(\);\n\s*else fail\(e\);/);
+ assert.match(sources,/async function relist\(\)\{if\(relisting\)return;relisting=true;try\{await load\(\);\}finally\{relisting=false;\}\}/);
+ assert.match(sources,/syncCameras\(e\.detail\.cameras\)/);
+});
+
+test('Enter that confirms an IME composition does not send the name',async()=>{
+ let sent=0;
+ const w=setup(async v=>{sent++;return v;});
+ w.type('main');
+ const key=(e)=>[...w.dialog.rendered.matchAll(/@keydown=<fn#(\d+)>/g)].map(m=>w.f.handlers[Number(m[1])]).at(-1)(e);
+ key({key:'Enter',isComposing:true,preventDefault(){}});
+ key({key:'Enter',keyCode:229,preventDefault(){}});
+ assert.equal(sent,0);assert.equal(w.dialog.open,true);
+ w.key('Enter');
+ assert.equal(await w.answer,'main');assert.equal(sent,1);
 });

@@ -72,8 +72,8 @@ func TestSourceRename(t *testing.T) {
 	if _, ok := e.texts()["source1"]; ok {
 		t.Fatal("old name still published")
 	}
-	// 名前を変えたあと、新しく作るソースは空いているいちばん小さい番号を使う。
-	if got := do("POST", "/api/sources", `{"title":"C","body":"c"}`, 201); !strings.Contains(got, `"source1"`) {
+	// 名前を変えて空いた番号（source1）は使い回さず、いちばん大きい番号の次を使う。
+	if got := do("POST", "/api/sources", `{"title":"C","body":"c"}`, 201); !strings.Contains(got, `"source3"`) {
 		t.Fatal(got)
 	}
 

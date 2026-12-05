@@ -20,6 +20,7 @@ func serveSourceValues(w http.ResponseWriter, r *http.Request, b Backend, events
 	}
 	now := time.Now()
 	snapshot := b.Snapshot()
+	req.Simulate = req.Simulate.Prune(snapshot)
 	var stats map[string]template.Value
 	if events != nil {
 		events.wantStatistics(now)

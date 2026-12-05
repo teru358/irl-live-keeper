@@ -160,14 +160,11 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, e *Events, 
 			return nil, false
 		}
 		if collection && v.Name == "" {
-			v.Name = sources.GenerateName(func(n string) bool {
-				for _, old := range list {
-					if old.Name == n {
-						return true
-					}
-				}
-				return false
-			})
+			names := make([]string, len(list))
+			for i, old := range list {
+				names[i] = old.Name
+			}
+			v.Name = sources.GenerateName(names)
 		}
 		if e := v.Validate(b.Snapshot()); e != nil {
 			var te *template.Error

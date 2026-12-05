@@ -56,7 +56,26 @@ export function mountSources(t,request,lang){
    const data=await request('sources/preview',previewRequest(s.draft,s.list.map(x=>x.name),sim(s)));
    if(version!==previewVersion)return;
    update(x=>applyPreview(x,data));
-  }catch(e){if(version!==previewVersion)return;if(s.draft)update(x=>{x.previewError=e.message;});else fail(e);}
+  }catch(e){
+   if(version!==previewVersion)return;
+   if(s.draft)update(x=>{x.previewError=e.message;});
+   // A name that is gone (renamed or deleted here or in another tab): read the list again, and do not tell it as a notice.
+   else if(e.status===404)relist();
+   else fail(e);
+  }
+ }
+ // One re-read of the list at a time.
+ let relisting=false;
+ async function relist(){if(relisting)return;relisting=true;try{await load();}finally{relisting=false;}}
+ // The cameras of the settings changed (the status has another set of ids): read the settings again, and drop the chosen cameras that are gone.
+ let syncing=false;
+ async function syncCameras(cameras){
+  const s=store.get(),have=(s.settings?.cameras||[]).map(c=>c.id).sort().join(),now=cameras.map(c=>c.id).sort().join();
+  if(!s.settings||have===now||syncing)return;
+  syncing=true;
+  try{const d=await request('settings'),before=testSignature(store.get());update(x=>{x.settings=d.values;pruneCameras(x,x.settings?.cameras);});if(before!==testSignature(store.get()))retest();}
+  catch(e){console.error(e);}
+  finally{syncing=false;}
  }
  async function refreshValues(){
   const s=store.get();
@@ -92,12 +111,17 @@ export function mountSources(t,request,lang){
  // shown afterwards is what the server answered (the list is read again).
  async function rename(src,opener){
   update(s=>{s.notice='';});
+  // The answer is taken in at once, whatever happens to the window: the notice and the list are read again as soon as the server has said the name.
   const spec={...confirmSpec(t,{title:t('src_rename_title'),lines:[t('src_rename_warning'),t('src_rename_chars')]}),yesLabel:t('src_rename_yes'),noLabel:t('src_rename_no'),label:t('src_rename_label'),value:src.name,
-   submit:async value=>(await request('sources/'+encodeURIComponent(src.name)+'/rename',{name:value})).name};
+   submit:async value=>{
+    const name=(await request('sources/'+encodeURIComponent(src.name)+'/rename',{name:value})).name;
+    update(s=>{s.notice=t('src_renamed').replace('{name}',()=>name);});
+    await load();
+    return name;
+   }};
   const name=await askRename(spec,opener);
-  if(!name)return;
-  update(s=>{s.notice=t('src_renamed').replace('{name}',()=>name);});
-  await load();
+  // The opener is gone with the old card: the focus goes to the same button of the new card.
+  if(name)setTimeout(()=>root.querySelector('[data-rename="'+CSS.escape(name)+'"]')?.focus(),0);
  }
  function insertBody(text,cursor){editor?.insert(text,false,cursor);}
  function insertExample(condition){const {text,cursor}=exampleInsertion(condition);insertBody(text,cursor);}
@@ -142,7 +166,7 @@ export function mountSources(t,request,lang){
  const copy=(src,s,renamable=false)=>{
   const urls=sourceURL(s.settings,s.autoHost,src.name);
   const row=(url,kind)=>html`<label class="source-field">${t('src_url_'+kind)}<span class="source-url"><input name=${'source-url-'+kind+'-'+src.name} readonly .value=${url} aria-label=${t('src_url_'+kind)}><button class="btn" @click=${async()=>{if(!await copyValue(url))fail(Error(t('sender_manual')));}}>${t('sender_copy')}</button></span></label>`;
-  return html`${row(urls.url,'local')}${urls.remoteURL?row(urls.remoteURL,'remote'):''}${renamable?html`<div class="source-url-actions"><button class="btn" aria-label=${t('src_rename_of').replace('{name}',()=>src.title||src.name)} @click=${e=>rename(src,e.currentTarget)}>${t('src_rename')}</button></div>`:''}`;
+  return html`${row(urls.url,'local')}${urls.remoteURL?row(urls.remoteURL,'remote'):''}${renamable?html`<div class="source-url-actions"><button class="btn" data-rename=${src.name} aria-label=${t('src_rename_of').replace('{name}',()=>src.title||src.name)} @click=${e=>rename(src,e.currentTarget)}>${t('src_rename')}</button></div>`:''}`;
  };
  const valuesList=s=>{
   const groups=sourceValueGroups(s.valueGroups,t),examples=conditionExamples(s.settings?.cameras,t);
@@ -164,7 +188,7 @@ export function mountSources(t,request,lang){
  // The page change is vetoed at once when the draft has changes; after 「はい」 the editor closes and the change is made again.
  window.addEventListener('keeper-before-page',e=>{if(e.detail==='sources')return;if(!draftChanged()){leaveEditor();return;}e.preventDefault();close().then(left=>{if(left)window.dispatchEvent(new CustomEvent('keeper-navigate',{detail:e.detail}));});});
  window.addEventListener('beforeunload',e=>{const s=store.get();if(s.draft&&dirty(s.draft,s.base)){e.preventDefault();e.returnValue='';}});
- window.addEventListener('keeper-status',e=>update(s=>streamingChanged(s,e.detail.obs.streaming)));window.addEventListener('keeper-reconnected',()=>update(s=>{if(s.failNetwork){s.notice='';s.editorError='';s.failNetwork=false;}}));
+ window.addEventListener('keeper-status',e=>{update(s=>streamingChanged(s,e.detail.obs.streaming));if(Array.isArray(e.detail.cameras))syncCameras(e.detail.cameras);});window.addEventListener('keeper-reconnected',()=>update(s=>{if(s.failNetwork){s.notice='';s.editorError='';s.failNetwork=false;}}));
  window.addEventListener('keeper-page',e=>{const active=e.detail==='sources';++valuesVersion;update(s=>{s.active=active;if(!active){s.notice='';s.editorNotice='';s.testNotice='';}});events?.();events=null;if(active){load();events=openStream(()=>{const source=new EventSource('/api/events?topics=sources&lang='+lang);source.addEventListener('sources',e=>{try{receive(JSON.parse(e.data));}catch(err){console.error(err);}});return source;},{probe:()=>request('status')});}});
  setInterval(()=>{refreshValues();},1000);
  setInterval(async()=>{const s=store.get();if(!s.active||polling||timer)return;polling=true;try{if(testActive(s)||s.draft)await preview();}finally{polling=false;}},1000);

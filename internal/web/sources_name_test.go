@@ -23,7 +23,7 @@ func TestSourcesCreateWithoutNameGeneratesOne(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	// handwritten and old-style names stay and are skipped over: source1 and src-… are taken, so the next is source2... source<N> is the smallest unused.
+	// handwritten and old-style names stay; the number is the one after the largest source<N> (source2 exists, so source3 comes first).
 	call("POST", "/api/sources", `{"name":"source2","title":"t","body":"ok"}`, 201)
 	call("POST", "/api/sources", `{"name":"src-abc123","title":"t","body":"ok"}`, 201)
 	answers := map[string]bool{}
@@ -32,7 +32,7 @@ func TestSourcesCreateWithoutNameGeneratesOne(t *testing.T) {
 			OK   bool
 			Name string
 		}
-		if err := json.Unmarshal([]byte(call("POST", "/api/sources", `{"title":"回線","body":"ok"}`, 201)), &answer); err != nil || !answer.OK || answer.Name != []string{"source1", "source3", "source4", "source5", "source6"}[i] {
+		if err := json.Unmarshal([]byte(call("POST", "/api/sources", `{"title":"回線","body":"ok"}`, 201)), &answer); err != nil || !answer.OK || answer.Name != []string{"source3", "source4", "source5", "source6", "source7"}[i] {
 			t.Fatal(err, answer)
 		}
 		answers[answer.Name] = true
@@ -63,7 +63,7 @@ func TestSourcesCreateWithoutNameGeneratesOne(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	name := "source1"
+	name := "source3"
 	if got := call("PUT", "/api/sources/"+name, `{"name":"`+name+`","body":"ok"}`, 422); !strings.Contains(got, `"sources.title_empty"`) {
 		t.Fatal(got)
 	}
