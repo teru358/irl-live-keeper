@@ -4,8 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/teru358/irl-live-keeper/internal/i18n"
 )
 
 func newPubLW(secrets ...string) (*lineWriter, *syncBuf) {
@@ -67,7 +65,7 @@ func TestSendFailureReasons(t *testing.T) {
 			t.Fatalf("%s: %d lines\n%s", tc.name, len(got), buf.String())
 		}
 		l := got[0]
-		if !strings.Contains(l, "level=WARN") || !strings.Contains(l, "reason="+tc.reason+" ") || !strings.Contains(l, "from="+c) || !strings.Contains(l, "hint=") || !strings.Contains(l, "detail=") {
+		if !strings.Contains(l, "level=WARN") || !strings.Contains(l, "reason="+tc.reason+" ") || !strings.Contains(l, "from="+c) || strings.Contains(l, "hint=") || !strings.Contains(l, "detail=") {
 			t.Errorf("%s: %s", tc.name, l)
 		}
 		if strings.Contains(l, "camera=cam2") != tc.camera {
@@ -145,29 +143,6 @@ func TestSendFailureMasksSecrets(t *testing.T) {
 	got := failures(buf)
 	if len(got) != 1 || strings.Contains(buf.String(), "hunter2pw") || !strings.Contains(got[0], "***") {
 		t.Errorf("secret leaked or not masked:\n%s", buf.String())
-	}
-}
-
-func TestSendFailureHintLanguage(t *testing.T) {
-	for _, tc := range []struct {
-		lang i18n.Lang
-		want string
-	}{{i18n.JA, "確認してください"}, {i18n.EN, "Check that"}} {
-		lw, buf := newPubLW()
-		lang := tc.lang
-		lw.lang = func() i18n.Lang { return lang }
-		feed(lw, "[RTMP] [conn 192.0.2.5:5000] opened", "[RTMP] [conn 192.0.2.5:5000] closed: no tracks found")
-		if got := failures(buf); len(got) != 1 || !strings.Contains(got[0], tc.want) {
-			t.Errorf("%s: %v", tc.lang, got)
-		}
-	}
-	for _, r := range []string{ReasonAuth, ReasonNoData, ReasonVideoNotSetUp, ReasonAudioNotSetUp, ReasonNoTracks, ReasonCodec, ReasonPath, ReasonLost, ReasonOther} {
-		for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
-			code := "send_failed.hint_" + r
-			if got := i18n.Render(lang, i18n.New(code)); got == code || got == "" {
-				t.Errorf("%s %s: no hint", lang, r)
-			}
-		}
 	}
 }
 

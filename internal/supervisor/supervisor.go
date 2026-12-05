@@ -228,7 +228,6 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, error) {
 	lw.readers = s.readers
 	s.readers.Reset()
 	lw.pubs = s.pubs
-	lw.lang = func() i18n.Lang { return i18n.Resolve(s.cfg.Language, i18n.OSLang) }
 	s.pubs.Reset()
 	cmd := exec.Command(s.binPath, ymlPath)
 	cmd.Dir = s.workDir
@@ -340,9 +339,8 @@ type lineWriter struct {
 	masker *redact.Masker
 	// readers は読み手が追いつかない記録（nil なら数えない）。
 	readers *readerTracker
-	// pubs はカメラの送信の失敗の記録（nil なら出さない）。lang はそのヒントの言語（nil なら英語）。
+	// pubs はカメラの送信の失敗の記録（nil なら出さない）。
 	pubs *publisherTracker
-	lang func() i18n.Lang
 
 	now func() time.Time // テストで差し替える。nil なら time.Now
 
@@ -530,15 +528,10 @@ func (s *Supervisor) cameraOfPath(path string) string {
 
 // logSendFailure はカメラの送信の失敗を WARN の1行で出す（spec v0.67）。詳しい文は資格情報を伏せてから出す。
 func (w *lineWriter) logSendFailure(f *SendFailure) {
-	lang := i18n.EN
-	if w.lang != nil {
-		lang = w.lang()
-	}
 	attrs := []any{"protocol", f.Protocol, "from", w.masker.Mask(f.From)}
 	if f.Camera != "" {
 		attrs = append(attrs, "camera", f.Camera)
 	}
-	attrs = append(attrs, "reason", f.Reason, "detail", w.masker.Mask(f.Detail),
-		"hint", i18n.Render(lang, i18n.New("send_failed.hint_"+f.Reason)))
+	attrs = append(attrs, "reason", f.Reason, "detail", w.masker.Mask(f.Detail))
 	w.log.Warn("camera send failed", attrs...)
 }
