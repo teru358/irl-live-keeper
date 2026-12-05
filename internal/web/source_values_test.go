@@ -31,9 +31,9 @@ func TestSourceValuesAPI(t *testing.T) {
 	h := apiHandler(b, nil)
 	for _, tc := range []struct{ method, body, kbps, elapsed string }{
 		{"GET", "", "600", ""},
-		{"POST", `{"simulate":{"line":"OK","stream":"streaming"}}`, "4200", "1:23:45"},
-		{"POST", `{"simulate":{"line":"LOW","stream":"streaming"}}`, "600", "1:23:45"},
-		{"POST", `{"simulate":{"line":"OK"}}`, "4200", ""},
+		{"POST", `{"simulate":{"cameras":{"cam1":{"state":"OK"}},"stream":"streaming"}}`, "4200", "1:23:45"},
+		{"POST", `{"simulate":{"cameras":{"cam1":{"state":"LOW"}},"stream":"streaming"}}`, "600", "1:23:45"},
+		{"POST", `{"simulate":{"cameras":{"cam1":{"state":"OK"}}}}`, "4200", ""},
 		{"POST", `{}`, "600", ""},
 	} {
 		r := httptest.NewRequest(tc.method, "/api/source-values", strings.NewReader(tc.body))
@@ -114,12 +114,12 @@ func TestSourceValuesErrorsMatchPreview(t *testing.T) {
 	}{
 		{`{`, 400}, {`{} {}`, 400}, {`{"extra":true}`, 400},
 		{`{"simulate":{"extra":true}}`, 400}, {`{"simulate":"OK"}`, 400},
-		{`{"simulate":{"line":"bad"}}`, 422},
+		{`{"simulate":{"cameras":{"cam1":{"state":"bad"}}}}`, 422},
 		{`{"simulate":{"mode":"OK"}}`, 400},
 		{`{"simulate":{"mode":"custom","values":{"cam1.kbps":1}}}`, 400},
 		{`{"simulate":{"stream":"actual","standby":"nope"}}`, 422},
 		{`{"simulate":{"values":{"password":"secret"}}}`, 400},
-		{`{"simulate":{"line":"OK","values":{"obs.streaming":1}}}`, 400},
+		{`{"simulate":{"cameras":{"cam1":{"state":"OK"}},"values":{"obs.streaming":1}}}`, 400},
 		{`{"simulate":null}`, 200},
 	} {
 		for _, path := range []string{"/api/source-values", "/api/sources/preview"} {

@@ -85,6 +85,8 @@ func serveSimulation(w http.ResponseWriter, r *http.Request, b Backend, e *Event
 				fail(400)
 				return true
 			}
+			// 今の設定にないカメラの id は捨てる（判定とログは捨てたあと）。
+			sim = sim.Prune(b.Snapshot())
 			// すべての軸が実際で値もなければ、反映するものがない。
 			if sim.IsActual() {
 				fail(422)
@@ -134,6 +136,7 @@ func serveSimulation(w http.ResponseWriter, r *http.Request, b Backend, e *Event
 		return true
 	}
 	snapshot := b.Snapshot()
+	req.Simulate = req.Simulate.Prune(snapshot)
 	var stats map[string]template.Value
 	if e != nil {
 		stats = e.statisticsValues(now)

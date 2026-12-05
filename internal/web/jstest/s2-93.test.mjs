@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,pageFromHash,hashOf,createRouter,visibleHeading,focusHeading,createMenu,menuLabel} from '../assets/app/navigation.js';
 import {confirmationSpec} from '../assets/app/settings-state.js';
-import {deleteParts,obsSwitchState} from '../assets/app/sources-state.js';
+import {deleteTitle,obsSwitchState} from '../assets/app/sources-state.js';
 
 const dir=new URL('../assets/',import.meta.url);
 const read=name=>readFileSync(new URL(name,dir),'utf8');
@@ -278,11 +278,11 @@ test('a switch that cannot be pressed is faint and says so with the cursor',()=>
 
 // ---- the switch 「OBS にも反映」 says why it cannot be pressed ----
 test('the OBS switch: not pressable while streaming, or before a situation of the test is chosen, and each has its reason',()=>{
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'actual',standby:'actual'}),{disabled:true,reason:'src_obs_need_test'});
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',line:'bad',standby:'actual'}),{disabled:false,reason:''});
- assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',line:'bad',standby:'actual'}),{disabled:true,reason:'src_obs_streaming'});
+ assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',cameras:{},standby:'actual'}),{disabled:true,reason:'src_obs_need_test'});
+ assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',cameras:{cam1:{state:'LOW'}},standby:'actual'}),{disabled:false,reason:''});
+ assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',cameras:{cam1:{state:'LOW'}},standby:'actual'}),{disabled:true,reason:'src_obs_streaming'});
  // already on: it can be turned off
- assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',line:'actual',standby:'actual'}),{disabled:false,reason:''});
+ assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',cameras:{},standby:'actual'}),{disabled:false,reason:''});
  assert.equal(ui.ja.src_obs_need_test,'テストの状況を選ぶと、OBS にも反映できます。');
  assert.equal(ui.en.src_obs_need_test,'Choose a test situation to show it in OBS too.');
  for(const key of ['src_obs_need_test','src_obs_streaming','menu_close']){assert.ok(ui.ja[key],key);assert.ok(ui.en[key],key);}
@@ -346,7 +346,7 @@ test('the windows of 「すべて戻す」, 「捨てる」, deleting and 「LAN
   noRepeat(lang,{title:t('src_discard'),lines:[t('confirm_discard_note')]},lang+' discard');
   // the notice of the LAN is long and names the LAN once in the middle of what it says; only the Japanese words are held to the rule
   if(lang==='ja')noRepeat(lang,{title:t('confirm_lan'),lines:[t('settings_lan_notice')]},lang+' lan');
-  const parts=deleteParts({name:'a',title:'Logo',used_by:['b']},[{name:'b',title:'Main'}],t);
+  const parts={title:deleteTitle({name:'a',title:'Logo'},t),lines:[]};
   noRepeat(lang,parts,lang+' delete');
  }
  // the stream windows are the same kind of repeat (「配信を開始しますか？」 / 「OBS の配信を開始します。」) but are fixed by S2-91; they stay as they are

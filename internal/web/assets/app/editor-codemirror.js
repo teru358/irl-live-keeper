@@ -5,7 +5,7 @@ import {tags} from '@lezer/highlight';
 import {defaultKeymap, history, historyKeymap} from '@codemirror/commands';
 import {autocompletion, completionKeymap} from '@codemirror/autocomplete';
 import {setDiagnostics, lintGutter} from '@codemirror/lint';
-import {editorInsertion} from './sources-state.js';
+import {editorInsertion,insertionCursor} from './sources-state.js';
 import {bodyAssetInsertion,diagnosticRange} from './source-body.js';
 import {templateState, nextTemplateToken, bodyCompletion} from './template-lexer.js';
 
@@ -48,9 +48,9 @@ export function createEditor(container,{value='',names=[],files=()=>[],onFiles=(
   template,autocompletion({override:[completion]}),
   EditorView.updateListener.of(update=>{if(update.docChanged)onChange(update.state.doc.toString());}),
  ]})});
- const insert=(text,asset=false)=>{
+ const insert=(text,asset=false,cursor)=>{
   const change=(asset?bodyAssetInsertion:editorInsertion)(view.state.doc.toString(),view.state.selection.main,cursorPlaced,text);
-  view.dispatch({changes:change,selection:{anchor:change.from+change.insert.length},scrollIntoView:true});
+  view.dispatch({changes:change,selection:{anchor:insertionCursor(change,cursor)},scrollIntoView:true});
   view.focus();
  };
  return {

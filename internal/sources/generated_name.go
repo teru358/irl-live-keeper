@@ -1,37 +1,22 @@
 package sources
 
 import (
-	"crypto/rand"
-	"io"
+	"regexp"
+	"strconv"
 )
 
-const (
-	generatedPrefix = "src-"
-	generatedChars  = "abcdefghijklmnopqrstuvwxyz0123456789"
-	generatedLength = 6
-)
+var generatedPattern = regexp.MustCompile(`^source([0-9]{1,9})$`)
 
-// GenerateName は、新しいソースの name（`src-` と小文字の英数字6文字）を決める。taken が true を返す名前は引き直す。
-func GenerateName(taken func(string) bool) (string, error) {
-	return generateName(rand.Reader, taken)
-}
-
-func generateName(r io.Reader, taken func(string) bool) (string, error) {
-	// 252 = 36 * 7。これ以上の値は捨てて、文字の出方を偏らせない。
-	const limit = 256 - 256%len(generatedChars)
-	one := make([]byte, 1)
-	for {
-		name := []byte(generatedPrefix)
-		for len(name) < len(generatedPrefix)+generatedLength {
-			if _, err := io.ReadFull(r, one); err != nil {
-				return "", err
+// GenerateName は、新しいソースの name（`source<N>`）を決める。N は、今ある `source<N>` のうちいちばん大きい番号の次（なければ 1）。
+// 消したり名前を変えたりして空いた番号は使い回さない（使い回すと、古い URL の OBS のページや開いたままの編集が、新しいソースに付いてしまうため）。
+func GenerateName(names []string) string {
+	max := 0
+	for _, name := range names {
+		if m := generatedPattern.FindStringSubmatch(name); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > max {
+				max = n
 			}
-			if int(one[0]) < limit {
-				name = append(name, generatedChars[int(one[0])%len(generatedChars)])
-			}
-		}
-		if s := string(name); !taken(s) {
-			return s, nil
 		}
 	}
+	return "source" + strconv.Itoa(max+1)
 }

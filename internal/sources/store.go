@@ -44,24 +44,38 @@ type Source struct {
 }
 
 func Default() Source { return Source{OBSWidth: 800, OBSHeight: 200} }
+
+// ValidateName checks a URL name alone: the same refusals as a save (S2-92), by reason.
+func ValidateName(name string) error {
+	reason := func(code string, pairs ...string) error {
+		return &ValidationError{Message: i18n.New(code, pairs...)}
+	}
+	switch {
+	case name == "":
+		return reason("sources.name_empty")
+	case !nameChars.MatchString(name):
+		return reason("sources.name_chars")
+	case len(name) > MaxNameLength:
+		return reason("sources.name_long")
+	case ReservedNames[name]:
+		return reason("sources.reserved_name", "name", name)
+	}
+	return nil
+}
+
 func (s Source) Validate(snapshot core.Snapshot) error {
 	reason := func(code string, pairs ...string) error {
 		return &ValidationError{Message: i18n.New(code, pairs...)}
 	}
 	// 保存の誤りは理由ごとの鍵で返す（S2-92）。
+	if err := ValidateName(s.Name); err != nil {
+		return err
+	}
 	switch {
-	case s.Name == "":
-		return reason("sources.name_empty")
-	case !nameChars.MatchString(s.Name):
-		return reason("sources.name_chars")
-	case len(s.Name) > MaxNameLength:
-		return reason("sources.name_long")
 	case len(s.Title) > MaxTitle:
 		return reason("sources.title_long")
 	case s.OBSWidth < 1 || s.OBSWidth > 8192 || s.OBSHeight < 1 || s.OBSHeight > 8192:
 		return reason("sources.size_range")
-	case ReservedNames[s.Name]:
-		return reason("sources.reserved_name", "name", s.Name)
 	case len(s.Body) > MaxBody:
 		return reason("sources.body_too_large")
 	}

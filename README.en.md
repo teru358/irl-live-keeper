@@ -154,10 +154,10 @@ On Linux there is no window. The information appears in the console.
 
 A source lets you put the connection status (each camera's state, bitrate, elapsed streaming time, whether standby is active) on top of your stream, by entering a URL in an OBS browser source.
 
-1. On the management page's "Sources", press "New source", enter a display name, and write the body (the app decides the name used in the URL). Insert values such as `{cam1.kbps}`, and show different content by condition, such as `{if cam1.kbps < 800}The connection is unstable{end}`. You can build it while watching the live preview.
+1. On the management page's "Sources", press "New source", enter a display name, and write the body (the app names the URL `source1`, `source2` and so on; rename it with "Rename" on the card in the list, then update the URL in the OBS browser source). Insert values such as `{cam1.kbps}`, and show different content by condition, such as `{if cam1.kbps < 800}The connection is unstable{end}`. You can build it while watching the live preview.
 2. With "Connection test" on the screen, choosing a state such as OK, LOW or DOWN switches the card previews even if the real connection is not in that state. Turning on "Apply to OBS" shows that test state in the OBS browser source too (not available while streaming).
 3. Select a card to see the URL to put in the OBS browser source, the recommended width and height, and the steps. In OBS, create a "Browser" source and enter that URL, width and height.
-4. You can add images as materials from the Sources screen and use them in the body (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG; up to 5 MiB per file and 100 MiB in total).
+4. Drop an image onto the body field of the editor to insert it at the cursor (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG; up to 5 MiB per file and 100 MiB in total).
 
 Templates are saved in `sources.yaml` (in the same folder as `config.yaml`), and materials in `source-files/`.
 

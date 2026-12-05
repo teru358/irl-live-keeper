@@ -14,7 +14,8 @@ const appSource=['sources.js','sources-state.js','source-field.js','source-body.
 
 test('the editor asks only for the display name: no URL name field, no template select, nothing about them in the page',()=>{
  assert.ok(!sources.includes("field(s,'name')"));
- assert.match(sources,/\$\{field\(s,'title'\)\}/);
+ assert.match(sources,/titleField\(\{html,live,nothing\},\{s,t,unsaved/);
+ assert.ok(!sources.includes("field(s,'title')"));
  assert.ok(!sources.includes('source-template')&&!sources.includes('sourceTemplates'));
  for(const word of ['src_name','src_template','source-name-help'])assert.ok(!appSource.includes(word),word);
  for(const lang of ['ja','en'])for(const key of Object.keys(ui[lang]))assert.ok(!/^src_(name|name_help|template.*)$/.test(key),lang+' '+key);
@@ -34,10 +35,10 @@ test('there is no way to write the values by hand: no switch, no textarea, no fr
  for(const word of ['source-test-free','source-test-custom','src_custom','source-free','freeValues','s.free','x.free'])assert.ok(!appSource.includes(word),word);
  for(const lang of ['ja','en'])for(const key of Object.keys(ui[lang]))assert.ok(!/^src_custom/.test(key),key);
  const s=state.testInitial();
- assert.deepEqual(Object.keys(s).sort(),['line','standby','stream']);
- s.line='LOW';assert.deepEqual(state.simulateOf(s),{line:'LOW'});
- assert.deepEqual(Object.keys(state.testAxes),['line','standby','stream']);
- // the badge on the list of values follows the three axes only
+ assert.deepEqual(Object.keys(s).sort(),['cameras','standby','stream']);
+ state.chooseCamera(s,'cam1','LOW');assert.deepEqual(state.simulateOf(s),{cameras:{cam1:{state:'LOW'}}});
+ assert.deepEqual(Object.keys(state.testAxes),['standby','stream']);
+ // the badge on the list of values follows the cameras and two axes only
  assert.match(sources,/\$\{testActive\(s\)\?html`/);
  assert.ok(!/\bsim\.values\b|values:/.test(appSource.replace(/valuesOpen|valuesError/g,'')));
 });
@@ -66,7 +67,7 @@ test('the list of values has the headings of its groups and no filter',()=>{
  for(const lang of ['ja','en'])for(const key of Object.keys(ui[lang]))assert.ok(!/^src_values_filter/.test(key),key);
 });
 
-test('the test bar is not tabs: the three axes and the switch are in one flex row with the title and the reason on lines of their own',()=>{
+test('the test bar is not tabs: the camera rows, the two axes and the switch are in one flex row with the title and the reason on lines of their own',()=>{
  assert.ok(!/role="tab/.test(sources));
  assert.match(sources,/Object\.entries\(testAxes\)\.map\(/);
  assert.match(css,/\.source-test-title\s*\{[^}]*flex:0 0 100%/);

@@ -113,10 +113,10 @@ func TestUIKeysAreUsed(t *testing.T) {
 	for _, dir := range []string{"../gui", "../i18n", "../app", "../web"} {
 		source += readAll(t, dir, "*.go", true)
 	}
-	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "sender_", "theme_", "src_value_", "src_values_", "src_url_", "src_line_", "src_standby_", "src_stream_", "window_"}
+	dynamic := []string{"setting_", "settings_group_", "settings_default_", "settings_regenerate_", "confirm_regenerate_", "sender_", "theme_", "src_value_", "src_values_", "src_url_", "src_line_", "src_example_", "src_standby_", "src_stream_", "window_"}
 	// 画面が 'settings_'+kind、'settings_'+state、'src_'+欄の名前 などで作る鍵と、本体の小さな窓が状態の値から作る鍵（down）。
 	built := map[string]bool{"settings_added": true, "settings_removed": true, "settings_failed": true, "settings_reverted": true, "standby_kind_auto": true, "standby_kind_manual": true, "settings_added_camera": true, "settings_removed_camera": true, "settings_save": true, "settings_reload": true, "settings_restart": true, "down": true,
-		"src_title": true, "src_obs_width": true, "src_obs_height": true, "src_horizontal": true, "src_vertical": true, "src_line": true, "src_standby": true, "src_stream": true}
+		"src_title": true, "src_obs_width": true, "src_obs_height": true, "src_horizontal": true, "src_vertical": true, "src_standby": true, "src_stream": true}
 	var unused []string
 	for key := range ja {
 		if built[key] || strings.Contains(source, "'"+key+"'") || strings.Contains(source, "\""+key+"\"") {
@@ -214,7 +214,7 @@ func TestButtonsAreVerbs(t *testing.T) {
 	ja, _ := uiTables(t)
 	for key, want := range map[string]string{
 		"settings_save": "保存する", "src_save": "保存する", "settings_remove": "削除する", "src_delete": "削除する",
-		"src_edit": "編集する", "sender_copy": "コピーする", "src_condition": "条件を差し込む", "settings_add": "追加",
+		"src_edit": "編集する", "sender_copy": "コピーする", "settings_add": "追加",
 		"confirm_yes": "はい", "confirm_no": "いいえ",
 	} {
 		if ja[key] != want {

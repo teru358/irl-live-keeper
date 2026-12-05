@@ -1,10 +1,7 @@
 import {styleStart} from './template-lexer.js';
-export const fileAccept='.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.svg';
 // The body a new source starts with: the number of the lowest-numbered camera.
-export function newSourceBody(cameras=[]){
- const first=[...cameras].sort((a,b)=>Number(a.id.slice(3))-Number(b.id.slice(3)))[0]?.id||'cam1';
- return '<span>{'+first+'.kbps} kbps</span>';
-}
+export const firstCameraID=(cameras=[])=>[...cameras].sort((a,b)=>Number(a.id.slice(3))-Number(b.id.slice(3)))[0]?.id||'';
+export const newSourceBody=(cameras=[])=>'<span>{'+(firstCameraID(cameras)||'cam1')+'.kbps} kbps</span>';
 const groupRules=new Set(['media','supports','container','layer','scope','document','-moz-document']);
 // Where the end of a piece of CSS is (spec chapter 14, v0.32).
 // 'declaration': inside the {…} of a rule, outside comments and strings.

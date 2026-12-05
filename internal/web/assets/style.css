@@ -270,7 +270,7 @@ body.in-standby .standby-banner { display: block; }
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--source-value:#d4a4ff}}
 /* Sources share the settings fields, segmented controls and action buttons. */
 #sources-panel { grid-column: 1 / -1; min-width: 0; }
-.source-header, .source-toolbar, .source-test, .source-actions, .source-insert, .source-file, .source-url { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s3); }
+.source-header, .source-toolbar, .source-test, .source-actions, .source-url { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s3); }
 
 .source-header > .source-field { flex:1 1 180px; }
 .source-toolbar { margin:var(--s4) 0; align-items:flex-end; }
@@ -290,6 +290,10 @@ body.in-standby .standby-banner { display: block; }
 .source-input input { width:100%; }
 #sources-panel input[type=color] { flex:0 0 48px; width:48px; padding:var(--s1); }
 #sources-panel .source-input .hint { margin:0; white-space:nowrap; align-self:center; }
+.source-label { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--s2) var(--s3); }
+/* v0.62: the buttons stand at the right of the display name input, level with the bottom of the input; the error of the name is under the row. */
+.source-title-row { flex-wrap:wrap; align-items:flex-end; }
+.source-input.source-title-row input { flex:1 1 180px; width:auto; }
 .source-dirty { font-size:var(--fs-2); font-weight:700; color:var(--ink); }
 .source-dirty::before { content:'● '; }
 .source-workspace { display:grid; gap:var(--s4); margin:var(--s4) 0; min-width:0; }
@@ -298,8 +302,6 @@ body.in-standby .standby-banner { display: block; }
 .source-edit-error { margin:var(--s2) 0; }
 .source-workspace > .source-preview { align-self:start; }
 .source-edit { min-width:0; }
-.source-insert { margin-bottom:var(--s3); align-items:flex-end; }
-.source-insert .source-field { flex:1 1 120px; }
 .source-editor-label { display:block; margin-bottom:var(--s2); font-size:var(--fs-2); }
 .source-body { display:flex; flex-direction:column; box-sizing:border-box; width:100%; min-height:260px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:var(--fs-2); line-height:1.5; tab-size:2; resize:vertical; white-space:pre; overflow:auto; }
 #sources-panel .cm-editor { flex:1 1 auto; min-height:180px; border:1px solid var(--field-line); }
@@ -312,18 +314,24 @@ body.in-standby .standby-banner { display: block; }
 .source-section[open] > summary { margin-bottom:var(--s4); }
 .source-section .hint { margin-bottom:var(--s3); }
 .source-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:var(--s4); }
-.source-file { margin-top:var(--s3); }
-.source-file > span { flex:1; overflow-wrap:anywhere; }
-.source-file.unusable > .source-file-reason { color:var(--muted); font-size:var(--fs-2); }
 .source-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:var(--s4); margin-top:var(--s4); }
 .source-cards article { display:flex; flex-direction:column; gap:var(--s4); min-width:0; }
 .source-cards h3 { margin:0; overflow-wrap:anywhere; }
 .source-url { margin:var(--s3) 0; }
 .source-url input { flex:1 1 160px; font-family:monospace!important; }
+.source-url-actions { margin:var(--s2) 0 var(--s3); }
+.source-drop-note { margin:var(--s2) 0 0; }
+.source-camera-test { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--s2) var(--s3); max-width:100%; }
+.source-kbps { display:flex; align-items:center; gap:var(--s2); }
+#sources-panel .source-kbps input { width:7em; }
+#sources-panel .source-kbps input:disabled { background:var(--bg); color:var(--muted); cursor:not-allowed; }
+/* The window that renames a source is not inside the panel, so its input is drawn here. */
+.rename-field { margin:var(--s4) 0; }
+.rename-field input { box-sizing:border-box; width:100%; min-width:0; padding:var(--s2); background:var(--surface); color:var(--ink); border:1px solid var(--field-line); border-radius:var(--r-sm); font:inherit; font-family:monospace; }
 @media(max-width:899px) {
  .source-workspace.horizontal { grid-template-columns:minmax(0,1fr); }
  .source-header { align-items:stretch; }
- .source-header > .source-field, .source-header > .source-actions { flex-basis:100%; }
+ .source-header > .source-field, .source-title-row > .source-actions { flex-basis:100%; }
  .source-fields { grid-template-columns:minmax(0,1fr); }
  .source-toolbar > *, .source-test { max-width:100%; }
 }

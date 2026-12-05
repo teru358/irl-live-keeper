@@ -1,10 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {templateCompletion,bodyCompletion,styleStart} from '../assets/app/template-lexer.js';
 import {tokenizeTemplate} from './tokens.mjs';
 const insideStyle=prefix=>styleStart(prefix)>=0;
-import {newSourceBody,bodyAssetInsertion,fileAccept} from '../assets/app/source-body.js';
+import {newSourceBody,bodyAssetInsertion} from '../assets/app/source-body.js';
 test('HTML attributes and template precedence',()=>{
  const ts=tokenizeTemplate('<span class="{if cam1.kbps < 8}low{end}">文字</span>');
  assert.ok(ts.some(t=>t.text==='span'&&t.style==='tagName'));
@@ -35,11 +34,6 @@ test('asset insertion uses cursor context and preserves nested paths',()=>{
  assert.equal(bodyAssetInsertion('<style>',{from:7,to:7},true,'a/b.png').insert,'.image { background: url("/source/files/a/b.png") no-repeat; }');
  assert.equal(bodyAssetInsertion('abc',{from:0,to:0},false,'a/b.png').from,3);
  assert.equal(bodyAssetInsertion('abc',{from:0,to:1},true,'x.svg').insert,'<img src="/source/files/x.svg">');
-});
-test('accept matches Go extension allowlist',()=>{
- const go=readFileSync(new URL('../../sources/files.go',import.meta.url),'utf8');
- const check=go.slice(go.indexOf('if ext !='),go.indexOf('stem :='));
- assert.deepEqual(fileAccept.split(',').sort(),[...check.matchAll(/ext != "(\.[a-z]+)"/g)].map(m=>m[1]).sort());
 });
 import {diagnosticRange} from '../assets/app/source-body.js';
 import {applyPreview} from '../assets/app/sources-state.js';

@@ -70,8 +70,6 @@ test('a number or a reason that is text is not thinned by opacity',()=>{
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
  assert.ok(!/opacity/.test(body('.tick')),'the tick line is thinned by its colour');
  assert.ok(!/opacity/.test(body('.tick span')));
- assert.ok(!/opacity/.test(body('.source-file.unusable')));
- assert.ok(!/opacity/.test(body('.source-file.unusable > .source-file-reason')));
  assert.match(body('.tick'),/color-mix\(in srgb, var\(--ink\) 55%, transparent\)/);
  // the tally takes the colour of its text from the theme, and the dot follows it
  assert.match(body('.tally'),/color: var\(--live-ink\)/);
