@@ -203,7 +203,7 @@ test('sources.js: the list card has the button, the window opens with the warnin
 // ---- the test of the line for each camera ----
 test('the test bar has a row for each camera of the settings; the list page and the editor use the same bar',()=>{
  const bar=sources.slice(sources.indexOf('const cameraTest='),sources.indexOf('const copy='));
- assert.match(bar,/cameraRows\(s,s\.settings\?\.cameras,t\)\.map\(cameraTest\)/);
+ assert.match(bar,/cameraTest\(cameraTestModel\(s,s\.settings\?\.cameras,t\)\)/);
  assert.match(bar,/segments\(row\.label,cameraChoices,row\.state,value=>chooseCam\(row\.id,value\)/);
  assert.match(bar,/<input name=\$\{'source-test-kbps-'\+row\.id\} type="number" min="0"/);
  assert.match(bar,/\?disabled=\$\{row\.kbpsDisabled\}/);

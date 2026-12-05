@@ -1,4 +1,4 @@
-import {cameraHeading} from './camera-name.js';
+import {cameraHeading,cameraName} from './camera-name.js';
 import {firstCameraID} from './source-body.js';
 // The editor is always split; only the direction is kept. A layout stored before with a view mode is read as its direction.
 export function layout(storage){try{const v=JSON.parse(storage.getItem('source-layout'));return {axis:v?.axis==='vertical'?'vertical':'horizontal'};}catch(_){return {axis:'horizontal'};}}
@@ -93,6 +93,26 @@ export function setCameraKbps(state,id,raw){state.cameras={...state.cameras,[id]
 export function pruneCameras(state,cameras){
  const ids=new Set((cameras||[]).map(c=>c.id));
  state.cameras=Object.fromEntries(Object.entries(state.cameras||{}).filter(([id])=>ids.has(id)));
+ if(state.testCamera&&!ids.has(state.testCamera))state.testCamera='';
+}
+// The camera the one row of the test is for (spec v0.66): the chosen one while it is in the settings, else the first. A state of the screen, not saved.
+export const selectedCamera=(state,cameras)=>{
+ const list=cameras||[];
+ return list.some(c=>c.id===state.testCamera)?state.testCamera:(list[0]?.id||'');
+};
+export function selectCamera(state,id){state.testCamera=id;}
+// 「×」 of a chip: the camera goes back to the current value and its kbps is emptied.
+export function stopCameraTest(state,id){chooseCamera(state,id,'actual');}
+// The model of the test of the cameras: the choices of the select, the row of the chosen camera, and the chips of the cameras under test (id order).
+// A chip reads «<name> <state> <kbps>»: the kbps typed, else the state's own value (0 for DOWN).
+export function cameraTestModel(state,cameras,t){
+ const list=cameras||[],selected=selectedCamera(state,list);
+ const rows=cameraRows(state,list,t);
+ const chips=list.filter(c=>cameraActive(cameraOf(state,c.id))).map(c=>{
+  const cam=cameraOf(state,c.id),typed=kbpsOf(cam.kbps),kbps=typed===null?stateKbps[cam.state]:typed,name=cameraName(c,t);
+  return {id:c.id,name,state:cam.state,kbps,text:name+' '+cam.state+' '+kbps};
+ });
+ return {options:rows.map(r=>({id:r.id,label:r.label})),selected,single:list.length===1,row:rows.find(r=>r.id===selected)||null,chips};
 }
 // The rows of the test: «<name>（<id>）», the choice, the kbps text, the value of the state as its hint, and whether the kbps can be written.
 export function cameraRows(state,cameras,t){
