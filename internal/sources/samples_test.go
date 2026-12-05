@@ -2,87 +2,62 @@ package sources
 
 import (
 	"os"
-	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/teru358/irl-live-keeper/internal/core"
 )
 
-// samples/sources/*.yaml（配るサンプル）は、本体の読み込み（sources.yaml の読み込みと本文の検査）を通らなければならない。
-// cam1・cam2 がある設定を前提にしたサンプルなので、その2台のスナップショットで検査する。
-func TestSampleSourcesLoad(t *testing.T) {
-	files, err := filepath.Glob("../../samples/sources/*.yaml")
+// htmlBlocks は、Markdown の ```html の枠の中身を、出てくる順に返す。
+func htmlBlocks(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"line-status", "standby-notice", "clock", "bad-line-banner"}
-	if len(files) < len(want) {
-		t.Fatalf("サンプルが足りない: %v", files)
+	var blocks []string
+	for _, m := range regexp.MustCompile("(?s)\n```html\n(.*?)\n```\n").FindAllStringSubmatch("\n"+string(raw), -1) {
+		blocks = append(blocks, m[1])
+	}
+	return blocks
+}
+
+// samples/README.md と README.en.md（配るサンプル）の本文は、5つで、2つの版が同じで、
+// 本体の保存と同じ検査（cam1・cam2 のある設定）を通らなければならない。
+func TestSampleReadmeBlocksValidate(t *testing.T) {
+	ja := htmlBlocks(t, "../../samples/README.md")
+	en := htmlBlocks(t, "../../samples/README.en.md")
+	if len(ja) != 5 || len(en) != 5 {
+		t.Fatalf("コードの枠の数: ja=%d en=%d（5つのはず）", len(ja), len(en))
 	}
 	snapshot := core.Snapshot{Cameras: []core.CameraStatus{{ID: "cam1", Name: "カメラ1"}, {ID: "cam2", Name: "カメラ2"}}}
-	load := func(t *testing.T, raw string) []Source {
-		t.Helper()
-		store := &Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}
-		if err := os.WriteFile(store.Path, []byte(raw), 0o600); err != nil {
-			t.Fatal(err)
+	for i := range ja {
+		if ja[i] != en[i] {
+			t.Errorf("%d 番目の本文が ja と en で違う", i+1)
 		}
-		var list []Source
-		var readErr error
-		if err := store.Transaction(snapshot, func(l []Source, e error) ([]Source, bool) {
-			list, readErr = l, e
-			return nil, false
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if readErr != nil {
-			t.Fatalf("sources.yaml として読めない: %v", readErr)
-		}
-		return list
-	}
-
-	var all strings.Builder
-	names := map[string]string{}
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// 1つのファイルは1つのソース。ほかのソースの後ろにそのまま足せるよう、改行で終わる。
-		list := load(t, string(raw))
-		if len(list) != 1 {
-			t.Errorf("%s: ソースが %d 件ある（1件のはず）", f, len(list))
-			continue
-		}
-		s := list[0]
-		if s.Broken != nil {
-			t.Errorf("%s: 本文の検査に通らない: %v", f, s.Broken)
-		}
+		s := Default()
+		s.Name = "sample"
+		s.Title = "サンプル"
+		s.Body = ja[i]
 		if err := s.Validate(snapshot); err != nil {
-			t.Errorf("%s: %v", f, err)
+			t.Errorf("%d 番目の本文が検査に通らない: %v", i+1, err)
 		}
-		if base := strings.TrimSuffix(filepath.Base(f), ".yaml"); s.Name != base {
-			t.Errorf("%s: name %q がファイル名と違う", f, s.Name)
-		}
-		if other, dup := names[s.Name]; dup {
-			t.Errorf("name %q が %s と %s で重なっている", s.Name, other, f)
-		}
-		names[s.Name] = f
-		if strings.TrimSpace(s.Title) == "" || s.OBSWidth < 1 || s.OBSHeight < 1 {
-			t.Errorf("%s: 表示名と大きさが要る", f)
-		}
-		if !strings.HasSuffix(string(raw), "\n") {
-			t.Errorf("%s: 末尾が改行でない", f)
-		}
-		all.Write(raw)
-	}
-	for _, n := range want {
-		if _, ok := names[n]; !ok {
-			t.Errorf("サンプル %s がない", n)
+		if strings.TrimSpace(ja[i]) == "" {
+			t.Errorf("%d 番目の本文が空", i+1)
 		}
 	}
-	// 全部を1つの sources.yaml に足しても読める（README の使い方）。
-	if list := load(t, all.String()); len(list) != len(files) {
-		t.Errorf("まとめて読むと %d 件（%d 件のはず）", len(list), len(files))
+	// 5つ目（カメラのビットレート）の本文は、決めのとおり。
+	want := "<style>\n.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: sans-serif; font-size: 40px; font-weight: bold; color: white; }\n.bitrate.OK { color: white; }\n.bitrate.LOW { color: yellow; }\n.bitrate.DOWN { color: red; }\n</style>\n<div class=\"bitrate {cam1.state}\">{if cam1.protocol}{cam1.kbps:0} kbps{else}受信なし{end}</div>"
+	if ja[4] != want {
+		t.Errorf("ビットレートの本文が決めと違う:\n%s", ja[4])
+	}
+	// cam1 だけの設定では、cam2 を使うサンプルは通らない（検査が効いている）。
+	one := core.Snapshot{Cameras: []core.CameraStatus{{ID: "cam1", Name: "カメラ1"}}}
+	s := Default()
+	s.Name = "sample"
+	s.Body = ja[0]
+	if err := s.Validate(one); err == nil {
+		t.Error("cam2 のない設定で、cam2 を使う本文が通った")
 	}
 }

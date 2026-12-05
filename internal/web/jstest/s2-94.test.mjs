@@ -207,8 +207,8 @@ test('the preview has the shape of the recommended size, stays in view beside a 
  assert.match(sources,/data-preview="editor" style=\$\{'aspect-ratio:'\+previewRatio\(s\.draft\)\}/);
  assert.match(sources,/data-preview=\$\{src\.name\} style=\$\{'aspect-ratio:'\+previewRatio\(src\)\}/);
  const body=selector=>rules.filter(r=>r.selector===selector).map(r=>r.body).join(';');
- assert.match(body('.source-workspace > .source-preview'),/align-self:start/);
- assert.match(body('.source-workspace.horizontal > .source-preview'),/position:sticky; top:calc\(var\(--top-h\) \+ 12px\)/);
+ assert.match(body('.source-workspace.horizontal > .source-side'),/align-self:start/);
+ assert.match(body('.source-workspace.horizontal > .source-side'),/position:sticky; top:calc\(var\(--top-h\) \+ 12px\)/);
  assert.ok(!/min-height:\s*(220|420|300)px/.test(body('.source-preview')+body('.source-workspace.previewonly > .source-preview')));
  // the card of the list is a column of the flex: the preview there is not squeezed to its content
  assert.ok(!/align-self/.test(body('.source-preview')));

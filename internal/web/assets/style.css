@@ -300,15 +300,20 @@ body.in-standby .standby-banner { display: block; }
 .source-workspace.horizontal { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 .source-workspace.vertical { grid-template-columns:minmax(0,1fr); }
 .source-edit-error { margin:var(--s2) 0; }
-.source-workspace > .source-preview { align-self:start; }
-.source-edit { min-width:0; }
+.source-edit, .source-side { min-width:0; }
+/* v0.64: the right column (the test bar over the preview) stands in the view beside a long left column; taller than the view, it scrolls in itself.
+   In the DOM the side comes first: the vertical split and the phone read test, preview, values, body from top to bottom. */
+.source-side { display:flex; flex-direction:column; gap:var(--s3); }
+.source-side > .source-test { gap:var(--s2) var(--s3); }
+.source-side > .source-preview { flex:none; }
+.source-workspace.horizontal > .source-side { grid-column:2; grid-row:1; align-self:start; position:sticky; top:calc(var(--top-h) + 12px); max-height:calc(100vh - var(--top-h) - 24px); overflow:auto; }
+.source-workspace.horizontal > .source-edit { grid-column:1; grid-row:1; }
 .source-editor-label { display:block; margin-bottom:var(--s2); font-size:var(--fs-2); }
 .source-body { display:flex; flex-direction:column; box-sizing:border-box; width:100%; min-height:260px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:var(--fs-2); line-height:1.5; tab-size:2; resize:vertical; white-space:pre; overflow:auto; }
 #sources-panel .cm-editor { flex:1 1 auto; min-height:180px; border:1px solid var(--field-line); }
 #sources-panel .cm-scroller { overflow:auto; }
 .source-preview { min-width:0; overflow:auto; border:1px solid var(--line); border-radius:var(--r-sm); background:repeating-conic-gradient(#8882 0% 25%,transparent 0% 50%) 0/20px 20px; }
-/* The box of the preview has the shape of the recommended size (aspect-ratio in the element). Side by side, it stays in view while the other column is long. */
-.source-workspace.horizontal > .source-preview { position:sticky; top:calc(var(--top-h) + 12px); }
+/* The box of the preview has the shape of the recommended size (aspect-ratio in the element). */
 .source-section { margin:var(--s3) 0; }
 #sources-panel summary { cursor:pointer; font-weight:700; }
 .source-section[open] > summary { margin-bottom:var(--s4); }
@@ -330,6 +335,7 @@ body.in-standby .standby-banner { display: block; }
 .rename-field input { box-sizing:border-box; width:100%; min-width:0; padding:var(--s2); background:var(--surface); color:var(--ink); border:1px solid var(--field-line); border-radius:var(--r-sm); font:inherit; font-family:monospace; }
 @media(max-width:899px) {
  .source-workspace.horizontal { grid-template-columns:minmax(0,1fr); }
+ .source-workspace.horizontal > .source-side, .source-workspace.horizontal > .source-edit { grid-column:auto; grid-row:auto; position:static; max-height:none; overflow:visible; }
  .source-header { align-items:stretch; }
  .source-header > .source-field, .source-title-row > .source-actions { flex-basis:100%; }
  .source-fields { grid-template-columns:minmax(0,1fr); }

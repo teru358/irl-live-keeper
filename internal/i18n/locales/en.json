@@ -544,7 +544,7 @@
     "src_stream_streaming": "Streaming",
     "src_stream_offline": "Stopped",
     "src_obs": "Also show in OBS",
-    "src_obs_need_test": "Choose a test situation to show it in OBS too.",
+    "src_obs_hint": "While on, the situation chosen here is also shown in the OBS sources.",
     "src_obs_streaming": "The test cannot be shown in OBS while streaming.",
     "src_discard": "Discard the changes?",
     "src_confirmdelete": "Delete \"{name}\"?",

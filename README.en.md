@@ -161,7 +161,7 @@ A source lets you put the connection status (each camera's state, bitrate, elaps
 
 Templates are saved in `sources.yaml` (in the same folder as `config.yaml`), and materials in `source-files/`.
 
-Ready-to-use samples (connection status, standby notice, clock, bad connection banner) are in `samples/` of the release package. See `samples/README.en.md` for how to use them.
+Ready-to-use samples (connection status, standby notice, clock, bad connection banner, bitrate) are in the README under `samples/` of the release package, as HTML bodies to paste into a new source. See `samples/README.en.md` for how to use them.
 
 ## Open the management page from outside with Tailscale
 

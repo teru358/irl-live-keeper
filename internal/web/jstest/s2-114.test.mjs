@@ -225,9 +225,9 @@ test('the preview and the values of a source are asked with the cameras that are
  // the badge on the list of values follows the cameras too
  assert.match(sources,/\$\{testActive\(s\)\?html`/);
  assert.equal(state.testActive(s),true);
- // the switch 「OBS にも反映」 is usable when only a camera is chosen
- assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...s}),{disabled:false,reason:''});
- assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...state.testInitial()}),{disabled:true,reason:'src_obs_need_test'});
+ // the switch 「OBS にも反映」 is usable when only a camera is chosen, and with everything at the current value too
+ assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...s}),{disabled:false,reason:'src_obs_hint'});
+ assert.deepEqual(state.obsSwitchState({streaming:false,test:false,...state.testInitial()}),{disabled:false,reason:'src_obs_hint'});
 });
 
 test('the texts of the camera choices are in both languages',()=>{

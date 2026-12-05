@@ -294,10 +294,13 @@ func TestTestOBSRequestShape(t *testing.T) {
 		return w.Code
 	}
 	enabled := func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.testOBS.Enabled }
-	// すべて実際で値もなければ 422（空の本文、空の値、実際の明示）。
+	// すべて「現在値」でもオンにできる（空の本文、空の値、実際の明示）。
 	for _, body := range []string{`{}`, `{"cameras":{},"standby":"actual","stream":"actual"}`} {
-		if got := call("PUT", "/api/sources/test-obs", body); got != 422 || enabled() {
+		if got := call("PUT", "/api/sources/test-obs", body); got != 200 || !enabled() {
 			t.Errorf("%s: %d enabled=%v", body, got, enabled())
+		}
+		if got := call("DELETE", "/api/sources/test-obs", ""); got != 200 || enabled() {
+			t.Errorf("delete %s: %d enabled=%v", body, got, enabled())
 		}
 	}
 	// 古い mode は読まない（400）。
@@ -472,8 +475,8 @@ func TestSimulationDropsUnknownCameras(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	// 消えたカメラだけなら、反映するものがない（422）。
-	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"}}}`); got != 422 {
+	// 消えたカメラだけなら、すべて「現在値」としてオンになる。
+	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"}}}`); got != 200 {
 		t.Fatal(got)
 	}
 	if got := call("PUT", "/api/sources/test-obs", `{"cameras":{"cam9":{"state":"LOW"},"cam1":{"state":"DOWN"}}}`); got != 200 {
@@ -487,7 +490,29 @@ func TestSimulationDropsUnknownCameras(t *testing.T) {
 	}
 	log.mu.Lock()
 	defer log.mu.Unlock()
-	if len(log.lines) != 1 || log.lines[0] != "test obs enabled cameras=cam1=DOWN standby=actual stream=actual" {
+	if len(log.lines) != 2 || log.lines[1] != "test obs enabled cameras=cam1=DOWN standby=actual stream=actual" {
 		t.Fatal(log.lines)
+	}
+}
+
+// すべて「現在値」でオンの間は、オンのまま残る（15 秒の生存確認でも）。
+func TestTestOBSAllActualStaysOn(t *testing.T) {
+	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
+	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", Kbps: 777, State: "OK"}}
+	e := NewEvents(b, nil, nil)
+	defer e.Close()
+	h := apiHandler(b, e)
+	call := func(method, path, body string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set(headerName, "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, out := call("PUT", "/api/sources/test-obs", `{}`); code != 200 || !strings.Contains(out, `"enabled":true`) {
+		t.Fatal(code, out)
+	}
+	if code, out := call("POST", "/api/sources/test-obs/alive", `{}`); code != 200 || !strings.Contains(out, `"enabled":true`) {
+		t.Fatal(code, out)
 	}
 }

@@ -277,15 +277,15 @@ test('a switch that cannot be pressed is faint and says so with the cursor',()=>
 });
 
 // ---- the switch 「OBS にも反映」 says why it cannot be pressed ----
-test('the OBS switch: not pressable while streaming, or before a situation of the test is chosen, and each has its reason',()=>{
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',cameras:{},standby:'actual'}),{disabled:true,reason:'src_obs_need_test'});
- assert.deepEqual(obsSwitchState({streaming:false,test:false,stream:'actual',cameras:{cam1:{state:'LOW'}},standby:'actual'}),{disabled:false,reason:''});
+test('the OBS switch: not pressable only while streaming (spec v0.64); otherwise a hint of what it does',()=>{
+ for(const s of [{test:false,stream:'actual',cameras:{},standby:'actual'},{test:false,stream:'actual',cameras:{cam1:{state:'LOW'}},standby:'actual'},{test:true,stream:'actual',cameras:{},standby:'actual'}])
+  assert.deepEqual(obsSwitchState({streaming:false,...s}),{disabled:false,reason:'src_obs_hint'});
  assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',cameras:{cam1:{state:'LOW'}},standby:'actual'}),{disabled:true,reason:'src_obs_streaming'});
- // already on: it can be turned off
- assert.deepEqual(obsSwitchState({streaming:false,test:true,stream:'actual',cameras:{},standby:'actual'}),{disabled:false,reason:''});
- assert.equal(ui.ja.src_obs_need_test,'テストの状況を選ぶと、OBS にも反映できます。');
- assert.equal(ui.en.src_obs_need_test,'Choose a test situation to show it in OBS too.');
- for(const key of ['src_obs_need_test','src_obs_streaming','menu_close']){assert.ok(ui.ja[key],key);assert.ok(ui.en[key],key);}
+ assert.deepEqual(obsSwitchState({streaming:true,test:false,stream:'actual',cameras:{},standby:'actual'}),{disabled:true,reason:'src_obs_streaming'});
+ assert.equal(ui.ja.src_obs_hint,'オンの間は、ここで選んだ状況を OBS のソースにも出します。');
+ assert.ok(/shown in the OBS/.test(ui.en.src_obs_hint));
+ assert.equal('src_obs_need_test' in ui.ja||'src_obs_need_test' in ui.en,false);
+ for(const key of ['src_obs_hint','src_obs_streaming','menu_close']){assert.ok(ui.ja[key],key);assert.ok(ui.en[key],key);}
  const sources=read('app/sources.js');
  assert.match(sources,/const state=obsSwitchState\(s\);/);
  assert.match(sources,/\?disabled=\$\{state\.disabled\} aria-describedby=\$\{state\.reason\?'source-obs-reason':nothing\}/);
