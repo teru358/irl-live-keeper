@@ -223,13 +223,15 @@ const (
 	opening = "Opening"
 )
 
-// 閾値。DOWN から good を5回で OK、OK から 0 を3回で LOW、5回で DOWN。
+// 閾値。平均の窓は 1 秒（1 秒ごとの Sample では平均 = 生の値）。DOWN から good を5回で OK、
+// OK から below の1回目で LOW、そのまま 5回で DOWN（0 が 5回でも DOWN）。LOW は切り替えない（spec v0.71）。
 var testThresholds = ingest.Thresholds{
 	FailKbps:    1000,
 	RecoverKbps: 2000,
-	LowSec:      3 * time.Second,
+	LowSec:      5 * time.Second,
 	RecoverSec:  5 * time.Second,
 	DownSec:     5 * time.Second,
+	AverageSec:  1 * time.Second,
 }
 
 const goodKbps = 3000
@@ -492,7 +494,7 @@ func (h *harness) autoStandby(ret string) int {
 	h.waitSnap("OK", linkIs("OK"))
 	h.connect(true, ret)
 	h.waitSnap(ret, sceneIs(ret))
-	h.samplesN(3, 0) // 0 が3秒続いて LOW
+	h.samplesN(5, 0) // 0 が5秒続いて DOWN（LOW は切り替えない）
 	h.waitCall("scene:" + standby)
 	h.waitSeen("AutoFail の BatchDone", isBatchDone(switcher.BatchCompleted))
 	h.waitSnap("自動の待機", both(sceneIs(standby), standbyIs("auto", ret)))

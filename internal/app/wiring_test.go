@@ -146,7 +146,7 @@ func TestCoreDeps(t *testing.T) {
 	if d.StudioModeHide != "ignore" {
 		t.Errorf("StudioModeHide = %q, want ignore（obs.studio_mode_hide を渡す）", d.StudioModeHide)
 	}
-	common := ingest.Thresholds{FailKbps: 700, RecoverKbps: 1600, LowSec: 6 * time.Second, RecoverSec: 12 * time.Second, DownSec: 3 * time.Second}
+	common := ingest.Thresholds{FailKbps: 700, RecoverKbps: 1600, LowSec: 6 * time.Second, RecoverSec: 12 * time.Second, DownSec: 3 * time.Second, AverageSec: 3 * time.Second}
 	override := common
 	override.FailKbps = 300
 	want := []core.Camera{

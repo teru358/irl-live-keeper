@@ -192,7 +192,8 @@ func snapOK(snap Snapshot, id string) bool {
 	return false
 }
 
-func (w *world) stateOKLocked(cam string) bool { return w.judges[cam].State() == ingest.LinkOK }
+// LOW は切り替えの上では OK と同じ（spec v0.71）。悪いのは DOWN だけ。
+func (w *world) stateOKLocked(cam string) bool { return w.judges[cam].State() != ingest.LinkDown }
 
 // badLocked は監視対象 u の論理健康が悪いか（カメラの spec 第4節。Studio off の独立の計算）。
 // standby のカメラ（メイン）が OK でない、または映るカメラが hide のものだけで、すべてが OK でない。

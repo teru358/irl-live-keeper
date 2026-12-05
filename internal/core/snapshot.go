@@ -134,7 +134,7 @@ func (c *Core) publish() {
 		cs := CameraStatus{
 			FailKbps: cam.cfg.Thresholds.FailKbps, RecoverKbps: cam.cfg.Thresholds.RecoverKbps,
 			ID: cam.cfg.ID, Name: cam.cfg.Name, OnBad: string(cam.cfg.OnBad),
-			State: cam.judge.State().String(), Kbps: cam.sample.Kbps, Online: cam.sample.Online, Protocol: cam.sample.Protocol,
+			State: cam.judge.State().String(), Kbps: cam.judge.AvgKbps(), Online: cam.sample.Online, Protocol: cam.sample.Protocol,
 			Sources: append([]string{}, c.sourceNames[cam.cfg.ID]...),
 		}
 		for _, h := range ms.HiddenEntries {
@@ -155,7 +155,7 @@ func (c *Core) publish() {
 		s.URLs[i].ID, s.URLs[i].Name = cam.cfg.ID, cam.cfg.Name
 	}
 	if ms.HasHealth {
-		h := string(ms.Health)
+		h := string(c.sceneHealth(ms))
 		s.OBS.SceneHealth = &h
 	}
 	if r := ms.Standby.ReturnScene; r != "" {
@@ -316,7 +316,8 @@ func (c *Core) slowReaderWarnings() []i18n.Msg {
 		}
 		// 止まった（DOWN の）カメラには出さない。DOWN のあいだに残った記録でも、つなぎ直したあとに出さない
 		// （T-15 の2日目: カメラが止まっても約60秒残った）。つなぎ直したあとの新しい記録では、また出す。
-		down := cam.judge.State() == ingest.LinkDown
+		// 理由が down（途切れた）の DOWN だけ。低い状態が続いた DOWN では、カメラはまだ送っている。
+		down := cam.judge.DownReason() == ingest.DownReasonDown
 		if down {
 			cam.downAt = now
 			ok = false
@@ -445,4 +446,28 @@ func (s *Snapshot) recordSince(prev *Snapshot, now time.Time) {
 			s.OBS.Standby.Since = prev.OBS.Standby.Since
 		}
 	}
+}
+
+// sceneHealth はシーンの状態。switcher の結果（LOW を OK として数えた計算）が OK で、映る（隠れていない）カメラに
+// Judge の状態が LOW のものがあれば LOW にする（spec v0.71）。DOWN の扱いと隠れたカメラは switcher の計算のまま。
+func (c *Core) sceneHealth(ms switcher.Snapshot) scenemap.CameraState {
+	if ms.Health != scenemap.StateOK {
+		return ms.Health
+	}
+	for _, cam := range c.cams {
+		if cam.judge.State() != ingest.LinkLow || !slices.Contains(ms.VisibleCameras, cam.cfg.ID) {
+			continue
+		}
+		hidden := false
+		for _, h := range ms.HiddenEntries {
+			if h.CameraID == cam.cfg.ID {
+				hidden = true
+				break
+			}
+		}
+		if !hidden {
+			return scenemap.StateLow
+		}
+	}
+	return ms.Health
 }

@@ -170,6 +170,9 @@ type Switch struct {
 	RecoverKbps int  `yaml:"recover_kbps"`
 	RecoverSec  int  `yaml:"recover_sec"`
 	DownSec     int  `yaml:"down_sec"`
+	// AverageSec は LOW と回復を判定する平均の窓の秒数（1〜10、既定 3）。config.yaml だけに書き、
+	// カメラごとの上書きはない（spec v0.71）。
+	AverageSec int `yaml:"average_sec"`
 }
 
 // Log はログの出力設定。
@@ -190,7 +193,7 @@ func defaults() *Config {
 		OBS: OBS{
 			Host: "127.0.0.1", Port: 4455, StandbyScene: "", StudioModeHide: StudioHideStandby,
 		},
-		Switch: Switch{AutoEnabled: true, FailKbps: 800, LowSec: 5, RecoverKbps: 1500, RecoverSec: 10, DownSec: 2},
+		Switch: Switch{AutoEnabled: true, FailKbps: 800, LowSec: 5, RecoverKbps: 1500, RecoverSec: 10, DownSec: 2, AverageSec: 3},
 		Log:    Log{Dir: "logs", KeepDays: 14},
 		GUI:    GUI{CloseAction: CloseConfirm},
 	}
@@ -417,6 +420,9 @@ func (c *Config) validate(old *Config) error {
 		oldCommon = &old.Switch
 	}
 	checkThresholds(c.Switch, "switch", add, thresholdScope{old: oldCommon})
+	if c.Switch.AverageSec < 1 || c.Switch.AverageSec > 10 {
+		add("switch.average_sec", i18n.New("config.validation_37", "a", fmt.Sprintf("%d", c.Switch.AverageSec)))
+	}
 
 	// カメラ
 	c.validateCameras(add, old)

@@ -33,8 +33,11 @@ func TestSlowReaderWarnings(t *testing.T) {
 		}
 	})
 	h.start()
-	// 2台とも受信している（DOWN のカメラには警告を出さないため）
-	h.sampleSet(3000, 3000)
+	// 2台とも受信して OK にする（途切れて DOWN のカメラには警告を出さないため）
+	for range 5 {
+		h.sampleSet(3000, 3000)
+	}
+	h.waitSnap("2台とも OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" && s.Cameras[1].State == "OK" })
 
 	// 追いつかない path がなければ、既存の警告だけ。
 	h.tick(h.clk.Now())
@@ -42,6 +45,7 @@ func TestSlowReaderWarnings(t *testing.T) {
 		t.Fatalf("warnings = %v", w)
 	}
 
+	h.clk.Advance(time.Second) // DOWN の間の記録（downAt）より新しい記録にする
 	set(supervisor.SlowReader{Path: "live/cam1", Count: 4, Last: h.clk.Now()})
 	h.tick(h.clk.Now())
 	s := h.waitSnap("メインの警告", func(s Snapshot) bool { return len(s.OBS.Warnings) == 2 })
@@ -108,10 +112,10 @@ func TestSlowReaderWarningClearsWhenCameraDown(t *testing.T) {
 		t.Fatalf("DOWN のカメラに警告: %v", w)
 	}
 
-	// 受信して LOW になると出る。DOWN の間の publish（downAt を書く）が時計を進めたあとに遅れて走ることがあるので、
-	// LOW が公開されたのを見てから時計を進め、それより新しい記録にする
-	h.sample(3000)
-	h.waitSnap("LOW", func(s Snapshot) bool { return s.Cameras[0].State == "LOW" })
+	// 受信して OK になると出る。DOWN の間の publish（downAt を書く）が時計を進めたあとに遅れて走ることがあるので、
+	// OK が公開されたのを見てから時計を進め、それより新しい記録にする
+	h.samplesN(5, 3000)
+	h.waitSnap("OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" })
 	h.clk.Advance(time.Second)
 	set(supervisor.SlowReader{Path: "live/cam1", Count: 3, Last: h.clk.Now()})
 	h.tick(h.clk.Now())
@@ -127,9 +131,9 @@ func TestSlowReaderWarningClearsWhenCameraDown(t *testing.T) {
 	}
 
 	// つなぎ直しても、古い記録（Last が DOWN の前）では出さない
-	h.sample(3000)
+	h.samplesN(5, 3000)
 	h.tick(h.clk.Now())
-	if s := h.waitSnap("つなぎ直し", func(s Snapshot) bool { return s.Cameras[0].State == "LOW" }); len(s.OBS.Warnings) != 0 {
+	if s := h.waitSnap("つなぎ直し", func(s Snapshot) bool { return s.Cameras[0].State == "OK" }); len(s.OBS.Warnings) != 0 {
 		t.Fatalf("古い記録で警告: %v", i18n.Strings(i18n.JA, s.OBS.Warnings))
 	}
 
@@ -141,4 +145,33 @@ func TestSlowReaderWarningClearsWhenCameraDown(t *testing.T) {
 	if n := strings.Count(h.log.String(), `msg="obs reader too slow" camera=cam1`); n != 2 {
 		t.Errorf("too slow のログが %d 回（2回のはず）", n)
 	}
+}
+
+// 低い状態が続いて DOWN になったカメラ（理由 low）は、まだ送っているので、読み手が遅い警告を止めない（spec v0.71）。
+func TestSlowReaderWarningStaysWhenDownByLow(t *testing.T) {
+	var mu sync.Mutex
+	var slow []supervisor.SlowReader
+	set := func(r ...supervisor.SlowReader) { mu.Lock(); slow = r; mu.Unlock() }
+	h := newHarness(t, func(_ *switcher.Config, d *Deps) {
+		c1 := testCamera(mainCam, "メイン", scenemap.MotionStandby)
+		c1.Path = "live/cam1"
+		d.Cameras = []Camera{c1}
+		d.SlowReaders = func() []supervisor.SlowReader {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(slow)
+		}
+	})
+	h.start()
+	h.samplesN(5, 3000)
+	h.waitSnap("OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" })
+	h.samplesN(5, 500) // 平均が fail_kbps（1000）未満で LOW、5秒続いて DOWN（理由 low）
+	h.waitSnap("DOWN", func(s Snapshot) bool { return s.Cameras[0].State == "DOWN" })
+	if r := h.core.cams[0].judge.DownReason(); r != "low" {
+		t.Fatalf("理由 = %q", r)
+	}
+	h.clk.Advance(time.Second)
+	set(supervisor.SlowReader{Path: "live/cam1", Count: 3, Last: h.clk.Now()})
+	h.tick(h.clk.Now())
+	h.waitSnap("警告が出る", func(s Snapshot) bool { return len(s.OBS.Warnings) == 1 })
 }

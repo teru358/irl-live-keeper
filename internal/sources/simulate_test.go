@@ -417,6 +417,10 @@ func TestSimulationSceneHealthFollowsCore(t *testing.T) {
 	if h := health(Simulation{Cameras: map[string]CameraSim{"cam2": {State: "LOW"}}}); h != str("LOW") {
 		t.Error(h)
 	}
+	// LOW は切り替えない（隠さない）。hide のカメラが LOW でも、映っていて隠れないので LOW（spec v0.71）。
+	if h := health(Simulation{Cameras: map[string]CameraSim{"cam1": {State: "LOW"}}}); h != str("LOW") {
+		t.Error("LOW on a hide camera is still shown", h)
+	}
 	s.OBS.SceneCameras = []string{"cam1"}
 	if h := health(Simulation{Cameras: map[string]CameraSim{"cam1": {State: "DOWN"}}}); h != str("DOWN") {
 		t.Error("only hide cameras and all bad", h)

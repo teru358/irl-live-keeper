@@ -42,6 +42,10 @@ func TestValidate(t *testing.T) {
 		{"down_sec 0 落ちる", func(c *Config) { c.Switch.DownSec = 0 }, "switch.down_sec"},
 		{"down_sec==low_sec 通る", func(c *Config) { c.Switch.DownSec = c.Switch.LowSec }, ""},
 		{"down_sec>low_sec 落ちる", func(c *Config) { c.Switch.DownSec = c.Switch.LowSec + 1 }, "switch.down_sec"},
+		{"average_sec 1 通る", func(c *Config) { c.Switch.AverageSec = 1 }, ""},
+		{"average_sec 10 通る", func(c *Config) { c.Switch.AverageSec = 10 }, ""},
+		{"average_sec 0 落ちる", func(c *Config) { c.Switch.AverageSec = 0 }, "switch.average_sec"},
+		{"average_sec 11 落ちる", func(c *Config) { c.Switch.AverageSec = 11 }, "switch.average_sec"},
 
 		{"ポート 1 と 65535 通る", func(c *Config) { c.MediaMTX.RTMPPort = 1; c.MediaMTX.SRTPort = 65535 }, ""},
 		{"rtmp_port 0 落ちる", func(c *Config) { c.MediaMTX.RTMPPort = 0 }, "mediamtx.rtmp_port"},
@@ -585,5 +589,15 @@ func TestLoadのstream_app(t *testing.T) {
 	}
 	if _, err := load("  app: a/b\n"); err == nil {
 		t.Error("a/b が通った")
+	}
+}
+
+func TestAverageSecは書かなければ3で上書きできる(t *testing.T) {
+	if got := defaults().Switch.AverageSec; got != 3 {
+		t.Fatalf("既定 %d", got)
+	}
+	c := valid()
+	if c.Switch.AverageSec != 3 || c.CameraSwitch(0).AverageSec != 3 {
+		t.Fatalf("average_sec = %d", c.Switch.AverageSec)
 	}
 }

@@ -237,14 +237,16 @@ func TestSampleEventTwoCamerasAndJudgeStates(t *testing.T) {
 		}})
 		return waitValue(t, cam2.C).(SampleEvent)
 	}
+	// 0 の組のあと 500 の組。DOWN から受信が戻っても、回復（good が recover_sec 続く）までは DOWN のまま（spec v0.71）。
+	// 500 kbps の組の kbps は平均（窓 1 秒なので 500）。
 	for i := 1; i <= 2; i++ {
 		kbps, online, failed, want := 0.0, false, true, "DOWN"
 		if i == 2 {
-			kbps, online, failed, want = 500, true, false, "LOW"
+			kbps, online, failed, want = 500, true, false, "DOWN"
 		}
 		ev := send(i, kbps, online, failed)
 		if ev.Time() != base.Add(time.Duration(i)*time.Second) || len(ev.Cameras) != 2 || ev.Cameras[0].ID != mainCam || ev.Cameras[1].ID != subCam || ev.Cameras[0].State != want || ev.Cameras[1].State != want {
-			t.Fatalf("LOW transition event %d: %+v", i, ev)
+			t.Fatalf("DOWN event %d: %+v", i, ev)
 		}
 		if ev.Cameras[0].IVMs != 1000 || ev.Cameras[0].Kbps != kbps || ev.Cameras[0].Online != online || ev.Cameras[0].Protocol != "srt" || ev.Cameras[0].RTTMs == nil || *ev.Cameras[0].RTTMs != 12 || ev.Cameras[0].Loss == nil || *ev.Cameras[0].Loss != 1.5 || ev.Cameras[0].Mbps == nil || *ev.Cameras[0].Mbps != 2.5 || ev.Cameras[0].Err {
 			t.Fatalf("SRT values: %+v", ev.Cameras[0])
@@ -255,7 +257,7 @@ func TestSampleEventTwoCamerasAndJudgeStates(t *testing.T) {
 	}
 	for i := 3; i <= 7; i++ {
 		ev := send(i, 3000, true, false)
-		want := "LOW"
+		want := "DOWN"
 		if i == 7 {
 			want = "OK"
 		}

@@ -11,7 +11,7 @@
 - **書いていない欄は変わらない。** 「—」は、出力なし、または状態の変化なし
 - **例に使うシーン名:** 待機シーン `"Standby"`、監視対象 `"Camera"` と `"Camera2"`、管理外 `"Talk"` と `"Opening"`。設定を変える行では、変えた点だけを書く
 - **分類:** 現在のシーンを、その時点の設定で Monitored / 待機シーン / Other に分ける。未接続の間は「不明」で、どの条件にも当てはまらない
-- **不良:** 受信状態が LOW か DOWN
+- **不良:** 受信状態が LOW か DOWN（switcher の入力としての定義。**v2.20 以降、core は switcher に LOW を渡さない**: 回線の状態 LOW は OK にして渡し、`LinkChanged` は渡す状態が変わったときだけ出す。切り替えの上で悪いのは DOWN だけで、この表の LOW の行は switcher の入力としては今も有効。第2段階の spec v0.71、S2-121）
 - **持ち主 / 戻り先:** `StandbyOwner`（`none` / `auto` / `manual`）と `ReturnScene`
 - **本体の切替 / 手動:** `SceneChanged` が期待と一致した / しなかった（6章「見分け方」）
 - **バッチの書き方:** `AutoFail[SetScene("Standby")]` は Purpose と Action の列。`W` は `RestartMedia.Wait`（spike ② で決める定数）。待機シーンへ切り替えるバッチ（AutoFail、StandbyOn）は「戻り先=…」でバッチが持つ `ReturnScene` を書く

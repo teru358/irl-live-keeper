@@ -199,7 +199,11 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 			unusable := map[string]bool{}
 			order := make([]string, 0, len(s.Cameras))
 			for _, c := range s.Cameras {
+				// LOW は注意の段階で切り替えないので、core と同じく switcher の計算では OK として渡す（spec v0.71）。
 				states[c.ID] = scenemap.CameraState(effective[c.ID])
+				if states[c.ID] == scenemap.StateLow {
+					states[c.ID] = scenemap.StateOK
+				}
 				motions[c.ID] = scenemap.MotionStandby
 				if c.OnBad == string(scenemap.MotionHide) && !s.OBS.StudioMode {
 					motions[c.ID] = scenemap.MotionHide
@@ -209,6 +213,15 @@ func (sim Simulation) Apply(s core.Snapshot, now time.Time, stats map[string]tem
 			}
 			if h, _, has := scenemap.Health(shown, states, motions, false, unusable, order); has {
 				health = string(h)
+				// switcher の結果が OK でも、映る（隠れていない）カメラに LOW があれば LOW にする。
+				if h == scenemap.StateOK {
+					for _, id := range shown {
+						if effective[id] == string(scenemap.StateLow) {
+							health = string(scenemap.StateLow)
+							break
+						}
+					}
+				}
 			}
 		}
 		if health != "" {

@@ -223,7 +223,7 @@ func (c *Core) cameraOfItem(k itemKey, ms switcher.Snapshot) string {
 func (c *Core) itemReason(req approveReq, enabled bool, ms switcher.Snapshot) string {
 	cam := c.camByID(req.cameraID)
 	if !enabled {
-		if cam != nil && cam.judge.State() == ingest.LinkLow {
+		if cam != nil && cam.judge.DownReason() == ingest.DownReasonLow {
 			return "low"
 		}
 		return "down"
@@ -243,7 +243,7 @@ func (c *Core) itemReason(req approveReq, enabled bool, ms switcher.Snapshot) st
 		return "config"
 	case ms.StudioMode && c.studioHide != switcher.StudioHideHide:
 		return "studio_mode"
-	case cam.judge.State() == ingest.LinkOK:
+	case cameraState(cam.judge.State()) == scenemap.StateOK:
 		return "ok"
 	}
 	return "restore"

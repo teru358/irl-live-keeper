@@ -401,12 +401,16 @@ func (c *Core) onSamples(set ingest.SampleSet) {
 		if after == before {
 			continue
 		}
-		changed = true
-		if after == ingest.LinkOK {
-			c.okSeq++
-			cam.okSeq = c.okSeq
+		// switcher に渡す状態は LOW を OK にして渡す。変わったときだけ CamerasChanged を出し、
+		// 回復のログの代表（okSeq）は switcher に渡す状態が OK になったとき（DOWN から OK）だけ進める。
+		if cameraState(before) != cameraState(after) {
+			changed = true
+			if cameraState(after) == scenemap.StateOK {
+				c.okSeq++
+				cam.okSeq = c.okSeq
+			}
 		}
-		c.log.Info("camera changed", "camera", cam.cfg.ID, "from", before.String(), "to", after.String(), "kbps", roundKbps(s.Kbps))
+		c.log.Info("camera changed", "camera", cam.cfg.ID, "from", before.String(), "to", after.String(), "kbps", roundKbps(cam.judge.AvgKbps()))
 	}
 	c.emitSample(set)
 	if !changed {
@@ -429,12 +433,11 @@ func (c *Core) camByID(id string) *camState {
 	return nil
 }
 
+// cameraState は switcher に渡す状態。LOW は注意の段階で切り替えないので OK と同じにする（spec v0.71）。
 func cameraState(l ingest.LinkState) scenemap.CameraState {
 	switch l {
-	case ingest.LinkOK:
+	case ingest.LinkOK, ingest.LinkLow:
 		return scenemap.StateOK
-	case ingest.LinkLow:
-		return scenemap.StateLow
 	}
 	return scenemap.StateDown
 }
@@ -667,7 +670,7 @@ func (c *Core) approve(req approveReq) switcher.ApproveResult {
 				rep = c.lastOKVisibleCamera(set.SceneUUID)
 			}
 			if cam := c.camByID(rep); cam != nil {
-				attrs = append(attrs, "camera", cam.cfg.ID, "kbps", roundKbps(cam.sample.Kbps))
+				attrs = append(attrs, "camera", cam.cfg.ID, "kbps", roundKbps(cam.judge.AvgKbps()))
 			}
 			c.log.Info("scene switch", append(attrs, "purpose", req.purpose.String())...)
 		}
@@ -708,14 +711,16 @@ func (c *Core) lastOKVisibleCamera(sceneUUID string) string {
 	return best.cfg.ID
 }
 
-// reason は切替の理由。AutoFail（逃がす）は悪い代表のカメラの受信状態（low / down）。逃がし先が個別の逃がし先でも
+// reason は切替の理由。AutoFail（逃がす）は悪い代表のカメラが DOWN になった理由（low = 低い状態が続いた / down = 途切れた）。逃がし先が個別の逃がし先でも
 // 同じで、行き先は to に出る（0c で reason を変えると、scene_fallbacks が空の 0b の動きとログが変わるため）。
 // AutoRecover は ok、配信開始時の切替は stream_start、それ以外は command。
 func (c *Core) reason(p switcher.Purpose, badCamera string) string {
 	switch {
 	case p == switcher.PurposeAutoFail:
 		if cam := c.camByID(badCamera); cam != nil {
-			return strings.ToLower(cam.judge.State().String())
+			if r := cam.judge.DownReason(); r != "" {
+				return r
+			}
 		}
 		return "low"
 	case p.IsAuto():

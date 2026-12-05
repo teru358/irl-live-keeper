@@ -44,11 +44,18 @@ func countOf[T any](seen []any) int {
 }
 
 // 1組の Sample で変わったカメラが何台でも、CamerasChanged は1回。変わらなければ0回。
+// switcher に渡す状態は LOW を OK にするので、OK と LOW の行き来では出さない（spec v0.71）。
 func TestSampleSetSendsCamerasChangedOnce(t *testing.T) {
 	h := newHarness(t, twoCameras)
 	h.start()
 
-	h.sampleSet(goodKbps, goodKbps) // 2台とも DOWN → LOW
+	for range 4 { // 2台とも DOWN のまま（回復の数え中）。switcher に渡す状態は変わらない
+		h.sampleSet(goodKbps, goodKbps)
+	}
+	if n := countOf[switcher.CamerasChanged](h.settle()); n != 0 {
+		t.Fatalf("DOWN のままの組で CamerasChanged = %d, want 0", n)
+	}
+	h.sampleSet(goodKbps, goodKbps) // 5秒たって2台とも OK
 	seen := h.settle()
 	if n := countOf[switcher.CamerasChanged](seen); n != 1 {
 		t.Fatalf("2台が同時に変わった組の CamerasChanged = %d, want 1: %#v", n, seen)
@@ -59,10 +66,11 @@ func TestSampleSetSendsCamerasChangedOnce(t *testing.T) {
 			cc = e
 		}
 	}
-	want := map[string]scenemap.CameraState{mainCam: scenemap.StateLow, subCam: scenemap.StateLow}
+	want := map[string]scenemap.CameraState{mainCam: scenemap.StateOK, subCam: scenemap.StateOK}
 	if !reflect.DeepEqual(cc.States, want) {
 		t.Errorf("States = %v, want 全カメラの今の状態 %v", cc.States, want)
 	}
+	h.waitSnap("2台とも OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" && s.Cameras[1].State == "OK" })
 
 	for range 3 { // どちらも変わらない組
 		h.sampleSet(goodKbps, goodKbps)
@@ -71,23 +79,26 @@ func TestSampleSetSendsCamerasChangedOnce(t *testing.T) {
 		t.Errorf("変わらない組で CamerasChanged = %d, want 0", n)
 	}
 
-	h.sampleSet(goodKbps, goodKbps) // 5秒たって2台とも OK
-	if n := countOf[switcher.CamerasChanged](h.settle()); n != 1 {
-		t.Errorf("OK へ戻った組の CamerasChanged = %d, want 1", n)
+	// cam2 だけ変わる組。States には変わらない方も入る。最初の 0 で LOW になるが、OK と同じ扱いなので出さない。
+	h.sampleSet(goodKbps, 0)
+	h.waitSnap("cam2 が LOW", func(s Snapshot) bool { return s.Cameras[1].State == "LOW" })
+	if n := countOf[switcher.CamerasChanged](h.settle()); n != 0 {
+		t.Errorf("OK から LOW の組で CamerasChanged = %d, want 0", n)
 	}
-	h.waitSnap("2台とも OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" && s.Cameras[1].State == "OK" })
-
-	// 片方だけ変わる組。States には変わらない方も入る。
-	h.sampleSet(goodKbps, 0)
-	h.sampleSet(goodKbps, 0)
-	h.sampleSet(goodKbps, 0) // cam2 は 0 が3秒で LOW
+	for range 3 {
+		h.sampleSet(goodKbps, 0)
+	}
+	if n := countOf[switcher.CamerasChanged](h.settle()); n != 0 {
+		t.Errorf("LOW のままの組で CamerasChanged = %d, want 0", n)
+	}
+	h.sampleSet(goodKbps, 0) // 0 が5秒で DOWN
 	seen = h.settle()
 	if n := countOf[switcher.CamerasChanged](seen); n != 1 {
 		t.Fatalf("CamerasChanged = %d, want 1", n)
 	}
 	for _, v := range seen {
 		if e, ok := v.(switcher.CamerasChanged); ok {
-			if e.States[mainCam] != scenemap.StateOK || e.States[subCam] != scenemap.StateLow {
+			if e.States[mainCam] != scenemap.StateOK || e.States[subCam] != scenemap.StateDown {
 				t.Errorf("States = %v", e.States)
 			}
 		}
@@ -120,12 +131,14 @@ func TestSampleSetUsesPerCameraThresholds(t *testing.T) {
 func TestSampleSetIgnoresUnknownAndMissingCameras(t *testing.T) {
 	h := newHarness(t, twoCameras)
 	h.start()
-	at := h.clk.Advance(time.Second)
-	h.sendSet(ingest.SampleSet{At: at, Cameras: []ingest.Sample{
-		{Camera: "ghost", At: at, Interval: time.Second, Online: true, Kbps: goodKbps},
-		{Camera: subCam, At: at, Interval: time.Second, Online: true, Kbps: goodKbps},
-	}})
-	s := h.waitSnap("cam2 が LOW", func(s Snapshot) bool { return s.Cameras[1].State == "LOW" })
+	for range 5 {
+		at := h.clk.Advance(time.Second)
+		h.sendSet(ingest.SampleSet{At: at, Cameras: []ingest.Sample{
+			{Camera: "ghost", At: at, Interval: time.Second, Online: true, Kbps: goodKbps},
+			{Camera: subCam, At: at, Interval: time.Second, Online: true, Kbps: goodKbps},
+		}})
+	}
+	s := h.waitSnap("cam2 が OK", func(s Snapshot) bool { return s.Cameras[1].State == "OK" })
 	if s.Cameras[0].State != "DOWN" || len(s.Cameras) != 2 {
 		t.Errorf("cameras = %+v", s.Cameras)
 	}
@@ -135,11 +148,19 @@ func TestSampleSetIgnoresUnknownAndMissingCameras(t *testing.T) {
 func TestCameraChangedLog(t *testing.T) {
 	h := newHarness(t, twoCameras)
 	h.start()
-	h.sampleSet(goodKbps, 0)
-	h.waitSnap("cam1 が LOW", func(s Snapshot) bool { return s.Cameras[0].State == "LOW" })
+	for range 5 {
+		h.sampleSet(goodKbps, 0)
+	}
+	h.waitSnap("cam1 が OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" })
 	out := h.log.String()
-	if !strings.Contains(out, `msg="camera changed" camera=cam1 from=DOWN to=LOW kbps=3000`) {
+	if !strings.Contains(out, `msg="camera changed" camera=cam1 from=DOWN to=OK kbps=3000`) {
 		t.Errorf("camera changed の行がない:\n%s", out)
+	}
+	// OK から LOW への変化も出す（switcher には渡さないが、画面とログの状態は Judge のまま）。kbps は平均。
+	h.sampleSet(500, 0)
+	h.waitSnap("cam1 が LOW", func(s Snapshot) bool { return s.Cameras[0].State == "LOW" })
+	if out := h.log.String(); !strings.Contains(out, `msg="camera changed" camera=cam1 from=OK to=LOW kbps=500`) {
+		t.Errorf("OK から LOW の行がない:\n%s", out)
 	}
 	if strings.Contains(out, "camera=cam2") || strings.Contains(out, "link changed") {
 		t.Errorf("変わらないカメラや古い行が出た:\n%s", out)
@@ -171,12 +192,12 @@ func TestSceneSwitchLogsBadCamera(t *testing.T) {
 	if !reflect.DeepEqual(s.OBS.SceneCameras, []string{mainCam, subCam}) || s.OBS.SceneHealth == nil || *s.OBS.SceneHealth != "OK" {
 		t.Fatalf("scene_cameras = %v, scene_health = %v", s.OBS.SceneCameras, s.OBS.SceneHealth)
 	}
-	for range 3 { // cam2 だけ 0 が3秒続いて LOW
+	for range 5 { // cam2 だけ 0 が5秒続いて DOWN
 		h.sampleSet(goodKbps, 0)
 	}
 	h.waitCall("scene:" + standby)
 	h.waitSeen("BatchDone", isBatchDone(switcher.BatchCompleted))
-	want := `msg="scene switch" from=Camera to=Standby reason=low camera=cam2 kbps=0`
+	want := `msg="scene switch" from=Camera to=Standby reason=down camera=cam2 kbps=0`
 	if out := h.log.String(); !strings.Contains(out, want) {
 		t.Errorf("ログに %q がない:\n%s", want, out)
 	}
@@ -199,14 +220,14 @@ func TestExecutorUsesUUIDsAndNames(t *testing.T) {
 	h.waitSnap("OK", linkIs("OK"))
 	h.obsEvent(switcher.OBSConnected{At: h.clk.Now(), Streaming: true, Scene: camera, SceneUUID: "u-camera", Map: m})
 	h.waitSnap("camera", sceneIs(camera))
-	h.samplesN(3, 0)
+	h.samplesN(5, 0)
 	h.waitCall("scene:u-standby")
 	h.waitSeen("AutoFail の BatchDone", isBatchDone(switcher.BatchCompleted))
 	h.waitSnap("自動の待機", both(sceneIs(standby), standbyIs("auto", camera)))
 	if calls := h.obs.Calls(); !reflect.DeepEqual(calls, []string{"override:u-standby", "scene:u-standby"}) {
 		t.Errorf("calls = %v", calls)
 	}
-	if want := `msg="scene switch" from=Camera to=Standby reason=low camera=cam1 kbps=0`; !strings.Contains(h.log.String(), want) {
+	if want := `msg="scene switch" from=Camera to=Standby reason=down camera=cam1 kbps=0`; !strings.Contains(h.log.String(), want) {
 		t.Errorf("ログに %q がない:\n%s", want, h.log.String())
 	}
 	n := len(h.obs.Calls())
@@ -409,7 +430,7 @@ func TestAutoRecoverLogsLastRecoveredCamera(t *testing.T) {
 	h.waitSnap("2台とも OK", func(s Snapshot) bool { return s.Cameras[0].State == "OK" && s.Cameras[1].State == "OK" })
 	h.obsEvent(switcher.OBSConnected{At: h.clk.Now(), Streaming: true, Scene: camera, SceneUUID: camera, Map: m})
 	h.waitSnap("camera", sceneIs(camera))
-	for range 3 {
+	for range 5 {
 		h.sampleSet(goodKbps, 0)
 	}
 	h.waitSeen("AutoFail の BatchDone", isBatchDone(switcher.BatchCompleted))

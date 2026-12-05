@@ -75,6 +75,7 @@ var fieldLocations = map[string]FieldLocation{
 	"switch.recover_kbps":            {"cameras", "common"},
 	"switch.recover_sec":             {"cameras", "common"},
 	"switch.down_sec":                {"cameras", "common"},
+	"switch.average_sec":             {PageConfigFile, "config"},
 	"log.dir":                        {"settings", "other"},
 	"log.keep_days":                  {"settings", "other"},
 	"gui.close_action":               {"settings", "other"},

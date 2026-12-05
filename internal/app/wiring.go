@@ -107,6 +107,7 @@ func switchThresholds(sw config.Switch) ingest.Thresholds {
 		LowSec:      sec(sw.LowSec),
 		RecoverSec:  sec(sw.RecoverSec),
 		DownSec:     sec(sw.DownSec),
+		AverageSec:  sec(sw.AverageSec),
 	}
 }
 
