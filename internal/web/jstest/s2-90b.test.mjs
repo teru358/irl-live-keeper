@@ -159,10 +159,10 @@ test('the sources page copies a URL through the same part as the destinations',(
 });
 
 // ---- Minor 5 (was: an unreadable free JSON): there is no free JSON now, so the simulate object never throws ----
-test('the simulate object has the three axes only, and there is no text for a custom JSON any more',()=>{
- const state={line:'actual',standby:'actual',stream:'actual'};
+test('the simulate object has the cameras, the standby and the stream only, and there is no text for a custom JSON any more',()=>{
+ const state={cameras:{},standby:'actual',stream:'actual'};
  assert.deepEqual(simulateOf(state),{});
- assert.deepEqual(simulateOf({...state,line:'LOW'}),{line:'LOW'});
+ assert.deepEqual(simulateOf({...state,cameras:{cam1:{state:'LOW'}}}),{cameras:{cam1:{state:'LOW'}}});
  for(const lang of ['ja','en'])for(const key of ['src_custom','src_custom_hint','src_custom_invalid'])assert.equal(ui[lang][key],undefined,key);
  assert.match(read('sources.js'),/const sim=s=>simulateOf\(s\)/);
 });

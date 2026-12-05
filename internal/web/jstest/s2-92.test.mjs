@@ -65,8 +65,8 @@ test('settings.js hands the page streaming state to the decision (the window is 
 
 // ---- the words of the buttons: verbs ----
 test('the buttons are verbs; adding a camera stays 「追加」; the answers of a window stay 「はい」「いいえ」',()=>{
- assert.deepEqual(Object.fromEntries(['settings_save','src_save','settings_remove','src_delete','src_edit','sender_copy','src_condition','settings_add','confirm_yes','confirm_no','settings_reload','settings_restart'].map(k=>[k,ui.ja[k]])),
-  {settings_save:'保存する',src_save:'保存する',settings_remove:'削除する',src_delete:'削除する',src_edit:'編集する',sender_copy:'コピーする',src_condition:'条件を差し込む',settings_add:'追加',confirm_yes:'はい',confirm_no:'いいえ',settings_reload:'変更を捨てる',settings_restart:'本体を再起動する'});
+ assert.deepEqual(Object.fromEntries(['settings_save','src_save','settings_remove','src_delete','src_edit','sender_copy','settings_add','confirm_yes','confirm_no','settings_reload','settings_restart'].map(k=>[k,ui.ja[k]])),
+  {settings_save:'保存する',src_save:'保存する',settings_remove:'削除する',src_delete:'削除する',src_edit:'編集する',sender_copy:'コピーする',settings_add:'追加',confirm_yes:'はい',confirm_no:'いいえ',settings_reload:'変更を捨てる',settings_restart:'本体を再起動する'});
 });
 test('the words of the page: 本体, 確認, 捨てる, 切替, アドレス, OBS の読み取り',()=>{
  assert.equal(ui.ja.setting_stream,'OBS の読み取り');
@@ -83,7 +83,7 @@ test('English calls the program 「the app」 and reads naturally (D-1 to D-20)'
  for(const [key,text] of Object.entries(ui.en))assert.ok(!/application|keeper|＊/.test(text),key+': '+text);
  const want={links:'Links',links_title:'Camera links',sender_link:'Destination',camera_destination:'Destination',setting_admin:'Admin page',setting_low_sec:'Seconds before LOW',setting_down_sec:'Seconds before DOWN',
   setting_app:'App name',setting_binary:'MediaMTX location',setting_dir:'Log folder',loss:'Loss',editor_close:'Close',setting_option_auto:'Auto',theme_auto:'Auto',
-  settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',src_line:'Camera links',settings_saved:'Saving…'};
+  settings_restart:'Restart the app',settings_restart_note:'* Saving restarts the app',phone_create:'Create QR code',stream:'Stream',settings_saved:'Saving…'};
  for(const [key,text] of Object.entries(want))assert.equal(ui.en[key],text,key);
  // the groups of the settings are named by their own words (spec v0.50: OBS, standby, admin page, MediaMTX, other)
  assert.deepEqual(['admin','obs','mediamtx','other'].map(g=>ui.en['settings_group_'+g]),['Admin page','OBS','MediaMTX','Other']);

@@ -17,15 +17,20 @@ export function saveFailed(state,error){
 // Typing in a field takes back the error of that field only.
 export const clearFieldError=(state,key)=>{if(state.fieldErrors?.[key])state.fieldErrors={...state.fieldErrors,[key]:''};};
 
+// The number fields (the recommended size of the browser source).
 export function sourceField({html,live,nothing},{s,key,type='text',t,onInput}){
  const value=s.draft[key]??'';
- const error=s.fieldErrors?.[key]||'';
- const named=key==='title';
- const input=html`<input name=${'source-'+key} aria-label=${t('src_'+key)} aria-describedby=${error?fieldErrorID(key):nothing} aria-invalid=${error?'true':nothing} type=${type} step="any" .value=${live(String(value))} ?disabled=${s.busy} @input=${e=>{
+ const input=html`<input name=${'source-'+key} aria-label=${t('src_'+key)} type=${type} step="any" .value=${live(String(value))} ?disabled=${s.busy} @input=${e=>{
   const raw=e.target.value;
   onInput(key,type==='number'?(raw===''?0:Number(raw)):raw);
  }}>`;
  const unit=['obs_width','obs_height'].includes(key)?'px':'';
- // The error stays right under the field, inside the label.
- return html`<label class="source-field">${t('src_'+key)}<span class="source-input">${input}${unit?html`<span class="hint">${unit}</span>`:''}</span>${named?html`<small id=${fieldErrorID(key)} class="warn source-field-error" role="alert">${error}</small>`:''}</label>`;
+ return html`<label class="source-field">${t('src_'+key)}<span class="source-input">${input}${unit?html`<span class="hint">${unit}</span>`:''}</span></label>`;
+}
+
+// The display name, on the top row of the editor (v0.62): the label with the mark of unsaved changes beside it, then the input with the buttons
+// (actions) at its right, level with the bottom of the input; the error of the name is under the row. The buttons are not inside the label.
+export function titleField({html,live,nothing},{s,t,onInput,unsaved=false,actions=''}){
+ const error=s.fieldErrors?.title||'';
+ return html`<div class="source-field source-title"><div class="source-label"><label for="source-title">${t('src_title')}</label>${unsaved?html`<span class="source-dirty">${t('src_unsaved')}</span>`:''}</div><div class="source-input source-title-row"><input id="source-title" name="source-title" type="text" aria-describedby=${error?fieldErrorID('title'):nothing} aria-invalid=${error?'true':nothing} .value=${live(String(s.draft.title??''))} ?disabled=${s.busy} @input=${e=>onInput('title',e.target.value)}>${actions}</div><small id=${fieldErrorID('title')} class="warn source-field-error" role="alert">${error}</small></div>`;
 }

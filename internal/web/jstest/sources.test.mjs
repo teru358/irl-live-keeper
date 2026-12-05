@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {layout,remember,dirty,valueText,conditionText,previewRequest,sourceURL} from '../assets/app/sources-state.js';
 test('layout survives storage failure and rejects invalid values; a remembered edit-only / preview-only is read as the split of its direction',()=>{assert.deepEqual(layout({getItem(){throw Error();}}),{axis:'horizontal'});assert.deepEqual(layout({getItem:()=>'{"mode":"bad","axis":"vertical"}'}),{axis:'vertical'});remember({setItem(){throw Error();}},{});let saved;remember({setItem(k,v){saved=v;}},{axis:'vertical'});assert.deepEqual(layout({getItem:()=>saved}),{axis:'vertical'});for(const mode of ['editonly','previewonly'])assert.deepEqual(layout({getItem:()=>JSON.stringify({mode,axis:'vertical'})}),{axis:'vertical'},mode);assert.deepEqual(layout({getItem:()=>'{"mode":"previewonly"}'}),{axis:'horizontal'});assert.deepEqual(layout({getItem:()=>null}),{axis:'horizontal'});});
 test('insertions and unsaved changes',()=>{assert.equal(valueText('cam1.kbps'),'{cam1.kbps}');assert.equal(conditionText('cam1.online','x'),'{if cam1.online}x{end}');assert.equal(dirty({body:'a'},{body:'a'}),false);assert.equal(dirty({body:'b'},{body:'a'}),true);});
-test('preview payload distinguishes draft and names',()=>{assert.deepEqual(previewRequest(null,['a'],{}),{names:['a'],simulate:{}});assert.deepEqual(previewRequest({body:'x'},[],{line:'LOW'}),{source:{body:'x'},simulate:{line:'LOW'}});});
+test('preview payload distinguishes draft and names',()=>{assert.deepEqual(previewRequest(null,['a'],{}),{names:['a'],simulate:{}});assert.deepEqual(previewRequest({body:'x'},[],{cameras:{cam1:{state:'LOW'}}}),{source:{body:'x'},simulate:{cameras:{cam1:{state:'LOW'}}}});});
 
 import * as state from '../assets/app/sources-state.js';
 test('source URL host table always includes local and optional non-loopback remote',()=>{
@@ -42,55 +42,79 @@ test('preview errors belong to editor and clear on success',()=>{
  assert.equal(s.previewError,'bad');assert.equal(s.notice,'kept');assert.equal(s.preview,null);
  state.applyPreview(s,{text:'ok'});assert.equal(s.previewError,'');assert.equal(s.preview.text,'ok');assert.equal(s.editorNotice,'saved');
 });
-test('stream start resets all axes without overwriting operation notice; timeout and disabled do not',()=>{
+test('stream start resets every camera and axis without overwriting operation notice; timeout and disabled do not',()=>{
  for(const reason of ['stream_started','timeout','disabled']){
   const reset=reason==='stream_started';
-  const s={test:true,line:'OK',standby:'auto',stream:'offline',texts:{a:'fake'},notice:'kept',testNotice:'',testReason:''};
+  const s={test:true,cameras:{cam1:{state:'OK',kbps:'300'},cam2:{state:'LOW',kbps:''}},standby:'auto',stream:'offline',texts:{a:'fake'},notice:'kept',testNotice:'',testReason:''};
   const got=state.applySourceEvent(s,{sources:{a:'real'},test_obs:{enabled:false,reason}},'stopped');
   assert.equal(got,reset);
-  for(const [axis,value] of [['line','OK'],['standby','auto'],['stream','offline']])assert.equal(s[axis],reset?'actual':value);
+  assert.deepEqual(s.cameras,reset?{}:{cam1:{state:'OK',kbps:'300'},cam2:{state:'LOW',kbps:''}});
+  for(const [axis,value] of [['standby','auto'],['stream','offline']])assert.equal(s[axis],reset?'actual':value);
   assert.equal(state.testActive(s),!reset);
   assert.equal(s.texts.a,reset?'real':'fake');assert.equal(s.notice,'kept');
   assert.equal(s.testNotice,reset?'stopped':'');
-  s.line='LOW';assert.equal(state.applySourceEvent(s,{sources:{a:'real'},test_obs:{enabled:false,reason}},'stopped'),false);assert.equal(s.line,'LOW');
+  state.chooseCamera(s,'cam1','LOW');assert.equal(state.applySourceEvent(s,{sources:{a:'real'},test_obs:{enabled:false,reason}},'stopped'),false);assert.equal(s.cameras.cam1.state,'LOW');
  }
 });
-test('three test choices: each axis has an actual, labels and the simulate object',()=>{
- assert.deepEqual(state.testAxes,{line:['actual','OK','LOW','DOWN'],standby:['actual','none','auto'],stream:['actual','streaming','offline']});
- assert.deepEqual(state.testInitial(),{line:'actual',standby:'actual',stream:'actual'});
- assert.equal(state.testChoiceKey('line','actual'),'src_actual');assert.equal(state.testChoiceKey('standby','auto'),'src_standby_auto');assert.equal(state.testChoiceKey('stream','offline'),'src_stream_offline');
+test('the test is a state and a kbps for each camera, and a standby and a stream axis; each has a current value',()=>{
+ assert.deepEqual(state.testAxes,{standby:['actual','none','auto'],stream:['actual','streaming','offline']});
+ assert.deepEqual(state.cameraChoices,['actual','OK','LOW','DOWN']);
+ assert.deepEqual(state.testInitial(),{cameras:{},standby:'actual',stream:'actual'});
+ assert.equal(state.testChoiceKey('line','actual'),'src_actual');assert.equal(state.testChoiceKey('line','LOW'),'src_line_LOW');assert.equal(state.testChoiceKey('standby','auto'),'src_standby_auto');assert.equal(state.testChoiceKey('stream','offline'),'src_stream_offline');
  const s=state.testInitial();
  assert.deepEqual(state.simulateOf(s),{});assert.equal(state.testActive(s),false);
- s.line='DOWN';assert.deepEqual(state.simulateOf(s),{line:'DOWN'});assert.equal(state.testActive(s),true);
- s.standby='none';s.stream='streaming';assert.deepEqual(state.simulateOf(s),{line:'DOWN',standby:'none',stream:'streaming'});
- assert.equal('mode' in state.simulateOf(s),false);
+ // a camera at the current value is not written; an empty kbps is not written; a number is
+ state.chooseCamera(s,'cam1','DOWN');
+ assert.deepEqual(state.simulateOf(s),{cameras:{cam1:{state:'DOWN'}}});assert.equal(state.testActive(s),true);
+ state.setCameraKbps(s,'cam1','250');state.chooseCamera(s,'cam2','OK');state.setCameraKbps(s,'cam2','0');state.chooseCamera(s,'cam3','LOW');state.chooseCamera(s,'cam3','actual');
+ assert.deepEqual(state.simulateOf(s),{cameras:{cam1:{state:'DOWN',kbps:250},cam2:{state:'OK',kbps:0}}});
+ // a kbps that is not a number of 0 or more is not sent (the state's value is used)
+ for(const raw of ['','  ','-1','abc'])assert.deepEqual(state.simulateOf({cameras:{cam1:{state:'OK',kbps:raw}}}),{cameras:{cam1:{state:'OK'}}},JSON.stringify(raw));
+ s.standby='none';s.stream='streaming';assert.deepEqual(state.simulateOf(s),{cameras:{cam1:{state:'DOWN',kbps:250},cam2:{state:'OK',kbps:0}},standby:'none',stream:'streaming'});
+ assert.equal('line' in state.simulateOf(s),false);assert.equal('mode' in state.simulateOf(s),false);
  // 「値を自分で書く」はない。古い状態の入れ物に free や custom が残っていても、送らず、テスト中にも数えない。
- s.line=s.standby=s.stream='actual';assert.equal(state.testActive({...s,free:true,custom:'{"cam1.kbps":300}'}),false);assert.deepEqual(state.simulateOf({...s,free:true,custom:'{"cam1.kbps":300}'}),{});
+ const idle={cameras:{},standby:'actual',stream:'actual',free:true,custom:'{"cam1.kbps":300}'};
+ assert.equal(state.testActive(idle),false);assert.deepEqual(state.simulateOf(idle),{});
  assert.equal('free' in s,false);assert.equal('custom' in s,false);assert.equal('freeValues' in state,false);
- // 未設定の軸は実際として扱う（古い状態の入れ物でも壊れない）。
+ // 未設定は現在値として扱う（古い状態の入れ物でも壊れない）。
  assert.equal(state.testActive({}),false);assert.deepEqual(state.simulateOf({}),{});
 });
-test('testReset sets every axis to actual',()=>{
- const s={line:'LOW',standby:'auto',stream:'streaming'};
+test('a camera that is a current value has no kbps: choosing it empties the text; testReset sets every camera and axis back',()=>{
+ const s=state.testInitial();
+ state.chooseCamera(s,'cam1','OK');state.setCameraKbps(s,'cam1','300');state.chooseCamera(s,'cam1','actual');
+ assert.equal(s.cameras.cam1.kbps,'');
+ state.chooseCamera(s,'cam1','LOW');s.standby='auto';s.stream='streaming';
+ const before=state.testSignature(s);
+ state.setCameraKbps(s,'cam1','50');assert.notEqual(state.testSignature(s),before);
  state.testReset(s);
- assert.deepEqual(s,{line:'actual',standby:'actual',stream:'actual'});
- assert.equal(state.testSignature(s)===state.testSignature({...s,line:'OK'}),false);
+ assert.deepEqual(s,{cameras:{},standby:'actual',stream:'actual'});
+ assert.equal(state.testSignature(s)===state.testSignature({...s,cameras:{cam1:{state:'OK',kbps:''}}}),false);
+});
+test('the rows of the camera test: the name and the id, the state, a kbps that is disabled at the current value and hints the value of the state',()=>{
+ const t=key=>({settings_camera:'カメラ'})[key];
+ const cameras=[{id:'cam1',name:'正面'},{id:'cam2',name:''},{id:'cam3',name:'横'}];
+ const s=state.testInitial();
+ state.chooseCamera(s,'cam1','LOW');state.chooseCamera(s,'cam3','DOWN');state.setCameraKbps(s,'cam3','12');
+ assert.deepEqual(state.cameraRows(s,cameras,t),[
+  {id:'cam1',label:'正面（cam1）',state:'LOW',kbps:'',placeholder:'600',kbpsDisabled:false},
+  {id:'cam2',label:'カメラ2（cam2）',state:'actual',kbps:'',placeholder:'',kbpsDisabled:true},
+  {id:'cam3',label:'横（cam3）',state:'DOWN',kbps:'12',placeholder:'0',kbpsDisabled:false},
+ ]);
+ assert.deepEqual(state.cameraRows(s,undefined,t),[]);
+ assert.deepEqual({OK:4200,LOW:600,DOWN:0},state.stateKbps);
+ // a camera taken out of the settings while its row was chosen is dropped, and the test ends if nothing else is chosen
+ state.pruneCameras(s,[{id:'cam1'}]);
+ assert.deepEqual(Object.keys(s.cameras),['cam1']);
+ assert.deepEqual(state.simulateOf(s),{cameras:{cam1:{state:'LOW'}}});
+ state.pruneCameras(s,[]);assert.equal(state.testActive(s),false);assert.deepEqual(state.simulateOf(s),{});
 });
 
-test('delete confirmations identify source titles and asset names, with fallback for missing sources',()=>{
- const list=[{name:'a',title:'回線の表示'},{name:'b',title:''}];
- const t=key=>({src_confirmdelete:'「{name}」を削除しますか？',src_used:'使用中のソース: {sources}',src_file_used_note:'直しが要ります。OBS は空になります。'})[key];
- assert.deepEqual(state.deleteParts(list[0],list,t),{title:'「回線の表示」を削除しますか？',lines:[]});
- assert.deepEqual(state.deleteParts({name:'image.png',used_by:['a','b','gone']},list,t),{title:'「image.png」を削除しますか？',lines:['使用中のソース: 回線の表示, b, gone','直しが要ります。OBS は空になります。']});
- assert.deepEqual(state.deleteParts({name:'d/e.png',used_by:[]},list,t),{title:'「d/e.png」を削除しますか？',lines:[]});
-});
-test('the delete note says that the image stops showing and the editor warns, in both languages',async()=>{
- const {readFileSync}=await import('node:fs');
- for(const [lang,words] of [['ja',['画像が出なくなります','素材が見つかりません']],['en',['no longer show','warning']]]){
-  const ui=JSON.parse(readFileSync(new URL('../../i18n/locales/'+lang+'.json',import.meta.url),'utf8')).ui;
-  for(const word of words)assert.ok(ui.src_file_used_note.includes(word),lang+' '+word);
-  assert.ok(ui.src_used.includes('{sources}'));
- }
+test('the title of the delete window names the source by its display name, or by its name when it has none',()=>{
+ const t=key=>({src_confirmdelete:'「{name}」を削除しますか？'})[key];
+ assert.equal(state.deleteTitle({name:'a',title:'回線の表示'},t),'「回線の表示」を削除しますか？');
+ assert.equal(state.deleteTitle({name:'b',title:''},t),'「b」を削除しますか？');
+ // a name with $& in it is put in as it is
+ assert.equal(state.deleteTitle({name:'x',title:'$&'},t),'「$&」を削除しますか？');
 });
 test('an edited source drops the camera ids of the list row, and warnings follow the preview',()=>{
  const row={name:'a',title:'t',body:'{cam1.kbps}',obs_width:800,obs_height:200,cameras:['cam1']};

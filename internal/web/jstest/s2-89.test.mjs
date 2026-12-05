@@ -12,13 +12,13 @@ const t=key=>'T:'+key;
 // ---- 1. the files are read again when the editor or the files section is opened ----
 test('the file list is read again, and a read already running is shared',async()=>{
  let calls=0,release;
- const request=async path=>{calls++;assert.equal(path,'source-files');await new Promise(r=>{release=r;});return {files:[{name:'Sky.png',usable:true}],notices:[{message:'n'}]};};
- const state={files:[],fileNotices:[]};
+ const request=async path=>{calls++;assert.equal(path,'source-files');await new Promise(r=>{release=r;});return {files:[{name:'Sky.png',usable:true}]};};
+ const state={files:[]};
  const refresh=createFilesRefresher({request,update:fn=>fn(state),fail:e=>{throw e;}});
  const a=refresh(),b=refresh();
  assert.equal(calls,1);
  release();await Promise.all([a,b]);
- assert.deepEqual(state.files.map(f=>f.name),['Sky.png']);assert.equal(state.fileNotices.length,1);
+ assert.deepEqual(state.files.map(f=>f.name),['Sky.png']);assert.ok(!('fileNotices' in state));
  const c=refresh();release();await c;
  assert.equal(calls,2);
 });
@@ -30,10 +30,10 @@ test('a failed read of the file list is shown through fail',async()=>{
  assert.deepEqual(seen,['x']);
 });
 
-test('opening the editor and the files section read the list again; the plain list view does not',()=>{
+test('opening the editor reads the file list again (the completion uses it); the plain list view does not',()=>{
  const source=read('sources.js');
  assert.match(source,/async function open\(src\)\{[^\n]*refreshFiles\(\)/);
- assert.match(source,/<details class="source-section"[^>]*@toggle=\$\{[^}]*refreshFiles/);
+ assert.equal([...source.matchAll(/refreshFiles\(\)/g)].length,1);
 });
 
 // ---- 2. the sentence after "restart" ----

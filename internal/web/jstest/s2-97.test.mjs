@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createRouter,pageFromHash} from '../assets/app/navigation.js';
 import {barSticky,saveBar} from '../assets/app/save-bar.js';
-import {sourceField,saveFailed,errorField,clearFieldError,fieldErrorID} from '../assets/app/source-field.js';
+import {sourceField,titleField,saveFailed,errorField,clearFieldError,fieldErrorID} from '../assets/app/source-field.js';
 import {clearEditor,openEditor} from '../assets/app/sources-state.js';
 import {confirmationTitle,confirmationSpec} from '../assets/app/settings-state.js';
 
@@ -43,7 +43,7 @@ test('the server codes of the display name belong to its field; every other erro
 
 test('the display name field: the error is right under the field, the field is aria-invalid and points to the error',()=>{
  const f=fakeHTML();
- const view=(s,key='title')=>f.text(sourceField(deps(f),{s,key,t:tja,onInput(){}}));
+ const view=s=>f.text(titleField(deps(f),{s,t:tja,onInput(){}}));
  const ok=view(draft());
  assert.ok(!ok.includes('aria-invalid=true'));
  assert.ok(!ok.includes('aria-describedby=source-'));
@@ -54,12 +54,10 @@ test('the display name field: the error is right under the field, the field is a
  assert.match(bad,/aria-describedby=source-title-error /);
  assert.match(bad,/<small id=source-title-error class="warn source-field-error" role="alert">表示名を入れてください。/);
  assert.ok(bad.indexOf('<input')<bad.indexOf('<small id=source-title-error'));
- assert.ok(bad.endsWith('</label>'));
+ assert.ok(bad.endsWith('</small></div>'));
  assert.equal(fieldErrorID('title'),'source-title-error');
  // a number has no place for an error
- assert.ok(!view(draft(),'obs_width').includes('source-obs_width-error'));
- // the URL name is not a field any more
- assert.ok(!view(draft(),'name').includes('source-name-error'));
+ assert.ok(!f.text(sourceField(deps(f),{s:draft(),key:'obs_width',type:'number',t:tja,onInput(){}})).includes('source-obs_width-error'));
 });
 
 test('typing in a field takes back the error of that field only; a new edit starts with none',()=>{
@@ -76,6 +74,7 @@ test('sources.js: a failed save puts the error beside its field and moves the fo
  const src=read('app/sources.js');
  assert.match(src,/catch\(e\)\{if\(started!==generation\)return;let key='';update\(x=>\{key=saveFailed\(x,e\);\}\);if\(key\)setTimeout\(\(\)=>root\.querySelector\('\[name="source-'\+key\+'"\]'\)\?\.focus\(\),0\);\}/);
  assert.match(src,/const field=\(s,key,type='text'\)=>sourceField\(/);
+ assert.match(src,/titleField\(\{html,live,nothing\},\{s,t,unsaved:dirty\(s\.draft,s\.base\)/);
  assert.match(src,/clearFieldError\(x,k\)/);
  // the save starts by taking back the old field errors
  assert.match(src,/x\.busy=true;x\.editorError='';x\.fieldErrors=\{\};/);

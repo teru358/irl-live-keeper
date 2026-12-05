@@ -1,4 +1,5 @@
 import {cameraHeading} from './camera-name.js';
+import {firstCameraID} from './source-body.js';
 // The editor is always split; only the direction is kept. A layout stored before with a view mode is read as its direction.
 export function layout(storage){try{const v=JSON.parse(storage.getItem('source-layout'));return {axis:v?.axis==='vertical'?'vertical':'horizontal'};}catch(_){return {axis:'horizontal'};}}
 export function remember(storage,value){try{storage.setItem('source-layout',JSON.stringify(value));}catch(_){}}
@@ -23,6 +24,18 @@ export const dirty=(draft,base)=>JSON.stringify(draft)!==JSON.stringify(base);
 export const previewRequest=(draft,names,simulate)=>({...draft?{source:draft}:{names},simulate});
 export const valueText=name=>'{'+name+'}';
 export const conditionText=(condition,body='')=>'{if '+condition+'}'+body+'{end}';
+// 条件の例（v0.62）: the first group of the list of values. cam1 is the lowest-numbered camera; with no camera there is no group.
+export function conditionExamples(cameras,t){
+ const cam=firstCameraID(cameras);
+ if(!cam)return null;
+ const conditions={poor:cam+'.state == "LOW" or '+cam+'.state == "DOWN"',offline:'not '+cam+'.online',standby:'standby.owner != "none"',streaming:'obs.streaming'};
+ return {key:'examples',title:t('src_examples'),rows:Object.entries(conditions).map(([key,condition])=>({key,name:t('src_example_'+key),condition}))};
+}
+// What a click on an example puts in: the empty {if}…{end}, with the cursor between the } and the {end}.
+export function exampleInsertion(condition){
+ const text=conditionText(condition);
+ return {text,cursor:text.length-'{end}'.length};
+}
 
 export function sourceURL(settings,auto,name){
  const admin=settings?.admin||{},host=(settings?.stream?.obs_read_host||'').replace(/^\[|\]$/g,'');
@@ -36,22 +49,57 @@ export function editorInsertion(doc,selection,hasCursor,text){
  const from=hasCursor?selection.from:doc.length,to=hasCursor?selection.to:doc.length;
  return {from,to,insert:text};
 }
-// 回線の状況のテスト: 3つの軸（回線・待機・配信。どれも実際を持つ）。
-export const testAxes={line:['actual','OK','LOW','DOWN'],standby:['actual','none','auto'],stream:['actual','streaming','offline']};
-export const testInitial=()=>({line:'actual',standby:'actual',stream:'actual'});
+// Where the cursor goes after an insertion: the end of what was put in, or (cursor) that many characters into it.
+export const insertionCursor=(change,cursor)=>change.from+(cursor??change.insert.length);
+// 回線の状況のテスト: カメラごとの状態（現在値 / OK / LOW / DOWN と kbps）と、待機・配信の軸（どれも現在値を持つ）。
+// state.cameras は {<id>: {state, kbps}}（現在値のカメラは持たなくてよい）。kbps は入力欄の文字（空なら状態の決まった値）。
+export const cameraChoices=['actual','OK','LOW','DOWN'];
+export const stateKbps={OK:4200,LOW:600,DOWN:0};
+export const testAxes={standby:['actual','none','auto'],stream:['actual','streaming','offline']};
+export const testInitial=()=>({cameras:{},standby:'actual',stream:'actual'});
+// The key of the text of a choice: the choices of a camera read src_line_<state>.
 export const testChoiceKey=(axis,value)=>value==='actual'?'src_actual':'src_'+axis+'_'+value;
 const axisOf=(state,axis)=>state[axis]||'actual';
-// サーバーの simulate の形。実際の軸は省く。
+const cameraOf=(state,id)=>({state:'actual',kbps:'',...state.cameras?.[id]});
+const cameraActive=c=>!!c&&!!c.state&&c.state!=='actual';
+// A kbps that is empty, or that is not a number of 0 or more, is not sent (the state's own value is used).
+export function kbpsOf(raw){
+ if(raw===undefined||raw===null||String(raw).trim()==='')return null;
+ const n=Number(raw);
+ return Number.isFinite(n)&&n>=0?n:null;
+}
+// サーバーの simulate の形。現在値のカメラと軸は省く。
 export function simulateOf(state){
- const sim={};
+ const sim={},cameras={};
+ for(const [id,c] of Object.entries(state.cameras||{})){
+  if(!cameraActive(c))continue;
+  const kbps=kbpsOf(c.kbps);
+  cameras[id]=kbps===null?{state:c.state}:{state:c.state,kbps};
+ }
+ if(Object.keys(cameras).length)sim.cameras=cameras;
  for(const axis of Object.keys(testAxes))if(axisOf(state,axis)!=='actual')sim[axis]=state[axis];
  return sim;
 }
-// テスト中か（どれかの軸が実際でないか）。「OBS にも反映」を使える条件も同じ。
-export const testActive=state=>Object.keys(testAxes).some(axis=>axisOf(state,axis)!=='actual');
-export const testSignature=state=>JSON.stringify([state.line,state.standby,state.stream]);
-// 配信の開始で、すべての軸を実際に戻す。
-export function testReset(state){state.line='actual';state.standby='actual';state.stream='actual';}
+// テスト中か（どれかのカメラが現在値でないか、待機か配信の軸が現在値でないか）。「OBS にも反映」を使える条件も同じ。
+export const testActive=state=>Object.values(state.cameras||{}).some(cameraActive)||Object.keys(testAxes).some(axis=>axisOf(state,axis)!=='actual');
+export const testSignature=state=>JSON.stringify([state.cameras||{},state.standby,state.stream]);
+// 配信の開始で、すべてのカメラと軸を現在値に戻す。
+export function testReset(state){state.cameras={};state.standby='actual';state.stream='actual';}
+// A camera row's choice. At the current value the kbps is emptied.
+export function chooseCamera(state,id,value){state.cameras={...state.cameras,[id]:{state:value,kbps:value==='actual'?'':cameraOf(state,id).kbps}};}
+export function setCameraKbps(state,id,raw){state.cameras={...state.cameras,[id]:{...cameraOf(state,id),kbps:raw}};}
+// A camera taken out of the settings while its row was chosen is dropped from the test.
+export function pruneCameras(state,cameras){
+ const ids=new Set((cameras||[]).map(c=>c.id));
+ state.cameras=Object.fromEntries(Object.entries(state.cameras||{}).filter(([id])=>ids.has(id)));
+}
+// The rows of the test: «<name>（<id>）», the choice, the kbps text, the value of the state as its hint, and whether the kbps can be written.
+export function cameraRows(state,cameras,t){
+ return (cameras||[]).map(camera=>{
+  const c=cameraOf(state,camera.id),active=cameraActive(c);
+  return {id:camera.id,label:cameraHeading(camera,t),state:active?c.state:'actual',kbps:active?String(c.kbps??''):'',placeholder:active?String(stateKbps[c.state]):'',kbpsDisabled:!active};
+ });
+}
 // The switch 「OBS にも反映」: it cannot be pressed while streaming, nor before a situation of the test is chosen (unless it is on, to turn it off). The reason is the key of the sentence under it.
 export const obsSwitchState=s=>s.streaming?{disabled:true,reason:'src_obs_streaming'}:(!s.test&&!testActive(s))?{disabled:true,reason:'src_obs_need_test'}:{disabled:false,reason:''};
 // The notice that the OBS test was released stays only while the stream runs (the reason the server keeps outlives the stream).
@@ -73,14 +121,8 @@ export function applySourceEvent(state,data,stopped){
  return reset;
 }
 
-// Deleting a source or an asset: the title of the confirmation window (「〜を削除しますか？」), and when sources use the asset, the titles of the
-// sources and that they will need repair.
-export function deleteParts(item,list,t){
- const label=source=>source.title||source.name;
- const title=t('src_confirmdelete').replace('{name}',()=>label(item));
- const used=item.used_by?.map(name=>label(list.find(src=>src.name===name)||{name}));
- return {title,lines:used?.length?[t('src_used').replace('{sources}',()=>used.join(', ')),t('src_file_used_note')]:[]};
-}
+// Deleting a source: the title of the confirmation window (「〜を削除しますか？」).
+export const deleteTitle=(item,t)=>t('src_confirmdelete').replace('{name}',()=>item.title||item.name);
 // The list rows carry the camera ids of the body; a saved source does not, so the draft drops them.
 export const sourceDraft=source=>{const {cameras,...draft}=source;return structuredClone(draft);};
 export function clearEditor(state){
@@ -107,11 +149,11 @@ export function openEditor(state,source){
  state.previewError=error?.error||'';state.diagnostics=templateDiagnostics(error);
 }
 
-// Reads the uploaded files again (the folder may have changed outside the page). A read that is running is shared.
+// Reads the list of the uploaded files again (the folder may have changed outside the page): the completion after /source/files/ uses it. A read that is running is shared.
 export function createFilesRefresher({request,update,fail}){
  let running=null;
  return ()=>running||(running=(async()=>{
-  try{const f=await request('source-files');update(s=>{s.files=f.files;s.fileNotices=f.notices||[];});}
+  try{const f=await request('source-files');update(s=>{s.files=f.files;});}
   catch(e){fail(e);}
   finally{running=null;}
  })());

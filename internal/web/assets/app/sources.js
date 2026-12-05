@@ -1,24 +1,25 @@
 import {setCompletionRules} from './template-lexer.js';
 import {mountEditor} from './editor.js';
-import {newSourceBody,fileAccept} from './source-body.js';
+import {newSourceBody} from './source-body.js';
 import {updateRendered} from './reconcile.js';
 import {html,render,nothing} from '../vendor/lit-html-3.3.3/lit-html.js';
 import {live} from '../vendor/lit-html-3.3.3/directives/live.js';
 import {repeat} from '../vendor/lit-html-3.3.3/directives/repeat.js';
 import {createStore} from './store.js';
-import {sourceField,saveFailed,clearFieldError} from './source-field.js';
+import {sourceField,titleField,saveFailed,clearFieldError} from './source-field.js';
 import {askConfirm} from './confirm.js';
 import {confirmSpec} from './confirm-dialog.js';
+import {askRename} from './rename.js';
 import {copyValue} from './clipboard.js';
 import {loadRules} from './rules.js';
 import {focusHeading} from './navigation.js';
 import {openStream} from './events.js';
-import {savePath,saveFinished,createFilesRefresher,layout,remember,dirty,previewRequest,sourceURL,valueText,conditionText,applyPreview,applySourceEvent,deleteParts,clearEditor,visibleLayout,templateDiagnostics,applyCollection,openEditor,testAxes,testInitial,testChoiceKey,simulateOf,testActive,testSignature,brokenError,sourceValueGroups,streamingChanged,testNoticeFor,obsSwitchState,previewRatio} from './sources-state.js';
+import {savePath,saveFinished,createFilesRefresher,layout,remember,dirty,previewRequest,sourceURL,valueText,conditionExamples,exampleInsertion,applyPreview,applySourceEvent,deleteTitle,clearEditor,visibleLayout,templateDiagnostics,applyCollection,openEditor,testAxes,cameraChoices,cameraRows,chooseCamera,setCameraKbps,pruneCameras,testInitial,testChoiceKey,simulateOf,testActive,testSignature,brokenError,sourceValueGroups,streamingChanged,testNoticeFor,obsSwitchState,previewRatio} from './sources-state.js';
 export function mountSources(t,request,lang){
  const root=document.querySelector('#sources-panel');
  const mobile=window.matchMedia('(max-width:700px)');
  let storage;try{storage=window.localStorage;}catch(_){}
- const store=createStore({list:[],broken:{},diagnostics:[],names:[],defaults:null,draft:null,base:null,fresh:false,mobile:mobile.matches,layout:layout(storage),...testInitial(),texts:{},preview:null,files:[],fileNotices:[],notice:'',failNetwork:false,editorNotice:'',editorError:'',fieldErrors:{},previewError:'',warnings:[],testNotice:'',testReason:'',busy:false,streaming:false,test:false,active:false,valueGroups:[],valuesOpen:false,valuesError:'',settings:null,autoHost:''});
+ const store=createStore({list:[],broken:{},diagnostics:[],names:[],defaults:null,draft:null,base:null,fresh:false,mobile:mobile.matches,layout:layout(storage),...testInitial(),texts:{},preview:null,files:[],notice:'',failNetwork:false,editorNotice:'',editorError:'',fieldErrors:{},previewError:'',warnings:[],testNotice:'',testReason:'',busy:false,streaming:false,test:false,active:false,valueGroups:[],valuesOpen:false,valuesError:'',settings:null,autoHost:''});
  const update=f=>store.update(f);let editor=null,editorHost=null,mounting=null,generation=0,previewVersion=0,timer,events,polling=false,valuesPolling=false,valuesVersion=0;
  const fail=e=>update(s=>{if(s.draft)s.editorError=e.message;else s.notice=e.message;s.failNetwork=!!e.network;});
  const refreshFiles=createFilesRefresher({request,update,fail});
@@ -48,7 +49,7 @@ export function mountSources(t,request,lang){
   }).catch(console.error);}
   refresh();
  }
- async function load(){try{const d=await request('sources');const f=await request('source-files');const settings=await request('settings');const sender=await request('sender');update(s=>{applyCollection(s,d);s.files=f.files;s.fileNotices=f.notices||[];s.settings=settings.values;s.autoHost=sender.addresses.find(a=>a.kind==='lan')?.address||'';});await preview();}catch(e){fail(e);}}
+ async function load(){try{const d=await request('sources');const f=await request('source-files');const settings=await request('settings');const sender=await request('sender');update(s=>{applyCollection(s,d);s.files=f.files;s.settings=settings.values;pruneCameras(s,s.settings?.cameras);s.autoHost=sender.addresses.find(a=>a.kind==='lan')?.address||'';});await preview();}catch(e){fail(e);}}
  async function preview(){
   const version=++previewVersion,s=store.get();
   try{
@@ -79,30 +80,27 @@ export function mountSources(t,request,lang){
  function leaveEditor(){++generation;++previewVersion;++valuesVersion;editor?.destroy();editor=null;editorHost=null;clearTimeout(timer);timer=null;update(clearEditor);}
  // Closes the editor; with unsaved changes it asks first (「保存していない変更を捨てますか？」) and resolves to false when the answer is no.
  async function close(){if(draftChanged()&&!await askConfirm(confirmSpec(t,{title:t('src_discard'),lines:[t('confirm_discard_note')],danger:true})))return false;leaveEditor();queueMicrotask(()=>focusHeading(root));return true;}
- const askDelete=(item,opener)=>{const {title,lines}=deleteParts(item,store.get().list,t);return askConfirm(confirmSpec(t,{title,lines,danger:true}),opener);};
  async function open(src){if(!await close())return;update(s=>{s.notice='';openEditor(s,src);if(!src){s.draft.body=newSourceBody(s.settings?.cameras);s.base=structuredClone(s.draft);}});queueMicrotask(()=>focusHeading(root));preview();refreshFiles();}
  async function save(){const s=store.get(),snapshot=structuredClone(s.draft),started=generation;update(x=>{x.busy=true;x.editorError='';x.fieldErrors={};x.editorNotice='';});try{const answer=await request(savePath(s.fresh,snapshot.name),snapshot,s.fresh?'POST':'PUT');update(x=>saveFinished(x,started,generation,snapshot,answer,t('src_saved')));await load();}catch(e){if(started!==generation)return;let key='';update(x=>{key=saveFailed(x,e);});if(key)setTimeout(()=>root.querySelector('[name="source-'+key+'"]')?.focus(),0);}finally{if(started===generation)update(x=>{x.busy=false;});}}
- async function remove(src,opener){if(!await askDelete(src,opener))return;update(s=>{s.notice='';});try{await request('sources/'+encodeURIComponent(src.name),undefined,'DELETE');await load();}catch(e){fail(e);}}
+ async function remove(src,opener){if(!await askConfirm(confirmSpec(t,{title:deleteTitle(src,t),danger:true}),opener))return;update(s=>{s.notice='';});try{await request('sources/'+encodeURIComponent(src.name),undefined,'DELETE');await load();}catch(e){fail(e);}}
  async function obs(enabled){update(x=>{x.testNotice='';});try{const d=await request('sources/test-obs',enabled?sim(store.get()):undefined,enabled?'PUT':'DELETE');receive(d);}catch(e){fail(e);}}
  function receive(d){
   let reset=false;update(s=>{reset=applySourceEvent(s,d,t('src_stopped'));});
   if(reset){++valuesVersion;refreshValues();++previewVersion;clearTimeout(timer);timer=null;if(store.get().draft)preview();}
  }
- async function removeFile(file,opener){
-  if(!await askDelete(file,opener))return;
+ // Renames the URL name of a source (spec v0.62). The window asks for the new name and shows a refusal of the server as the error of its field; what is
+ // shown afterwards is what the server answered (the list is read again).
+ async function rename(src,opener){
   update(s=>{s.notice='';});
-  const url=file.name.split('/').map(encodeURIComponent).join('/');
-  try{await request('source-files/'+url+(file.used_by?.length?'?confirm=true':''),undefined,'DELETE');await load();}
-  catch(e){
-   // Sources started to use it after the list was read: ask again with the sources now using it.
-   if(e.code==='source_files.in_use'&&!file.used_by?.length){
-    if(await askDelete({...file,used_by:e.used_by},opener)){try{await request('source-files/'+url+'?confirm=true',undefined,'DELETE');await load();}catch(e2){fail(e2);}}
-    return;
-   }
-   fail(e);
-  }
+  const spec={...confirmSpec(t,{title:t('src_rename_title'),lines:[t('src_rename_warning'),t('src_rename_chars')]}),yesLabel:t('src_rename_yes'),noLabel:t('src_rename_no'),label:t('src_rename_label'),value:src.name,
+   submit:async value=>(await request('sources/'+encodeURIComponent(src.name)+'/rename',{name:value})).name};
+  const name=await askRename(spec,opener);
+  if(!name)return;
+  update(s=>{s.notice=t('src_renamed').replace('{name}',()=>name);});
+  await load();
  }
- function insertBody(text){editor?.insert(text);}
+ function insertBody(text,cursor){editor?.insert(text,false,cursor);}
+ function insertExample(condition){const {text,cursor}=exampleInsertion(condition);insertBody(text,cursor);}
  async function uploadFiles(files){
   const version=generation;
   for(const file of files)try{
@@ -112,7 +110,6 @@ export function mountSources(t,request,lang){
    if(version===generation)editor?.insertAsset(d.name);
   }catch(e){fail(e);}
  }
- async function upload(e){const input=e.target;await uploadFiles([...input.files]);input.value='';}
  function dragover(e){if(e.dataTransfer?.types.includes('Files'))e.preventDefault();}
  function drop(e){if(!e.dataTransfer?.files.length)return;e.preventDefault();e.stopPropagation();uploadFiles([...e.dataTransfer.files]);}
  async function syncEditor(s){
@@ -133,31 +130,35 @@ export function mountSources(t,request,lang){
  mobile.addEventListener('change',e=>update(s=>{s.mobile=e.matches;}));
  const field=(s,key,type='text')=>sourceField({html,live,nothing},{s,key,type,t,onInput:(k,v)=>change(x=>{x.draft[k]=v;clearFieldError(x,k);})});
  const segments=(label,values,current,select,name=v=>t('src_'+v))=>html`<div class="source-control"><span class="hint">${label}</span><div class="seg" role="group" aria-label=${label}>${values.map(v=>html`<button type="button" aria-pressed=${String(current===v)} @click=${()=>select(v)}>${name(v)}</button>`)}</div></div>`;
- // 軸を変えたとき、OBS に反映中なら、実際だけに戻っていれば止め、そうでなければ新しい状況を送る。
+ // 状況を変えたとき、OBS に反映中なら、現在値だけに戻っていれば止め、そうでなければ新しい状況を送る。
  const retest=()=>{if(store.get().test)queueMicrotask(()=>obs(testActive(store.get())));};
  const choose=(axis,value)=>{change(x=>{x[axis]=value;x.testNotice='';});retest();};
- const testBar=s=>{const state=obsSwitchState(s);return html`<div class="source-test" role="group" aria-label=${t('src_test')}><span class="hint source-test-title">${t('src_test')}</span>${Object.entries(testAxes).map(([axis,values])=>segments(t('src_'+axis),values,s[axis],value=>choose(axis,value),value=>t(testChoiceKey(axis,value))))}<div class="settings-field source-obs"><label><input name="source-test-obs" type="checkbox" role="switch" .checked=${s.test} ?disabled=${state.disabled} aria-describedby=${state.reason?'source-obs-reason':nothing} @change=${e=>obs(e.target.checked)}>${t('src_obs')}</label></div>${state.reason?html`<p id="source-obs-reason" class="hint source-test-reason">${t(state.reason)}</p>`:''}</div>`;};
- const copy=(src,s)=>{
+ const chooseCam=(id,value)=>{change(x=>{chooseCamera(x,id,value);x.testNotice='';});retest();};
+ // The kbps is typed: it is sent once the typing stops, not at each key.
+ let kbpsTimer;
+ const typeKbps=(id,raw)=>{change(x=>{setCameraKbps(x,id,raw);x.testNotice='';});clearTimeout(kbpsTimer);kbpsTimer=setTimeout(retest,400);};
+ const cameraTest=row=>html`<div class="source-camera-test">${segments(row.label,cameraChoices,row.state,value=>chooseCam(row.id,value),value=>t(testChoiceKey('line',value)))}<label class="source-kbps"><input name=${'source-test-kbps-'+row.id} type="number" min="0" step="any" inputmode="decimal" aria-label=${row.label+' kbps'} placeholder=${row.placeholder} .value=${live(row.kbps)} ?disabled=${row.kbpsDisabled} @input=${e=>typeKbps(row.id,e.target.value)}><span class="hint">kbps</span></label></div>`;
+ const testBar=s=>{const state=obsSwitchState(s);return html`<div class="source-test" role="group" aria-label=${t('src_test')}><span class="hint source-test-title">${t('src_test')}</span>${cameraRows(s,s.settings?.cameras,t).map(cameraTest)}${Object.entries(testAxes).map(([axis,values])=>segments(t('src_'+axis),values,s[axis],value=>choose(axis,value),value=>t(testChoiceKey(axis,value))))}<div class="settings-field source-obs"><label><input name="source-test-obs" type="checkbox" role="switch" .checked=${s.test} ?disabled=${state.disabled} aria-describedby=${state.reason?'source-obs-reason':nothing} @change=${e=>obs(e.target.checked)}>${t('src_obs')}</label></div>${state.reason?html`<p id="source-obs-reason" class="hint source-test-reason">${t(state.reason)}</p>`:''}</div>`;};
+ const copy=(src,s,renamable=false)=>{
   const urls=sourceURL(s.settings,s.autoHost,src.name);
   const row=(url,kind)=>html`<label class="source-field">${t('src_url_'+kind)}<span class="source-url"><input name=${'source-url-'+kind+'-'+src.name} readonly .value=${url} aria-label=${t('src_url_'+kind)}><button class="btn" @click=${async()=>{if(!await copyValue(url))fail(Error(t('sender_manual')));}}>${t('sender_copy')}</button></span></label>`;
-  return html`${row(urls.url,'local')}${urls.remoteURL?row(urls.remoteURL,'remote'):''}`;
+  return html`${row(urls.url,'local')}${urls.remoteURL?row(urls.remoteURL,'remote'):''}${renamable?html`<div class="source-url-actions"><button class="btn" aria-label=${t('src_rename_of').replace('{name}',()=>src.title||src.name)} @click=${e=>rename(src,e.currentTarget)}>${t('src_rename')}</button></div>`:''}`;
  };
  const valuesList=s=>{
-  const groups=sourceValueGroups(s.valueGroups,t);
+  const groups=sourceValueGroups(s.valueGroups,t),examples=conditionExamples(s.settings?.cameras,t);
   return html`<details class="source-section source-values" .open=${s.valuesOpen} @toggle=${toggleValues}>
    <summary>${t('src_values')}${testActive(s)?html` <span class="source-values-test">${t('src_values_test')}</span>`:''}</summary>
    <p role="alert">${s.valuesError}</p>
-   <div class="source-values-scroll">${repeat(groups,g=>g.key,g=>html`<section class="source-value-group"><h3>${g.title}</h3>${repeat(g.values,v=>v.name,v=>html`<button type="button" class="source-value-row" aria-label=${v.label} @click=${()=>insertBody(valueText(v.name))}><span class="source-value-name">${v.name}</span><span>${v.meaning}</span><span class="source-value-text">${v.text}</span></button>`)}</section>`)}${!groups.length?html`<p class="hint">${t('src_values_empty')}</p>`:''}</div>
+   <div class="source-values-scroll">${examples?html`<section class="source-value-group"><h3>${examples.title}</h3>${examples.rows.map(v=>html`<button type="button" class="source-value-row source-example-row" aria-label=${v.name+': '+v.condition} @click=${()=>insertExample(v.condition)}><span>${v.name}</span><span class="source-value-name">${v.condition}</span><span></span></button>`)}</section>`:''}${repeat(groups,g=>g.key,g=>html`<section class="source-value-group"><h3>${g.title}</h3>${repeat(g.values,v=>v.name,v=>html`<button type="button" class="source-value-row" aria-label=${v.label} @click=${()=>insertBody(valueText(v.name))}><span class="source-value-name">${v.name}</span><span>${v.meaning}</span><span class="source-value-text">${v.text}</span></button>`)}</section>`)}${!groups.length&&!examples?html`<p class="hint">${t('src_values_empty')}</p>`:''}</div>
   </details>`;
  };
  function view(s){const {axis,showAxis}=visibleLayout(s.layout,s.mobile);return html`<div class="source-page-head"><h2>${t('sources')}</h2>${s.draft?'':html`<button class="btn primary" @click=${()=>open()}>${t('src_new')}</button>`}</div>${s.draft?html`
- <div class="source-header">${field(s,'title')}<div class="source-actions"><button class="btn primary" ?disabled=${s.busy} @click=${save}>${t('src_save')}</button><button class="btn" ?disabled=${s.busy} @click=${close}>${t('src_close')}</button>${dirty(s.draft,s.base)?html`<span class="source-dirty">${t('src_unsaved')}</span>`:''}</div></div>
+ <div class="source-header">${titleField({html,live,nothing},{s,t,unsaved:dirty(s.draft,s.base),onInput:(k,v)=>change(x=>{x.draft[k]=v;clearFieldError(x,k);}),actions:html`<div class="source-actions"><button class="btn primary" ?disabled=${s.busy} @click=${save}>${t('src_save')}</button><button class="btn" ?disabled=${s.busy} @click=${close}>${t('src_close')}</button></div>`})}</div>
  <p class="source-editor-notice" role="status">${s.editorNotice}</p>${s.warnings.map(w=>html`<p class="source-warning" role="status">${w.message}</p>`)}
  <div class="source-toolbar">${testBar(s)}${showAxis?segments(t('src_split_axis'),['horizontal','vertical'],axis,axis=>setLayout({axis})):''}</div>
- <div class=${'source-workspace '+axis}><div class="source-edit" @dragover=${dragover} @drop=${drop}><div class="source-insert"><button class="btn" @click=${()=>insertBody(conditionText('cam1.kbps < 800'))}>${t('src_condition')}</button><label class="source-field">${t('src_files')}<select name="source-insert-file" @change=${e=>{if(e.target.value)editor?.insertAsset(e.target.value);e.target.value='';}}><option value="">${t('src_insert')}</option>${s.files.filter(f=>f.usable).map(f=>html`<option value=${f.name}>${f.name}</option>`)}</select></label></div>${valuesList(s)}<span class="source-editor-label" id="source-body-label">${t('src_body')}</span><p class="warn source-edit-error" role="alert">${s.editorError||s.previewError}</p><div id="source-body" class="source-body" role="group" aria-labelledby="source-body-label"></div></div><div class="source-preview" data-preview="editor" style=${'aspect-ratio:'+previewRatio(s.draft)} aria-label=${t('src_preview_frame')}></div></div>
- <details class="source-section" @toggle=${e=>{if(e.currentTarget.open)refreshFiles();}} @dragover=${dragover} @drop=${drop}><summary>${t('src_files')}</summary><label class="source-field">${t('src_upload')}<input name="source-upload" type="file" accept=${fileAccept} @change=${upload}></label><p>${t('src_upload_names')}</p>${s.fileNotices.map(n=>html`<p role="status">${n.message}</p>`)}${s.files.map(f=>f.usable?html`<div class="source-file"><bdi>${f.name}</bdi><button class="btn" @click=${()=>editor?.insertAsset(f.name)}>${t('src_insert')}</button><button class="btn stop" @click=${e=>removeFile(f,e.currentTarget)}>${t('src_delete')}</button></div>`:html`<div class="source-file unusable"><bdi>${f.name}</bdi><span class="source-file-reason">${f.reason_text}</span>${f.reason==='name_collision'?html`<button class="btn stop" @click=${e=>removeFile(f,e.currentTarget)}>${t('src_delete')}</button>`:''}</div>`)}</details>
+ <div class=${'source-workspace '+axis}><div class="source-edit" @dragover=${dragover} @drop=${drop}>${valuesList(s)}<span class="source-editor-label" id="source-body-label">${t('src_body')}</span><p class="warn source-edit-error" role="alert">${s.editorError||s.previewError}</p><div id="source-body" class="source-body" role="group" aria-labelledby="source-body-label"></div><p class="hint source-drop-note">${t('src_drop_note')}</p></div><div class="source-preview" data-preview="editor" style=${'aspect-ratio:'+previewRatio(s.draft)} aria-label=${t('src_preview_frame')}></div></div>
  <details class="source-section"><summary>${t('src_obs_import')}</summary><div class="source-fields">${field(s,'obs_width','number')}${field(s,'obs_height','number')}</div>${s.fresh?html`<p class="hint">${t('src_save_url')}</p>`:copy(s.draft,s)}<p>${t('src_steps')}</p>${sourceURL(s.settings,s.autoHost,s.draft.name).hint?html`<p class="hint">${t('src_lan_hint')}</p>`:''}</details>`:html`
- <div class="source-toolbar">${testBar(s)}</div><div class="source-cards">${repeat(s.list,src=>src.name,src=>html`<article><h3>${src.title||src.name}</h3>${brokenError(s.broken,src.name)?html`<div class="source-repair"><span class="source-repair-badge">${t('src_needs_repair')}</span><p>${brokenError(s.broken,src.name).error}</p></div>`:''}${copy(src,s)}<div class="source-preview" data-preview=${src.name} style=${'aspect-ratio:'+previewRatio(src)}></div><div class="source-actions"><button class="btn" aria-label=${t('src_edit_of').replace('{name}',()=>src.title||src.name)} @click=${()=>open(src)}>${t('src_edit')}</button><button class="btn stop" aria-label=${t('src_delete_of').replace('{name}',()=>src.title||src.name)} @click=${e=>remove(src,e.currentTarget)}>${t('src_delete')}</button></div><details><summary>${t('src_obs_import')}</summary><p>${t('src_steps')}</p>${sourceURL(s.settings,s.autoHost,src.name).hint?html`<p>${t('src_lan_hint')}</p>`:''}<p>${t('src_size')}: ${src.obs_width} × ${src.obs_height}</p></details></article>`)}</div>`}<p class="hint">${t('src_font_hint')}</p><p role="status">${testNoticeFor(s)}</p>${s.draft?'':html`<p role="status">${s.notice}</p>`}`;}
+ <div class="source-toolbar">${testBar(s)}</div><div class="source-cards">${repeat(s.list,src=>src.name,src=>html`<article><h3>${src.title||src.name}</h3>${brokenError(s.broken,src.name)?html`<div class="source-repair"><span class="source-repair-badge">${t('src_needs_repair')}</span><p>${brokenError(s.broken,src.name).error}</p></div>`:''}${copy(src,s,true)}<div class="source-preview" data-preview=${src.name} style=${'aspect-ratio:'+previewRatio(src)}></div><div class="source-actions"><button class="btn" aria-label=${t('src_edit_of').replace('{name}',()=>src.title||src.name)} @click=${()=>open(src)}>${t('src_edit')}</button><button class="btn stop" aria-label=${t('src_delete_of').replace('{name}',()=>src.title||src.name)} @click=${e=>remove(src,e.currentTarget)}>${t('src_delete')}</button></div><details><summary>${t('src_obs_import')}</summary><p>${t('src_steps')}</p>${sourceURL(s.settings,s.autoHost,src.name).hint?html`<p>${t('src_lan_hint')}</p>`:''}<p>${t('src_size')}: ${src.obs_width} × ${src.obs_height}</p></details></article>`)}</div>`}<p class="hint">${t('src_font_hint')}</p><p role="status">${testNoticeFor(s)}</p>${s.draft?'':html`<p role="status">${s.notice}</p>`}`;}
  function setLayout(v){if(v.axis==='horizontal'&&store.get().mobile)return;const next={...store.get().layout,...v};remember(storage,next);update(s=>{s.layout=next;});}
  store.subscribe(s=>{try{render(view(s),root);syncEditor(s);cleanupFrames();for(const host of root.querySelectorAll('[data-preview]')){const key=host.dataset.preview;if(s.draft){previewFrame(host,s.preview?.text||'',s.draft.name,s.draft.obs_width,s.draft.obs_height);}else {const src=s.list.find(x=>x.name===key);previewFrame(host,brokenError(s.broken,key)?'':s.texts[key],key,src.obs_width,src.obs_height);};}}catch(e){console.error(e);render(html`<p role="alert">${t('failed')}</p>`,root);cleanupFrames();}});
  // The page change is vetoed at once when the draft has changes; after 「はい」 the editor closes and the change is made again.
