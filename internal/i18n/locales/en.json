@@ -321,6 +321,8 @@
     "standby_manual": "In standby (manual)",
     "fallback_of": "Fallback for {scenes}",
     "kind_standby": "Standby scene",
+    "tick_low": "LOW",
+    "tick_recover": "Recover",
     "sender_link": "Destination",
     "sender_link_of": "Destination of {camera}",
     "sender_address": "Destination address (this PC)",

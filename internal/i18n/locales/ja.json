@@ -321,6 +321,8 @@
     "standby_manual": "待機中（手動）",
     "fallback_of": "{scenes} の待機先",
     "kind_standby": "待機用",
+    "tick_low": "LOW",
+    "tick_recover": "回復",
     "sender_link": "送信先",
     "sender_link_of": "{camera}の送信先",
     "sender_address": "送信先のアドレス（この PC）",

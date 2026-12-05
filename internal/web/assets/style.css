@@ -103,6 +103,13 @@ main h3 { font-size: var(--fs-4); line-height: 1.4; font-weight: 700; margin: va
 .cam[data-state="DOWN"] .fill { background: transparent; border: 2px dashed var(--down); width: 100% !important; }
 .tick { position: absolute; top: -4px; bottom: -4px; width: 2px; background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .tick span { position: absolute; top: 27px; left: 50%; transform: translateX(-50%); font-size: var(--fs-1); line-height: 1; color: var(--muted); white-space: nowrap; }
+/* しきい値の線: LOW は LOW の色、回復は OK の色。名前は LOW を線の左、回復を線の右に出して重ならないようにする（S2-120） */
+.tick.tick-low { background: var(--low); }
+.tick.tick-recover { background: var(--ok); }
+.tick-low span { color: var(--low); font-weight: 700; }
+.tick-recover span { color: var(--ok); font-weight: 700; }
+.tick-left span { left: auto; right: 4px; transform: none; }
+.tick-right span { left: 4px; transform: none; }
 .cam-sub { grid-column: 1 / -1; font-size: var(--fs-2); color: var(--muted); margin-top: var(--s5); }
 .cam.flash .strip { animation: flash 900ms ease-out 1; }
 @keyframes flash { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--low) 45%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }

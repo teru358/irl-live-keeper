@@ -70,3 +70,4 @@ import './s2-115.test.mjs';
 import './s2-116.test.mjs';
 import './s2-117.test.mjs';
 import './s2-119.test.mjs';
+import './s2-120.test.mjs';
