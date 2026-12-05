@@ -186,9 +186,9 @@ test('while the name is on its way the window cannot be closed by Escape and the
 
 test('sources.js: the list card has the button, the window opens with the warning and the chars, the answer of the server is shown and the list is read again',()=>{
  assert.match(sources,/@click=\$\{e=>rename\(src,e\.currentTarget\)\}>\$\{t\('src_rename'\)\}/);
- assert.match(sources,/copy\(src,s,true\)/);
- // the editor shows the URL but does not rename (the card does)
- assert.ok(!/copy\(s\.draft,s,true\)/.test(sources));
+ // the rename button is in the folded part of the card (S2-116); the editor shows the URL but does not rename
+ assert.match(sources,/\$\{cardMore\(src,s\)\}/);
+ assert.ok(!/cardMore\(s\.draft/.test(sources));
  const fn=sources.slice(sources.indexOf('async function rename('),sources.indexOf('function insertBody('));
  assert.match(fn,/lines:\[t\('src_rename_warning'\),t\('src_rename_chars'\)\]/);
  assert.match(fn,/request\('sources\/'\+encodeURIComponent\(src\.name\)\+'\/rename',\{name:value\}\)/);
@@ -236,7 +236,7 @@ test('the texts of the camera choices are in both languages',()=>{
 
 test('after a rename the focus goes to the button of the new card; a name that is gone (404) re-reads the list once and is not a notice; the cameras of the settings are followed',()=>{
  assert.match(sources,/data-rename=\$\{src\.name\}/);
- assert.match(sources,/if\(name\)setTimeout\(\(\)=>root\.querySelector\('\[data-rename="'\+CSS\.escape\(name\)\+'"\]'\)\?\.focus\(\),0\);/);
+ assert.match(sources,/if\(name\)setTimeout\(\(\)=>\{const b=root\.querySelector\('\[data-rename="'\+CSS\.escape\(name\)\+'"\]'\);const d=b\?\.closest\('details'\);if\(d\)d\.open=true;b\?\.focus\(\);\},0\);/);
  // the notice and the list are taken in when the server answers, even if the window was closed meanwhile
  const fn=sources.slice(sources.indexOf('async function rename('),sources.indexOf('function insertBody('));
  assert.ok(fn.indexOf('await load()')<fn.indexOf('await askRename'));

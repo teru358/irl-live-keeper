@@ -16,7 +16,7 @@ test('after the first save of a new source, the name of the answer is in the dra
  assert.equal(s.fresh,false);assert.equal(s.draft.name,'src-u2ly74');assert.equal(s.base.name,'src-u2ly74');
  assert.equal(s.base.title,'回線');assert.equal(s.draft.title,'回線2');assert.equal(s.editorNotice,'saved');
  assert.equal(state.dirty(s.draft,s.base),true);
- const url=state.sourceURL({admin:{port:8787},stream:{}},'','src-u2ly74'.length?s.draft.name:'');
+ const url=state.sourceURL({admin:{port:8787},stream:{}},s.draft.name);
  assert.ok(url.url.endsWith('/source/src-u2ly74'));
  assert.equal(state.savePath(s.fresh,s.draft.name),'sources/src-u2ly74');
  // a saved source keeps its own name

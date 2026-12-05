@@ -7,8 +7,8 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 1. Open "Sources" on the admin page and press "New source".
 2. Enter the sample's "display name example" as the display name (any name is fine).
 3. Empty the "HTML body" and paste the sample's HTML (the content of the ```html block below). You can check the look with the preview and "Simulate conditions".
-4. Open "How to add to OBS" and enter the sample's "Recommended OBS size" in "Recommended width" and "Recommended height" (if you do not, it is saved with the default 800 × 200, and the preview's aspect ratio and the size of the browser source differ from the sample).
-5. Press "Save". Use the URL shown in the "How to add to OBS" section as the URL of an OBS browser source. Use the sample's "Recommended OBS size" for its width and height.
+4. Open "OBS URL and size" and enter the sample's "Recommended OBS size" in "Recommended width" and "Recommended height" (if you do not, it is saved with the default 800 × 200, and the preview's aspect ratio and the size of the browser source differ from the sample).
+5. Press "Save". Use the URL shown in the "OBS URL and size" section as the URL of an OBS browser source. Use the sample's "Recommended OBS size" for its width and height.
 
 ## Notes
 

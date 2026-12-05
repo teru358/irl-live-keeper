@@ -220,7 +220,7 @@ irl-live-keeper(.exe)
 | URL | host | ポート |
 |---|---|---|
 | 窓が開く管理ページの URL（使い捨ての合言葉つき）、`service install` の案内 | いつも `127.0.0.1`（`admin.lan` が false でも true でも、IPv4 の loopback で待ち受けているため）。`service install` の案内には、LAN の機器から開くには `admin.lan` を true にする、と添える（第3節） | `admin.port` |
-| ソースのカードに出す URL（OBS のブラウザソースに入れる） | いつも「この PC の OBS 用」として `127.0.0.1` を出す（v0.22）。`admin.lan` が true なら、その下に「別の PC の OBS 用」として、`stream.obs_read_host` が空でなく loopback（`127.0.0.0/8`、`::1`、`localhost`）でもなければその値、そうでなければ送信用 URL の host の自動と同じ LAN の IPv4（コアの spec 8章）を並べる（見つからなければ出さない）。どちらにもコピーのボタン。`admin.lan` が false で、`stream.obs_read_host` が空でなく loopback でもない値なら（中継 PC の形）、カードに「別の PC の OBS から読むには、設定の『LAN から開く』をオンにする」と出す | `admin.port` |
+| ソースのカードに出す URL（OBS のブラウザソースに入れる） | 「OBS 用 URL」を1つだけ出す（v0.65。「この PC の OBS 用」「別の PC の OBS 用」の2つと、送信用 URL の host の自動の LAN の IPv4 は使わない）。host は、`stream.obs_read_host` が空か loopback（`127.0.0.0/8`、`::1`、`localhost`）なら `127.0.0.1`、そうでなければその値（IPv6 は `[]` で囲む）。コピーのボタンを付ける。`admin.lan` が false で、`stream.obs_read_host` が空でなく loopback でもない値なら（中継 PC の形）、その host の URL を出したうえで「別の PC の OBS から読むには、設定の『LAN から開く』をオンにする」と出す。一覧のカードでは、たたんだ「URL など」の中に置く（14章 v0.65 の決め） | `admin.port` |
 | `PUT /api/settings` の 202 の `admin_url`（第7節） | 要求の `Host` ヘッダーの host（今その画面が開いているアドレス）。ただし、要求が LAN の機器から来ていて、この保存で `admin.lan` が false になるときは、その機器から届かなくなるので `admin_url` は `null` にし、画面は「設定を反映しました。この機器からは管理ページを開けなくなりました。配信 PC（本ツールを動かしている PC）の小さな窓かブラウザから開き直してください」と出して、つなぎ直しを試さない | 新しい `admin.port` |
 
 ### API（第1段階に足すもの）
