@@ -1024,7 +1024,7 @@ operand   = 名前 | 数値 | 文字列 | "true" | "false" | "(" expr ")" ;
 - **v0.67 の決め（2026-12-05 のユーザーの決め。送信の失敗の理由をログに出す）**: 画面は変えない。本体のログ（`irl-live-keeper-<日付>.log` と標準出力）に、カメラの送信の失敗を1行で出す
   - **わけ**: 屋外からの送信の確かめで、MediaMTX のログの英語の行（`closed: read tcp …: i/o timeout`、`received a packet for video track 0, but track is not set up` など）から原因を読み解くのに時間がかかった（IRL Link は送り直しで映像の設定〔SPS/PPS〕を送らず、音声だけと判断されて切られていた。gortmplib v1.0.6 の `readTracks` は映像の設定のパケットがなければ映像を「ない」とし、判断の長さはパケットの時刻で2秒に固定されていて設定では変えられない）
   - **読むもの**: MediaMTX の RTMP と SRT の接続（`[RTMP] [conn <送り元>]`、`[SRT] [conn <送り元>]`）の `opened`、`is publishing to path '<path>'`、`closed: <理由>`。資格情報を伏せる前の行を読む（`readers.go` と同じ）。`is reading from path` まで進んだ接続（読み手。OBS など）は数えない。覚える接続の数には上限を置く（`maxReaders` と同じ考え）。MediaMTX を起動し直したら忘れる
-  - **出す行**: 送信の開始（`is publishing`）まで進まずに閉じた接続と、送信の途中で失敗の理由で閉じた接続について、WARN の1行 `msg="camera send failed"` に、`protocol`（RTMP / SRT）、`from`（送り元）、`camera`（path からカメラが分かればその id。分からなければ出さない）、`reason`（下の符号）、`detail`（MediaMTX の理由の文そのまま。資格情報は今の規則どおり伏せる）、`hint`（直し方。設定の言語の文）を付ける。送信の途中のふつうの終わり（送る側が止めた、`stream unpublished`、EOF など）は出さない
+  - **出す行**: 送信の開始（`is publishing`）まで進まずに閉じた接続と、送信の途中で失敗の理由で閉じた接続について、WARN の1行 `msg="camera send failed"` に、`protocol`（RTMP / SRT）、`from`（送り元）、`camera`（path からカメラが分かればその id。分からなければ出さない）、`reason`（下の符号）、`detail`（MediaMTX の理由の文そのまま。資格情報は今の規則どおり伏せる）、`hint`（直し方。設定の言語の文）を付ける。送信の途中のふつうの終わり（送る側が止めた、`stream unpublished`、EOF、本体か MediaMTX が止めた `terminated`、新しい送信に置き換えられた古い接続）は出さない。資格情報やパスの誤りは、送る接続か読む接続かが決まる前に起きるので、RTMP・SRT で読む接続の誤りも `camera send failed` として出る（OBS は RTSP で読むので、ふつうは起きない）
   - **理由の符号と直し方**（MediaMTX v1.21.4 の文に合わせる。実際の文は実装の初めに MediaMTX と gortmplib の元のコードで確かめて、この表を直す）:
     - `auth`（資格情報の誤り）: 送信先のユーザー名かパスワードが違う。RTMP は URL の `?user=…&pass=…`、SRT は streamid を、カメラの「送信先」の URL と比べる
     - `no_data`（送信の開始の前の `i/o timeout`）: つながったが、10秒の間に映像も音声も届かなかった。送るアプリに映像が出ているかを確かめる
@@ -1032,6 +1032,7 @@ operand   = 名前 | 数値 | 文字列 | "true" | "false" | "(" expr ")" ;
     - `no_tracks`（`no tracks found`）: 映像も音声も見つからなかった
     - `codec`（対応していない形式）: 映像は H.264 か H.265、音声は AAC などにする
     - `path`（送り先のパスが設定にない、許されていない）: URL のパス（`<app>/camN`）がカメラの「送信先」の URL と違う
+    - `lost`（送信の開始のあとの `i/o timeout`）: 送信の途中で10秒の間データが届かなくなった。回線が途切れた可能性がある（屋外でいちばん起きやすい）。配信アプリが送り直せば戻る
     - `other`: 上に当たらない理由（`detail` を見る）
   - 送り元が同じで理由も同じ失敗が続くときも、1回ずつ出す（送り直しの回数が分かるように）
 
