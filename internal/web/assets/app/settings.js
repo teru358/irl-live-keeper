@@ -65,6 +65,7 @@ if(Array.isArray(value)){
 }
 const switchMatch=path.match(/^cameras\[(cam[1-8])\]\.switch$/);
 if(switchMatch)return html`<details class="fold" ?open=${switchOpen(s,switchMatch[1])} @toggle=${e=>toggleFold('sw',switchMatch[1],e)}><summary>${t('setting_switch')}</summary><div class="fold-fields">${switchKeys(value||{}).map(k=>field(s,value[k],k,path+'.'+k))}</div></details>`;
+if(/(?:^|\.)scene_fallbacks\[\d+\]$/.test(path)&&value&&typeof value==='object')return html`<div class="fallback-pair">${field(s,value.scene,'scene',path+'.scene')}<span class="fallback-arrow" aria-hidden="true"></span>${field(s,value.fallback,'fallback',path+'.fallback')}</div>`;
 if(value!==null&&typeof value==='object')return html`${(/^cameras\[cam[1-8]\]$/.test(path)?cardKeys(value):[...new Set([...(orders[key]||[]).filter(k=>k in value),...Object.keys(value)])]).map(k=>html`${field(s,value[k],k,path+'.'+k)}`)}`;
 if(!path.startsWith('cameras[')&&s.data.field_locations?.[path.replace(/\[(?:\d+|cam[1-8])\]/g,'[]')]?.page!==page)return '';
 if(key==='id'&&path.startsWith('cameras['))return html`<div class="settings-field"><span>${t('setting_id')}</span><p id=${'setting-'+path} tabindex="-1">${value}</p><p class="warn field-error" role="alert">${s.errors[path]||''}</p></div>`;
