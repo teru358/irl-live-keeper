@@ -538,7 +538,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .fallback-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s3); align-items: start; }
 .fallback-pair > .settings-field { min-width: 0; }
 .fallback-pair select { width: 100%; box-sizing: border-box; min-width: 0; }
-.fallback-arrow { align-self: center; justify-self: center; color: var(--muted); font-weight: 700; }
+.fallback-arrow { align-self: center; justify-self: center; color: var(--ink); font-size: var(--fs-6); line-height: 1; font-weight: 700; }
 .fallback-arrow::before { content: "\2192"; }
 @media (max-width: 599px) {
   .fallback-pair { grid-template-columns: minmax(0, 1fr); }
