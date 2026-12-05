@@ -212,7 +212,7 @@ test('the test bar has a row for each camera of the settings; the list page and 
  // a camera taken out of the settings while selected is dropped when the settings are read
  assert.match(sources,/pruneCameras\(s,s\.settings\?\.cameras\)/);
  // typing a kbps sends the new situation to OBS when the typing stops, not at each key
- assert.match(sources,/typeKbps=\(id,raw\)=>\{change\(x=>\{setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(retest,400\);\}/);
+ assert.match(sources,/typeKbps=\(id,raw\)=>\{change\(x=>\{setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(\(\)=>\{kbpsTimer=null;retest\(\);\},400\);\}/);
  assert.match(css,/\.source-camera-test\s*\{[^}]*display:\s*flex/);
 });
 

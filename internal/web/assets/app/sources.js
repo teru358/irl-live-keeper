@@ -102,9 +102,13 @@ export function mountSources(t,request,lang){
  async function open(src){if(!await close())return;update(s=>{s.notice='';openEditor(s,src);if(!src){s.draft.body=newSourceBody(s.settings?.cameras);s.base=structuredClone(s.draft);}});queueMicrotask(()=>focusHeading(root));preview();refreshFiles();}
  async function save(){const s=store.get(),snapshot=structuredClone(s.draft),started=generation;update(x=>{x.busy=true;x.editorError='';x.fieldErrors={};x.editorNotice='';});try{const answer=await request(savePath(s.fresh,snapshot.name),snapshot,s.fresh?'POST':'PUT');update(x=>saveFinished(x,started,generation,snapshot,answer,t('src_saved')));await load();}catch(e){if(started!==generation)return;let key='';update(x=>{key=saveFailed(x,e);});if(key)setTimeout(()=>root.querySelector('[name="source-'+key+'"]')?.focus(),0);}finally{if(started===generation)update(x=>{x.busy=false;});}}
  async function remove(src,opener){if(!await askConfirm(confirmSpec(t,{title:deleteTitle(src,t),danger:true}),opener))return;update(s=>{s.notice='';});try{await request('sources/'+encodeURIComponent(src.name),undefined,'DELETE');await load();}catch(e){fail(e);}}
- async function obs(enabled){update(x=>{x.testNotice='';});try{const d=await request('sources/test-obs',enabled?sim(store.get()):undefined,enabled?'PUT':'DELETE');receive(d);}catch(e){fail(e);}}
+ // A choice that the server has not got yet (a request on its way, a kbps that waits to be sent): an event that comes meanwhile does not overwrite the choices.
+ let sending=0,kbpsTimer;
+ async function obs(enabled){update(x=>{x.testNotice='';});sending++;let d;try{d=await request('sources/test-obs',enabled?sim(store.get()):undefined,enabled?'PUT':'DELETE');}catch(e){fail(e);return;}finally{sending--;}receive(d);}
  function receive(d){
-  let reset=false;update(s=>{reset=applySourceEvent(s,d,t('src_stopped'));});
+  let reset=false,before;update(s=>{before=testSignature(s);reset=applySourceEvent(s,d,t('src_stopped'),!sending&&!kbpsTimer);});
+  // The choices changed by what the server says (another tab): the values and the preview are asked again.
+  if(!reset&&before!==testSignature(store.get())){++valuesVersion;refreshValues();++previewVersion;clearTimeout(timer);timer=null;preview();}
   if(reset){++valuesVersion;refreshValues();++previewVersion;clearTimeout(timer);timer=null;if(store.get().draft)preview();}
  }
  // Renames the URL name of a source (spec v0.62). The window asks for the new name and shows a refusal of the server as the error of its field; what is
@@ -159,8 +163,7 @@ export function mountSources(t,request,lang){
  const choose=(axis,value)=>{change(x=>{x[axis]=value;x.testNotice='';});retest();};
  const chooseCam=(id,value)=>{change(x=>{chooseCamera(x,id,value);x.testNotice='';});retest();};
  // The kbps is typed: it is sent once the typing stops, not at each key.
- let kbpsTimer;
- const typeKbps=(id,raw)=>{change(x=>{setCameraKbps(x,id,raw);x.testNotice='';});clearTimeout(kbpsTimer);kbpsTimer=setTimeout(retest,400);};
+ const typeKbps=(id,raw)=>{change(x=>{setCameraKbps(x,id,raw);x.testNotice='';});clearTimeout(kbpsTimer);kbpsTimer=setTimeout(()=>{kbpsTimer=null;retest();},400);};
  const cameraTest=row=>html`<div class="source-camera-test">${segments(row.label,cameraChoices,row.state,value=>chooseCam(row.id,value),value=>t(testChoiceKey('line',value)))}<label class="source-kbps"><input name=${'source-test-kbps-'+row.id} type="number" min="0" step="any" inputmode="decimal" aria-label=${row.label+' kbps'} placeholder=${row.placeholder} .value=${live(row.kbps)} ?disabled=${row.kbpsDisabled} @input=${e=>typeKbps(row.id,e.target.value)}><span class="hint">kbps</span></label></div>`;
  const testBar=s=>{const state=obsSwitchState(s);return html`<div class="source-test" role="group" aria-label=${t('src_test')}><span class="hint source-test-title">${t('src_test')}</span>${cameraRows(s,s.settings?.cameras,t).map(cameraTest)}${Object.entries(testAxes).map(([axis,values])=>segments(t('src_'+axis),values,s[axis],value=>choose(axis,value),value=>t(testChoiceKey(axis,value))))}<div class="settings-field source-obs"><label><input name="source-test-obs" type="checkbox" role="switch" .checked=${s.test} ?disabled=${state.disabled} aria-describedby=${state.reason?'source-obs-reason':nothing} @change=${e=>obs(e.target.checked)}>${t('src_obs')}</label></div>${state.reason?html`<p id="source-obs-reason" class="hint source-test-reason">${t(state.reason)}</p>`:''}</div>`;};
  const copy=(src,s,renamable=false)=>{

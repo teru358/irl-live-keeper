@@ -63,3 +63,36 @@ test('changing the test while on sends the new situation; going back to the curr
  // the badge on the list of values is for a chosen situation, not for the switch
  assert.match(sources,/\$\{testActive\(s\)\?html`/);
 });
+
+test('the situation of 「OBS にも反映」 that the server keeps is taken into the choices (another tab, a reload); what this tab sent changes nothing',()=>{
+ const sim={cameras:{cam1:{state:'LOW',kbps:300},cam2:{state:'DOWN'}},standby:'standby',stream:'streaming'};
+ const fresh=()=>({...state.testInitial(),test:false,testNotice:'',testReason:'',texts:{},preview:null});
+ const s=fresh();
+ state.applySourceEvent(s,{sources:{a:'x'},test_obs:{enabled:true,reason:'',simulate:sim}},'stopped');
+ assert.equal(s.test,true);
+ assert.deepEqual(state.simulateOf(s),sim);
+ assert.equal(state.testActive(s),true);
+ // the kbps is a text in the choices, and a number that the server sent shows as text
+ assert.equal(s.cameras.cam1.kbps,'300');
+ // the same content as the choices: a kbps being typed (written another way) stays as typed
+ const typing={...fresh(),test:true};
+ state.chooseCamera(typing,'cam1','LOW');state.setCameraKbps(typing,'cam1','300.0');
+ assert.equal(state.adoptSimulation(typing,{cameras:{cam1:{state:'LOW',kbps:300}}}),false);
+ assert.equal(typing.cameras.cam1.kbps,'300.0');
+ // another content replaces the choices; a camera that the server does not name goes back to the current value
+ assert.equal(state.adoptSimulation(typing,{cameras:{cam2:{state:'OK'}}}),true);
+ assert.deepEqual(state.simulateOf(typing),{cameras:{cam2:{state:'OK'}}});
+ // all at the current value (the server may name the axes as actual)
+ state.applySourceEvent(typing,{sources:{},test_obs:{enabled:true,reason:'',simulate:{standby:'actual'}}},'stopped');
+ assert.equal(state.testActive(typing),false);assert.equal(typing.test,true);
+ // an event older than a choice that is not sent yet does not overwrite it
+ const pending={...fresh(),test:true};state.chooseCamera(pending,'cam1','DOWN');
+ state.applySourceEvent(pending,{sources:{},test_obs:{enabled:true,reason:'',simulate:{}}},'stopped',false);
+ assert.equal(pending.cameras.cam1.state,'DOWN');
+ // off: the choices stay as they are (a stop by the stream start returns them to the current value, as before)
+ const off={...fresh(),test:true};state.chooseCamera(off,'cam1','LOW');
+ state.applySourceEvent(off,{sources:{},test_obs:{enabled:false,reason:'disabled',simulate:{}}},'stopped');
+ assert.equal(off.test,false);assert.equal(off.cameras.cam1.state,'LOW');
+ // the answer to the page's own request and the events (the first event of the stream carries a reload) go through the same function
+ assert.match(sources,/applySourceEvent\(s,d,t\('src_stopped'\),!sending&&!kbpsTimer\)/);
+});

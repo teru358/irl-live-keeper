@@ -80,7 +80,7 @@ export function simulateOf(state){
  for(const axis of Object.keys(testAxes))if(axisOf(state,axis)!=='actual')sim[axis]=state[axis];
  return sim;
 }
-// テスト中か（どれかのカメラが現在値でないか、待機か配信の軸が現在値でないか）。「OBS にも反映」を使える条件も同じ。
+// テスト中か（どれかのカメラが現在値でないか、待機か配信の軸が現在値でないか）。値の一覧の「テストの値」の札と、プレビューの問い合わせに使う。
 export const testActive=state=>Object.values(state.cameras||{}).some(cameraActive)||Object.keys(testAxes).some(axis=>axisOf(state,axis)!=='actual');
 export const testSignature=state=>JSON.stringify([state.cameras||{},state.standby,state.stream]);
 // 配信の開始で、すべてのカメラと軸を現在値に戻す。
@@ -113,10 +113,25 @@ export function applyPreview(state,data){
  if(state.draft){if(!data.template_error)state.preview=data;}
  else if(!data.template_error)state.texts=data.sources;
 }
-export function applySourceEvent(state,data,stopped){
+// The situation that the server keeps for 「OBS にも反映」 (test_obs.simulate: the cameras with state and kbps, standby, stream) is taken into the
+// choices of this page, so that another tab or a reload shows what OBS shows. The same content as the choices (what this tab sent) changes nothing, so a
+// kbps that is being typed stays as typed.
+export function adoptSimulation(state,sim){
+ sim=sim||{};
+ const norm=v=>JSON.stringify(simulateOf(v));
+ const cameras={};
+ for(const [id,c] of Object.entries(sim.cameras||{}))cameras[id]={state:c.state,kbps:c.kbps===undefined||c.kbps===null?'':String(c.kbps)};
+ const next={cameras,standby:sim.standby||'actual',stream:sim.stream||'actual'};
+ if(norm(next)===norm(state))return false;
+ state.cameras=cameras;state.standby=next.standby;state.stream=next.stream;
+ return true;
+}
+// `adopt` is false while this tab has a choice that is not sent yet (a kbps being typed, a request on its way): the event is older than the choice.
+export function applySourceEvent(state,data,stopped,adopt=true){
  const test=data.test_obs;
  const reset=!test.enabled&&test.reason==='stream_started'&&(state.test||state.testReason!=='stream_started');
  if(reset){testReset(state);state.testNotice=stopped;if(state.preview)state.preview={...state.preview,text:''};}
+ if(test.enabled&&adopt)adoptSimulation(state,test.simulate);
  if(!testActive(state))state.texts=data.sources;
  state.test=test.enabled;state.testReason=test.reason;
  return reset;

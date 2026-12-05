@@ -64,19 +64,19 @@ func TestTestOBSExpiry(t *testing.T) {
 	if e.simulation(at.Add(44 * time.Second)).Cameras["cam1"].State != "OK" {
 		t.Fatal("expired early")
 	}
-	if !e.simulation(at.Add(45 * time.Second)).IsActual() {
+	if !reflect.DeepEqual(e.simulation(at.Add(45*time.Second)), sources.Simulation{}) {
 		t.Fatal("not expired")
 	}
 	call("PUT", "/api/sources/test-obs", `{"cameras":{"cam1":{"state":"LOW"}}}`, true, 200)
 	call("POST", "/api/sources/test-obs/alive", ``, true, 200)
 	call("DELETE", "/api/sources/test-obs", ``, true, 200)
-	if !e.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("not disabled")
 	}
 	for _, kind := range []string{"stream", "obs_connected"} {
 		call("PUT", "/api/sources/test-obs", `{"cameras":{"cam1":{"state":"OK"}},"standby":"none","stream":"streaming"}`, true, 200)
 		e.stopSimulationEvent(simStream{kind, true})
-		if !e.simulation(time.Now()).IsActual() {
+		if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 			t.Fatal(kind)
 		}
 	}
@@ -102,7 +102,7 @@ func TestTestOBSStreamingRejected(t *testing.T) {
 	if w.Code != 409 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if !e.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(e.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("enabled in streaming")
 	}
 }
@@ -143,7 +143,7 @@ func TestPublicSimulationOptIn(t *testing.T) {
 	}
 	fresh := NewEvents(b, nil, nil)
 	defer fresh.Close()
-	if !fresh.simulation(time.Now()).IsActual() {
+	if !reflect.DeepEqual(fresh.simulation(time.Now()), sources.Simulation{}) {
 		t.Fatal("new generation")
 	}
 }
@@ -381,20 +381,20 @@ func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	e.mu.Lock()
 	at := e.testOBS.Alive
 	e.mu.Unlock()
-	if sim, _ := e.simulationState(at.Add(10 * time.Second)); sim.IsActual() {
+	if sim, _ := e.simulationState(at.Add(10 * time.Second)); reflect.DeepEqual(sim, sources.Simulation{}) {
 		t.Fatal("must stay on")
 	}
 	// 配信が始まったら、そのあとの読みでテストが止まり、理由が stream_started になる（軸も自由も全部戻る）。
 	b.snap.OBS.Streaming = true
 	sim, reason := e.simulationState(at.Add(11 * time.Second))
-	if !sim.IsActual() || reason != "stream_started" {
+	if !reflect.DeepEqual(sim, sources.Simulation{}) || reason != "stream_started" {
 		t.Fatalf("%+v %q", sim, reason)
 	}
 	e.mu.Lock()
 	state := e.testOBS
 	e.mu.Unlock()
 	payload, _ := json.Marshal(e.sourcesPayload(nil))
-	if state.Enabled || !state.Simulate.IsActual() || !strings.Contains(string(payload), `"reason":"stream_started"`) {
+	if state.Enabled || !reflect.DeepEqual(state.Simulate, sources.Simulation{}) || !strings.Contains(string(payload), `"reason":"stream_started"`) {
 		t.Fatalf("%+v %s", state, payload)
 	}
 	// 配信中はオンにできない。
@@ -411,10 +411,10 @@ func TestTestOBSStreamStartResetsWithFakeClock(t *testing.T) {
 	e.mu.Lock()
 	at = e.testOBS.Alive
 	e.mu.Unlock()
-	if sim, _ := e.simulationState(at.Add(44 * time.Second)); sim.IsActual() {
+	if sim, _ := e.simulationState(at.Add(44 * time.Second)); reflect.DeepEqual(sim, sources.Simulation{}) {
 		t.Fatal("expired early")
 	}
-	if sim, reason := e.simulationState(at.Add(45 * time.Second)); !sim.IsActual() || reason != "timeout" {
+	if sim, reason := e.simulationState(at.Add(45 * time.Second)); !reflect.DeepEqual(sim, sources.Simulation{}) || reason != "timeout" {
 		t.Fatalf("%+v %q", sim, reason)
 	}
 }
@@ -460,7 +460,7 @@ func TestSimulationDoesNotChangeStatus(t *testing.T) {
 	}
 }
 
-// 今の設定にないカメラの id は、判定（422）にもログにも数えず、捨てる。
+// 今の設定にないカメラの id は、ログに数えず、捨てる。
 func TestSimulationDropsUnknownCameras(t *testing.T) {
 	b := &sourcesBackend{store: sources.Store{Path: filepath.Join(t.TempDir(), "sources.yaml")}}
 	b.snap.Cameras = []core.CameraStatus{{ID: "cam1", State: "OK"}}

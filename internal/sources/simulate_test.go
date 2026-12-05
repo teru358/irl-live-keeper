@@ -319,16 +319,6 @@ func TestSimulationRejectsInvalid(t *testing.T) {
 			t.Errorf("accepted %+v", sim)
 		}
 	}
-	for _, sim := range []Simulation{{}, {Cameras: all("actual"), Standby: "actual", Stream: "actual"}} {
-		if !sim.IsActual() {
-			t.Errorf("%+v must be actual", sim)
-		}
-	}
-	for _, sim := range []Simulation{{Cameras: all("OK")}, {Standby: "none"}, {Stream: "offline"}} {
-		if sim.IsActual() {
-			t.Errorf("%+v must not be actual", sim)
-		}
-	}
 }
 
 func TestSimulationSameChoices(t *testing.T) {
@@ -393,9 +383,6 @@ func TestSimulationPerCamera(t *testing.T) {
 		if _, err := (Simulation{Cameras: map[string]CameraSim{"cam1": c}}).Apply(s, now, nil); err == nil {
 			t.Errorf("%+v accepted", c)
 		}
-	}
-	if (Simulation{Cameras: all("OK")}).IsActual() || !(Simulation{Cameras: map[string]CameraSim{}}).IsActual() {
-		t.Error("IsActual")
 	}
 }
 

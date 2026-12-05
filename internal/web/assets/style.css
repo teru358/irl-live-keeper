@@ -430,7 +430,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .source-page-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);margin-bottom:var(--s3)}
 .source-page-head h2{margin:0}
 .source-test-title{flex:0 0 100%;font-weight:700;color:var(--ink)}
-/* the reason the switch cannot be pressed is a line of its own under the row of the three choices and the switch */
+/* the sentence under the switch (what it does, or why it cannot be pressed while streaming) is a line of its own under the row of the choices and the switch */
 .source-test-reason{flex:0 0 100%;margin:0}
 
 /* S2-98: the safe areas of a phone (a notch at the side in landscape, the home bar at the bottom: viewport-fit=cover in page.html makes env() count). */
