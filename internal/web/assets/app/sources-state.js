@@ -37,12 +37,13 @@ export function exampleInsertion(condition){
  return {text,cursor:text.length-'{end}'.length};
 }
 
-export function sourceURL(settings,auto,name){
- const admin=settings?.admin||{},host=(settings?.stream?.obs_read_host||'').replace(/^\[|\]$/g,'');
- const loop=/^127\./.test(host)||['localhost','::1'].includes(host.toLowerCase());
- const remote=host&&!loop?host:auto;
- const url=h=>'http://'+(h.includes(':')?'['+h.replace(/^\[|\]$/g,'')+']':h)+':'+(admin.port||8787)+'/source/'+encodeURIComponent(name);
- return {url:url('127.0.0.1'),remoteURL:admin.lan&&remote?url(remote):null,hint:!admin.lan&&!!host&&!loop};
+// The one URL of a source for OBS (spec v0.65): the host is the answer of the media source URL (stream.obs_read_host; loopback or empty is 127.0.0.1).
+// The hint is for a host that other PCs would use while the admin page is not open to the LAN.
+export function sourceURL(settings,name){
+ const admin=settings?.admin||{},raw=(settings?.stream?.obs_read_host||'').trim().replace(/^\[|\]$/g,'');
+ const loop=!raw||/^127\./.test(raw)||['localhost','::1'].includes(raw.toLowerCase());
+ const host=loop?'127.0.0.1':raw;
+ return {url:'http://'+(host.includes(':')?'['+host+']':host)+':'+(admin.port||8787)+'/source/'+encodeURIComponent(name),hint:!loop&&!admin.lan};
 }
 // The cursor rule: with no cursor placed yet the text goes to the end; a selection is replaced.
 export function editorInsertion(doc,selection,hasCursor,text){

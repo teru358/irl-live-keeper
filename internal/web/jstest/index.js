@@ -67,3 +67,4 @@ import './s2-113.test.mjs';
 import './s2-113b.test.mjs';
 import './s2-114.test.mjs';
 import './s2-115.test.mjs';
+import './s2-116.test.mjs';

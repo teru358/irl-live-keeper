@@ -6,15 +6,18 @@ test('insertions and unsaved changes',()=>{assert.equal(valueText('cam1.kbps'),'
 test('preview payload distinguishes draft and names',()=>{assert.deepEqual(previewRequest(null,['a'],{}),{names:['a'],simulate:{}});assert.deepEqual(previewRequest({body:'x'},[],{cameras:{cam1:{state:'LOW'}}}),{source:{body:'x'},simulate:{cameras:{cam1:{state:'LOW'}}}});});
 
 import * as state from '../assets/app/sources-state.js';
-test('source URL host table always includes local and optional non-loopback remote',()=>{
- for(const lan of [false,true])for(const host of ['', 'localhost','LOCALHOST','127.9.2.1','::1','[::1]','relay.local','2001:db8::1','[2001:db8::1]'])for(const auto of ['', '192.168.1.3']){
-  const remoteHost=['relay.local','2001:db8::1','[2001:db8::1]'].includes(host)?host:auto;
-  const r=sourceURL({admin:{lan,port:9000},stream:{obs_read_host:host}},auto,'a b');
-  assert.equal(r.url,'http://127.0.0.1:9000/source/a%20b');
-  const expected=lan&&remoteHost?'http://'+(remoteHost.includes(':')?'['+remoteHost.replace(/^\[|\]$/g,'')+']':remoteHost)+':9000/source/a%20b':null;
-  assert.equal(r.remoteURL,expected,JSON.stringify({lan,host,auto}));
-  assert.equal(r.hint,!lan&&['relay.local','2001:db8::1','[2001:db8::1]'].includes(host));
- }
+test('source URL (v0.65): one URL from stream.obs_read_host; loopback or empty is 127.0.0.1; the LAN hint only for a remote host while admin.lan is off',()=>{
+ const u=(host,admin={})=>sourceURL({admin:{port:9000,...admin},stream:{obs_read_host:host}},'a b');
+ for(const host of ['','127.0.0.5','localhost','LOCALHOST','::1','[::1]']){const r=u(host);assert.equal(r.url,'http://127.0.0.1:9000/source/a%20b',host);assert.equal(r.hint,false,host);}
+ assert.equal(u('192.168.1.7',{lan:true}).url,'http://192.168.1.7:9000/source/a%20b');
+ assert.equal(u('relay.local').url,'http://relay.local:9000/source/a%20b');
+ assert.equal(u('2001:db8::1').url,'http://[2001:db8::1]:9000/source/a%20b');
+ assert.equal(u('[2001:db8::1]').url,'http://[2001:db8::1]:9000/source/a%20b');
+ assert.equal(u('192.168.1.7',{lan:false}).hint,true);
+ assert.equal(u('192.168.1.7',{lan:true}).hint,false);
+ assert.equal(u('',{lan:false}).hint,false);
+ assert.equal(sourceURL({stream:{}},'x').url,'http://127.0.0.1:8787/source/x');
+ assert.deepEqual(Object.keys(u('')).sort(),['hint','url']);
 });
 test('insertions append until the cursor was placed, and replace the selection after',()=>{
  assert.deepEqual(state.editorInsertion('abc',{from:0,to:0},false,'X'),{from:3,to:3,insert:'X'});
