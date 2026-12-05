@@ -71,6 +71,8 @@ type Supervisor struct {
 
 	// readers は OBS などの読み手が追いつかない path の記録（MediaMTX の行から数える）。
 	readers *readerTracker
+	// pubs はカメラの送信の失敗（RTMP・SRT の接続の閉じた理由）の記録。
+	pubs *publisherTracker
 
 	mu     sync.Mutex
 	status Status
@@ -90,6 +92,7 @@ func New(cfg *config.Config, binPath, workDir string, log *slog.Logger) *Supervi
 		status:     Status{State: StateDown},
 		readers:    newReaderTracker(),
 	}
+	s.pubs = newPublisherTracker(s.cameraOfPath)
 	s.apiUser, s.apiPass, s.credErr = newCredentials()
 	return s
 }
@@ -224,6 +227,9 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, error) {
 	lw := newLineWriter(s.log.With("component", "mediamtx"), append(s.cfg.Secrets(), pass)...)
 	lw.readers = s.readers
 	s.readers.Reset()
+	lw.pubs = s.pubs
+	lw.lang = func() i18n.Lang { return i18n.Resolve(s.cfg.Language, i18n.OSLang) }
+	s.pubs.Reset()
 	cmd := exec.Command(s.binPath, ymlPath)
 	cmd.Dir = s.workDir
 	cmd.Stdout = lw
@@ -248,6 +254,7 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, error) {
 	}
 	lw.flush()
 	s.readers.Reset()
+	s.pubs.Reset()
 	ran := s.now().Sub(start)
 	if !stopped && ctx.Err() == nil && s.exitSettle > 0 {
 		// 子が先に終わった。本体の終了が少し遅れて来ることがあるので、少しの間待つ。
@@ -333,6 +340,9 @@ type lineWriter struct {
 	masker *redact.Masker
 	// readers は読み手が追いつかない記録（nil なら数えない）。
 	readers *readerTracker
+	// pubs はカメラの送信の失敗の記録（nil なら出さない）。lang はそのヒントの言語（nil なら英語）。
+	pubs *publisherTracker
+	lang func() i18n.Lang
 
 	now func() time.Time // テストで差し替える。nil なら time.Now
 
@@ -422,6 +432,9 @@ func (w *lineWriter) emit(line string) {
 	// 読み手の追跡には、伏せる前の行を渡す（path の文字列を覚えるだけで、ログには伏せたあとの行を出す）。
 	_, rawRest := parseLine(raw)
 	w.readers.Observe(rawRest)
+	if fail := w.pubs.Observe(rawRest); fail != nil {
+		defer w.logSendFailure(fail) // MediaMTX の closed の行を書いたあとに出す
+	}
 	now := w.clock()
 	// 古くなった行は先に書く。
 	for len(w.held) > 0 && now.Sub(w.held[0].at) >= holdFor {
@@ -503,4 +516,29 @@ func (s *Supervisor) setMessage(state string, msg i18n.Msg) {
 	s.status.State = state
 	s.status.LastMessage = msg
 	s.status.LastError = i18n.Render(i18n.JA, msg)
+}
+
+// cameraOfPath は MediaMTX の path に当たるカメラの id を返す（なければ空）。
+func (s *Supervisor) cameraOfPath(path string) string {
+	for _, cam := range s.cfg.Cameras {
+		if s.cfg.CameraPath(cam.ID) == path {
+			return cam.ID
+		}
+	}
+	return ""
+}
+
+// logSendFailure はカメラの送信の失敗を WARN の1行で出す（spec v0.67）。詳しい文は資格情報を伏せてから出す。
+func (w *lineWriter) logSendFailure(f *SendFailure) {
+	lang := i18n.EN
+	if w.lang != nil {
+		lang = w.lang()
+	}
+	attrs := []any{"protocol", f.Protocol, "from", w.masker.Mask(f.From)}
+	if f.Camera != "" {
+		attrs = append(attrs, "camera", f.Camera)
+	}
+	attrs = append(attrs, "reason", f.Reason, "detail", w.masker.Mask(f.Detail),
+		"hint", i18n.Render(lang, i18n.New("send_failed.hint_"+f.Reason)))
+	w.log.Warn("camera send failed", attrs...)
 }
