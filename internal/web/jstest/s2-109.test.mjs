@@ -83,8 +83,8 @@ test('the switching page is drawn by settings.js: its own heading, no group butt
  assert.match(src,/title:page\+'-confirm-title'/);
  assert.match(src,/window\.addEventListener\('beforeunload'/);
 });
-test('the words of the fields of the page: 「シーン」「待機先シーン」 and the explanation of the fallbacks',()=>{
- assert.equal(tja('setting_scene'),'シーン');assert.equal(tja('setting_fallback'),'待機先シーン');
+test('the words of the fields of the page: 「配信中のシーン」「待機先のシーン」 and the explanation of the fallbacks',()=>{
+ assert.equal(tja('setting_scene'),'配信中のシーン');assert.equal(tja('setting_fallback'),'待機先のシーン');
  assert.equal(tja('setting_scene_fallbacks_help'),'回線が悪いときの切り替え先を、シーンごとに決めることができます。');
  for(const key of ['setting_auto_enabled','setting_standby_scene','setting_scene_fallbacks','setting_studio_mode_hide','setting_on_stream_start.enabled']){assert.ok(ui.ja[key]&&ui.en[key],key);}
 });
