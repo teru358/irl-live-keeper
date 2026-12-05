@@ -335,7 +335,7 @@ body.in-standby .standby-banner { display: block; }
 .source-more[open] > summary { margin-bottom:var(--s3); }
 .source-more .source-url { margin:var(--s2) 0; }
 .source-drop-note { margin:var(--s2) 0 0; }
-.source-camera-test { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--s2) var(--s3); max-width:100%; }
+.source-camera-test { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--s2) var(--s3); max-width:100%; flex:0 0 100%; } /* カメラ・状態・kbps はいつも1段目。待機・配信はその下（spec v0.72） */
 .source-kbps { display:flex; align-items:center; gap:var(--s2); }
 #sources-panel .source-kbps input { width:7em; }
 #sources-panel .source-kbps input:disabled { background:var(--bg); color:var(--muted); cursor:not-allowed; }
@@ -440,7 +440,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .source-page-head h2{margin:0}
 .source-test-title{flex:0 0 100%;font-weight:700;color:var(--ink)}
 /* the sentence under the switch (what it does, or why it cannot be pressed while streaming) is a line of its own under the row of the choices and the switch */
-.source-test-reason{flex:0 0 100%;margin:0}
+.source-test-reason{flex:0 0 100%;margin:0;order:1}
 
 /* S2-98: the safe areas of a phone (a notch at the side in landscape, the home bar at the bottom: viewport-fit=cover in page.html makes env() count). */
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
@@ -534,7 +534,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 /* v0.66: one row for the chosen camera, and the chips of the cameras under test */
 .source-camera-test select { min-height:var(--h-tap); max-width:100%; }
 .source-camera-name { font-size:var(--fs-2); color:var(--ink); }
-.source-chips { flex:0 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
+.source-chips { order:2; flex:0 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
 .source-chip { display:inline-flex; align-items:stretch; border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:transparent; }
 .source-chip.selected { border-color:var(--ink); }
 .source-chip button { border:0; background:transparent; color:var(--ink); font-size:var(--fs-2); padding:var(--s1) var(--s2); min-height:var(--h-tap); cursor:pointer; }
@@ -542,12 +542,18 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .source-chip button.source-chip-stop { border-left:1px solid var(--line); min-width:var(--h-tap); }
 
 /* シーンごとの待機先の1行（spec v0.69）: 配信中のシーン → 待機先のシーン。幅があるときは横、スマホの幅（599px 以下）は上下 */
-.fallback-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s3); align-items: start; }
-.fallback-pair > .settings-field { min-width: 0; }
-.fallback-pair select { width: 100%; box-sizing: border-box; min-width: 0; }
-.fallback-arrow { align-self: center; justify-self: center; color: var(--ink); font-size: var(--fs-6); line-height: 1; font-weight: 700; }
+/* 横並びでは2つの欄の名前・説明・選ぶ欄・注意・誤りを subgrid で同じ段にそろえ、矢印は選ぶ欄の段に置く（spec v0.72） */
+.fallback-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: repeat(5, auto); column-gap: var(--s3); row-gap: var(--s2); align-items: start; margin: var(--s4) 0; }
+.fallback-pair > .settings-field { min-width: 0; display: grid; grid-row: 1 / span 5; grid-template-rows: subgrid; gap: var(--s2); margin: 0; overflow-wrap: anywhere; }
+.fallback-pair > .settings-field > * { min-width: 0; margin: 0; }
+.fallback-pair > .settings-field:first-child { grid-column: 1; }
+.fallback-pair > .settings-field:last-child { grid-column: 3; }
+.fallback-pair select { width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; }
+.fallback-arrow { grid-column: 2; grid-row: 3; align-self: center; justify-self: center; color: var(--ink); font-size: var(--fs-6); line-height: 1; font-weight: 700; }
 .fallback-arrow::before { content: "\2192"; }
 @media (max-width: 599px) {
-  .fallback-pair { grid-template-columns: minmax(0, 1fr); }
+  .fallback-pair { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .fallback-pair > .settings-field { display: flex; flex-direction: column; grid-row: auto; grid-column: 1 !important; }
+  .fallback-arrow { grid-row: auto; grid-column: 1; }
   .fallback-arrow::before { content: "\2193"; }
 }

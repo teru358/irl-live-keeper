@@ -14,7 +14,7 @@ const body=sel=>rules.filter(r=>r.selector===sel).map(r=>r.body).join(';');
 test('the LOW line and the recover line: the name and the number, the place, the side',()=>{
  const [low,rec]=thresholdTicks({fail_kbps:800,recover_kbps:1500},3750,t);
  assert.deepEqual([low.kind,low.label,low.side],['low','LOW 800','left']);
- assert.deepEqual([rec.kind,rec.label,rec.side],['recover','回復 1500','right']);
+ assert.deepEqual([rec.kind,rec.label,rec.side],['recover','OK 1500','right']);
  assert.equal(Math.round(low.left*100)/100,21.33);
  assert.equal(rec.left,40);
 });
@@ -26,8 +26,8 @@ test('a LOW line near the left end puts its name on the right, so it stays in th
  assert.equal(rec.left,100);assert.ok(low.left>=0);
 });
 test('the words in both languages',()=>{
- assert.equal(ja.tick_low,'LOW');assert.equal(ja.tick_recover,'回復');
- assert.equal(en.tick_low,'LOW');assert.equal(en.tick_recover,'Recover');
+ assert.equal(ja.tick_low,'LOW');assert.equal(ja.tick_recover,'OK');
+ assert.equal(en.tick_low,'LOW');assert.equal(en.tick_recover,'OK');
 });
 test('the colours: LOW is --low and recover is --ok, the line and the name; the names go apart from the line',()=>{
  assert.match(body('.tick.tick-low'),/background: var\(--low\)/);

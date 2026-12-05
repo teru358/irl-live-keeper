@@ -26,5 +26,5 @@ test('the labels and the help of the two fields, in both languages',()=>{
 test('the pair is a row when wide and a column with a down arrow at the phone width',()=>{
  assert.match(css,/\.fallback-pair\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
  assert.match(css,/\.fallback-arrow::before\s*\{\s*content:\s*"\\2192"/);
- assert.match(css,/@media \(max-width: 599px\)\s*\{\s*\.fallback-pair\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);?\s*\}\s*\.fallback-arrow::before\s*\{\s*content:\s*"\\2193"/);
+ assert.match(css,/@media \(max-width: 599px\)\s*\{\s*\.fallback-pair\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);[^}]*\}[^@]*\.fallback-arrow::before\s*\{\s*content:\s*"\\2193"/);
 });
