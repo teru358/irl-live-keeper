@@ -45,6 +45,9 @@ test('the places: 7 half columns; the strips DOWN 1-2, LOW 3-4, Keep 5, OK 6-7, 
  assert.match(wide,/\.tb-line \{ display:grid; grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\);/);
  assert.match(wide,/\.tb-line>input \{ grid-column:2; \}/);
  assert.match(wide,/\.tb-line>\.tb-word \{ grid-column:3; justify-self:start;/);
+ // v0.78: the unit is never cut ("kbps 未満" stays one line) and may run into the empty space on its right
+ assert.match(wide,/\.tb-line>\.tb-word \{ grid-column:3; justify-self:start; text-align:left; white-space:nowrap; \}/);
+ assert.doesNotMatch(css,/@container/);
  assert.match(wide,/\.tb-recv \{ justify-self:center; align-self:start; display:flex; align-items:center; min-height:var\(--h-tap\); \}/);
  assert.match(wide,/\.tb-recv, \.threshold-bar \.settings-field\.threshold-field\.tb-speed \{ margin-top:var\(--s3\); \}/);
  assert.doesNotMatch(wide,/display:contents/);

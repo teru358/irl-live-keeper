@@ -527,7 +527,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .threshold-bar .settings-field.threshold-field { justify-self:stretch; }
   .threshold-bar .settings-field.threshold-field .tb-line { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); column-gap:var(--s2); width:100%; }
   .threshold-bar .settings-field.threshold-field .tb-line>input { grid-column:2; }
-  .threshold-bar .settings-field.threshold-field .tb-line>.tb-word { grid-column:3; justify-self:start; text-align:left; min-width:0; }
+  /* v0.78: 単位は途中で折り返さず1行のまま。狭い幅では右の空き（となりの帯の入力の左の余白）にはみ出してよい
+     （LOW の単位から OK の入力までは、600px でも単位より広く空いている） */
+  .threshold-bar .settings-field.threshold-field .tb-line>.tb-word { grid-column:3; justify-self:start; text-align:left; white-space:nowrap; }
   /* 説明は区切りの所（ゼロ幅の空白）と空白でだけ折り返す */
   .threshold-bar .tb-sec .tb-note { word-break:keep-all; }
   .tb-recv { justify-self:center; align-self:start; display:flex; align-items:center; min-height:var(--h-tap); }
