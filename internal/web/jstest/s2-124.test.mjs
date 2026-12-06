@@ -45,7 +45,13 @@ test('the places: 7 half columns; the strips DOWN 1-2, LOW 3-4, Keep 5, OK 6-7, 
  assert.match(wide,/\.tb-k-fail_kbps>\.tb-line, \.tb-k-recover_kbps>\.tb-line \{[^}]*justify-self:center; flex-direction:column/);
  assert.match(wide,/\.tb-k-fail_kbps>\.field-error \{ grid-column:1\/-1; grid-row:3;/);
  assert.match(wide,/\.tb-k-recover_kbps>\.field-error \{ grid-column:1\/-1; grid-row:4;/);
- assert.match(wide,/\.tb-k-down_sec \{ grid-column:1\/3; \} \.tb-k-low_sec \{ grid-column:3\/5; \} \.tb-k-recover_sec \{ grid-column:5\/8; \}/);
+ // v0.76: the seconds sit straight under the speeds (LOW under 800, OK under 1500, DOWN under 受信 0 kbps), half of the two columns at most, the unit under the input
+ assert.match(wide,/\.tb-k-down_sec \{ grid-column:1\/3; \} \.tb-k-low_sec \{ grid-column:4\/6; \} \.tb-k-recover_sec \{ grid-column:5\/7; \}/);
+ assert.match(wide,/\.threshold-bar \.settings-field\.tb-k-low_sec, \.threshold-bar \.settings-field\.tb-k-recover_sec, \.tb-k-fail_kbps>\.tb-line, \.tb-k-recover_kbps>\.tb-line \{ max-width:50%; \}/);
+ assert.match(wide,/\.threshold-bar \.tb-sec \.tb-line \{ flex-direction:column; gap:var\(--s1\); \}/);
+ assert.match(wide,/\.tb-recv \{ justify-self:center; align-self:start; display:flex; align-items:center; min-height:var\(--h-tap\);/);
+ assert.match(wide,/\.threshold-bar \.tb-sec \.tb-note \{ word-break:keep-all; \}/);
+ assert.match(body('.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox])'),/height:var\(--h-tap\)/);
  assert.match(wide,/tb-k-recover_sec \{ grid-row:5; justify-self:center;/);
  // the common settings and the fold of a card both draw the same bar; the other keys (auto_enabled) go on as before
  assert.match(settings,/if\(path==='switch'&&page==='cameras'&&value&&typeof value==='object'\)return switchBody\(\)/);
@@ -58,7 +64,7 @@ test('the places: 7 half columns; the strips DOWN 1-2, LOW 3-4, Keep 5, OK 6-7, 
 test('the words of the cells: the short words of the spec, and the phone words in the order of one state per line',()=>{
  const t=k=>ui.ja[k],w=Object.fromEntries(THRESHOLD_KEYS.map(k=>[k,cellWords(t,k)]));
  assert.equal(w.fail_kbps.post,'kbps 未満');assert.equal(w.recover_kbps.post,'kbps 以上');
- assert.deepEqual(['down_sec','low_sec','recover_sec'].map(k=>[w[k].post,w[k].note]),[['秒','途切れが続くと待機'],['秒','LOW が続くと待機'],['秒','待機から復帰する秒数']]);
+ assert.deepEqual(['down_sec','low_sec','recover_sec'].map(k=>[w[k].post,w[k].note]),[['秒','途切れが続くと\u200b待機'],['秒','LOW が続くと\u200b待機'],['秒','待機から\u200b復帰する秒数']]);
  const line=keys=>keys.map(k=>[w[k].prefix,w[k].pre,'[n]',w[k].postM].filter(Boolean).join(' ')).join(' ');
  assert.equal(line(['down_sec']),'DOWN: 途切れが [n] 秒続くと待機');
  assert.equal(line(['fail_kbps','low_sec']),'LOW: [n] kbps 未満、 [n] 秒続くと待機');
@@ -119,7 +125,7 @@ test('599px and under: the bar stays, the fields go one state per line in the or
 test('no horizontal overflow, and 4 or 5 digits are not hidden: the input is 6ch wide plus its padding, without the spinner',()=>{
  const input=body('.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox])');
  assert.match(input,/min-width:0/);assert.match(input,/max-width:100%/);
- assert.match(input,/width:calc\(6ch \+ 2 \* var\(--s2\) \+ 2px\); padding:var\(--s2\)/);
+ assert.match(input,/width:calc\(6ch \+ 2 \* var\(--s2\) \+ 2px\); height:var\(--h-tap\); padding:var\(--s2\)/);
  assert.match(input,/appearance:textfield/);
  assert.match(body('.threshold-bar input[type=number]::-webkit-inner-spin-button, .threshold-bar input[type=number]::-webkit-outer-spin-button'),/-webkit-appearance:none/);
  assert.match(body('.threshold-bar .tb-line'),/flex-wrap:wrap/);
