@@ -69,7 +69,7 @@ test('red is for DOWN, for the deleting operations and for an error: the list of
   // OBS is not connected
   '#obs[data-connected="false"]',
   // deleting, discarding, restarting (the letters of the button; the filled 「はい」 of the window)
-  '.btn.stop','.confirm-yes.stop',
+  '.btn.stop','.confirm-yes.stop','.tb-seg-down::after',
   // errors, and the warning of a window while streaming
   '#error,#connection','#sources-panel p[role=alert]','.danger','.source-repair','.field-error',
  ].sort());
