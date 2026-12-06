@@ -38,21 +38,17 @@ test('the places: 7 half columns; the strips DOWN 1-2, LOW 3-4, Keep 5, OK 6-7, 
  assert.match(body('.tb-strip-down'),/grid-column:1\/3/);assert.match(body('.tb-strip-low'),/grid-column:3\/5/);
  assert.match(body('.tb-strip-keep'),/grid-column:5\/6/);assert.match(body('.tb-strip-ok'),/grid-column:6\/8/);
  assert.match(css,/\.tb-name-down \{ grid-column:1\/3; \} \.tb-name-low \{ grid-column:3\/5; \} \.tb-name-ok \{ grid-column:5\/8; \}/);
- const wide=css.match(/@media \(min-width:600px\) \{\s*\/\*[^*]*\*\/\s*\.threshold-bar \.settings-field\.tb-k-fail_kbps[^]*?\n\}\n/)[0];
- assert.match(wide,/\.threshold-bar \.settings-field\.tb-k-fail_kbps, \.threshold-bar \.settings-field\.tb-k-recover_kbps \{ display:contents; \}/);
- assert.match(wide,/\.tb-k-fail_kbps>\.tb-line \{ grid-column:4\/6; \}/);
- assert.match(wide,/\.tb-k-recover_kbps>\.tb-line \{ grid-column:5\/7; \}/);
- assert.match(wide,/\.tb-k-fail_kbps>\.tb-line, \.tb-k-recover_kbps>\.tb-line \{[^}]*justify-self:center; flex-direction:column/);
- assert.match(wide,/\.tb-k-fail_kbps>\.field-error \{ grid-column:1\/-1; grid-row:3;/);
- assert.match(wide,/\.tb-k-recover_kbps>\.field-error \{ grid-column:1\/-1; grid-row:4;/);
- // v0.76: the seconds sit straight under the speeds (LOW under 800, OK under 1500, DOWN under 受信 0 kbps), half of the two columns at most, the unit under the input
- assert.match(wide,/\.tb-k-down_sec \{ grid-column:1\/3; \} \.tb-k-low_sec \{ grid-column:4\/6; \} \.tb-k-recover_sec \{ grid-column:5\/7; \}/);
- assert.match(wide,/\.threshold-bar \.settings-field\.tb-k-low_sec, \.threshold-bar \.settings-field\.tb-k-recover_sec, \.tb-k-fail_kbps>\.tb-line, \.tb-k-recover_kbps>\.tb-line \{ max-width:50%; \}/);
- assert.match(wide,/\.threshold-bar \.tb-sec \.tb-line \{ flex-direction:column; gap:var\(--s1\); \}/);
- assert.match(wide,/\.tb-recv \{ justify-self:center; align-self:start; display:flex; align-items:center; min-height:var\(--h-tap\);/);
- assert.match(wide,/\.threshold-bar \.tb-sec \.tb-note \{ word-break:keep-all; \}/);
+ // v0.77: every input straight under the name of its band (DOWN 1/3, LOW 3/5, OK 5/8), speeds then seconds, the unit on the right of the input
+ const wide=css.match(/@media \(min-width:600px\) \{\s*\/\*[^*]*v0\.77[^*]*\*\/\s*[^]*?\n\}\n/)[0];
+ assert.match(wide,/\.tb-down \{ grid-column:1\/3; \} \.tb-low \{ grid-column:3\/5; \} \.tb-ok \{ grid-column:5\/8; \}/);
+ assert.match(wide,/\.tb-speed \{ grid-row:2; \} \.tb-sec \{ grid-row:3; \}/);
+ assert.match(wide,/\.tb-line \{ display:grid; grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\);/);
+ assert.match(wide,/\.tb-line>input \{ grid-column:2; \}/);
+ assert.match(wide,/\.tb-line>\.tb-word \{ grid-column:3; justify-self:start;/);
+ assert.match(wide,/\.tb-recv \{ justify-self:center; align-self:start; display:flex; align-items:center; min-height:var\(--h-tap\); \}/);
+ assert.match(wide,/\.tb-recv, \.threshold-bar \.settings-field\.threshold-field\.tb-speed \{ margin-top:var\(--s3\); \}/);
+ assert.doesNotMatch(wide,/display:contents/);
  assert.match(body('.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox])'),/height:var\(--h-tap\)/);
- assert.match(wide,/tb-k-recover_sec \{ grid-row:5; justify-self:center;/);
  // the common settings and the fold of a card both draw the same bar; the other keys (auto_enabled) go on as before
  assert.match(settings,/if\(path==='switch'&&page==='cameras'&&value&&typeof value==='object'\)return switchBody\(\)/);
  assert.match(settings,/<div class="fold-fields">\$\{switchBody\(\)\}<\/div>/);

@@ -518,23 +518,19 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .threshold-bar .settings-field .tb-m, .tb-break { display:none; }
 .threshold-bar .settings-field .field-error { overflow-wrap:anywhere; min-width:0; text-align:left; }
 @media (min-width:600px) {
-  /* 速度の入力は帯の区切りの真下（2列にまたがって中央）、単位は入力の下。誤りは段の幅いっぱい */
-  .threshold-bar .settings-field.tb-k-fail_kbps, .threshold-bar .settings-field.tb-k-recover_kbps { display:contents; }
-  .tb-k-fail_kbps>.tb-line, .tb-k-recover_kbps>.tb-line { grid-row:2; justify-self:center; flex-direction:column; gap:var(--s1); margin-top:var(--s2); }
-  .tb-k-fail_kbps>.tb-line { grid-column:4/6; }
-  .tb-k-recover_kbps>.tb-line { grid-column:5/7; }
-  .tb-k-fail_kbps>.field-error { grid-column:1/-1; grid-row:3; margin:var(--s2) 0 0; }
-  .tb-k-recover_kbps>.field-error { grid-column:1/-1; grid-row:4; margin:var(--s2) 0 0; }
-  /* v0.76: 秒数の欄は上の速度の欄と縦にそろえる（LOW は 800 の下、OK は 1500 の下、DOWN は「受信 0 kbps」の下＝DOWN の帯の中央）。
-     となりと重ならないよう、区切りにまたがる欄の幅は2列の半分まで（説明は折り返す） */
-  .threshold-bar .settings-field.tb-k-down_sec, .threshold-bar .settings-field.tb-k-low_sec, .threshold-bar .settings-field.tb-k-recover_sec { grid-row:5; justify-self:center; margin-top:var(--s4); }
-  .tb-k-down_sec { grid-column:1/3; } .tb-k-low_sec { grid-column:4/6; } .tb-k-recover_sec { grid-column:5/7; }
-  .threshold-bar .settings-field.tb-k-low_sec, .threshold-bar .settings-field.tb-k-recover_sec, .tb-k-fail_kbps>.tb-line, .tb-k-recover_kbps>.tb-line { max-width:50%; }
-  /* 「秒」は速度の単位と同じく入力の下（狭い幅では入力どうしの間に入らない）。入力が欄の中央に来る */
-  .threshold-bar .tb-sec .tb-line { flex-direction:column; gap:var(--s1); }
+  /* v0.77: どの入力も帯の名前（DOWN・LOW・OK）の真下。速度の段と秒数の段の2段で、単位（kbps 未満・kbps 以上・秒）は入力の右。
+     行は「左の余白・入力・単位」の3列で、左右を同じ幅にして入力そのものを帯の中央に置く */
+  .tb-down { grid-column:1/3; } .tb-low { grid-column:3/5; } .tb-ok { grid-column:5/8; }
+  .tb-speed { grid-row:2; } .tb-sec { grid-row:3; }
+  .tb-recv, .threshold-bar .settings-field.threshold-field.tb-speed { margin-top:var(--s3); }
+  .threshold-bar .settings-field.threshold-field.tb-sec { margin-top:var(--s4); }
+  .threshold-bar .settings-field.threshold-field { justify-self:stretch; }
+  .threshold-bar .settings-field.threshold-field .tb-line { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); column-gap:var(--s2); width:100%; }
+  .threshold-bar .settings-field.threshold-field .tb-line>input { grid-column:2; }
+  .threshold-bar .settings-field.threshold-field .tb-line>.tb-word { grid-column:3; justify-self:start; text-align:left; min-width:0; }
   /* 説明は区切りの所（ゼロ幅の空白）と空白でだけ折り返す */
   .threshold-bar .tb-sec .tb-note { word-break:keep-all; }
-  .tb-recv { justify-self:center; align-self:start; display:flex; align-items:center; min-height:var(--h-tap); margin-top:var(--s2); }
+  .tb-recv { justify-self:center; align-self:start; display:flex; align-items:center; min-height:var(--h-tap); }
 }
 /* 599px 以下: バーはそのまま。入力は DOWN・LOW・OK の順に1段ずつ */
 @media (max-width:599px) {
