@@ -48,7 +48,7 @@ func TestSampleReadmeBlocksValidate(t *testing.T) {
 		}
 	}
 	// 5つ目（カメラのビットレート）の本文は、決めのとおり。
-	want := "<style>\n.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: sans-serif; font-size: 40px; font-weight: bold; color: white; }\n.bitrate.OK { color: white; }\n.bitrate.LOW { color: yellow; }\n.bitrate.DOWN { color: red; }\n</style>\n<div class=\"bitrate {cam1.state}\">{if cam1.protocol}{cam1.kbps:0} kbps{else}受信なし{end}</div>"
+	want := "<style>\n.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: \"BIZ UDPGothic\", \"Yu Gothic UI\", \"Meiryo\", sans-serif; font-size: 40px; font-weight: bold; color: white; }\n.bitrate.OK { color: white; }\n.bitrate.LOW { color: yellow; }\n.bitrate.DOWN { color: red; }\n</style>\n<div class=\"bitrate {cam1.state}\">{if cam1.protocol}{cam1.kbps:0} kbps{else}受信なし{end}</div>"
 	if ja[4] != want {
 		t.Errorf("ビットレートの本文が決めと違う:\n%s", ja[4])
 	}

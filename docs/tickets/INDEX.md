@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 15 件。完了分は closed/。
+未完了: 14 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,9 +11,9 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (14)
+## 設計待ち (13)
 
-### 機能 (11)
+### 機能 (10)
 
 | id | 優先 | 起票 | 概要 |
 |---|---|---|---|
@@ -21,7 +21,6 @@
 | [camera-placeholder-video](open/camera-placeholder-video.md) | 中 | 2026-12-04 | カメラの仮の映像を送り、OBS で配置しやすくする |
 | [ntfy-notify](open/ntfy-notify.md) | 低 | 2026-11-24 | ntfy で回線の悪化と待機の切り替えをスマホに知らせる（検討） |
 | [unused-camera-display](open/unused-camera-display.md) | 低 | 2026-11-25 | 今のコレクションにメディアソースがないカメラを、警告でなく「使っていない」と出す（検討） |
-| [source-font-candidates](open/source-font-candidates.md) | 低 | 2026-11-27 | ソースの本文で、PC に入っているフォント名の候補を出す |
 | [source-value-meanings](open/source-value-meanings.md) | 低 | 2026-11-27 | 値の一覧の意味の文を分かりやすくする（camera.hidden、時間の書き方） |
 | [source-values-open-state](open/source-values-open-state.md) | 低 | 2026-11-27 | 「値の一覧」を開いた状態を覚える |
 | [regenerate-button-placement](open/regenerate-button-placement.md) | 低 | 2026-11-28 | カメラごとの送信用パスワードの作り直しを「送り先」の外に置くか |

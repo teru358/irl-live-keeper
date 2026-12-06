@@ -14,6 +14,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 - サンプルは、カメラの id が `cam1` と `cam2` の設定を前提にしています。自分の設定のカメラの id が違うときは、本文の `cam1`・`cam2` を書き換えてください。無いカメラの id を書くと、エディターに誤りが出ます。カメラが1台なら、`cam2` の行を消してください
 - 見た目（大きさ、色、位置）は、本文の `<style>` を書き換えて変えられます
+- 字の形（フォント）は、OBS の PC に入っているものを `font-family` に名前で書きます。前から順に探し、無ければ次のものを使います（サンプルは Windows に入っている日本語のフォントを並べ、最後は `sans-serif`）。名前は Windows の「設定」→「個人用設定」→「フォント」に出るものをそのまま書き、空白を含む名前は `"Yu Gothic UI"` のように `"` で囲みます。プレビューは見ている機器のフォントで描くので、OBS と違って見えることがあります
 - 画面に出る文字（「受信なし」など）は日本語です。ほかの言葉にしたいときは、本文の文字を書き換えてください
 
 ## 回線の状況（カメラごと）
@@ -25,7 +26,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 ```html
 <style>
-.line-status { font-family: sans-serif; font-size: 30px; font-weight: bold; line-height: 1.4; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
+.line-status { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 30px; font-weight: bold; line-height: 1.4; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
 .line-status .OK { color: lime; }
 .line-status .LOW { color: orange; }
 .line-status .DOWN { color: red; }
@@ -45,7 +46,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 ```html
 <style>
-.standby-notice { font-family: sans-serif; font-size: 56px; font-weight: bold; text-align: center; color: white; text-shadow: 3px 3px 6px black, 0 0 10px black; }
+.standby-notice { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 56px; font-weight: bold; text-align: center; color: white; text-shadow: 3px 3px 6px black, 0 0 10px black; }
 </style>
 {if standby.owner != "none"}
 <div class="standby-notice">しばらくお待ちください</div>
@@ -61,7 +62,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 ```html
 <style>
-.clock { font-family: sans-serif; font-weight: bold; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
+.clock { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: bold; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
 .clock .now { font-size: 48px; }
 .clock .elapsed { font-size: 30px; }
 </style>
@@ -82,7 +83,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 ```html
 <style>
-.bad-line { font-family: sans-serif; font-size: 40px; font-weight: bold; text-align: center; padding: 10px; color: white; background: #c00000cc; text-shadow: 2px 2px 4px black; }
+.bad-line { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 40px; font-weight: bold; text-align: center; padding: 10px; color: white; background: #c00000cc; text-shadow: 2px 2px 4px black; }
 </style>
 {if cam1.state == "LOW" or cam1.state == "DOWN" or cam2.state == "LOW" or cam2.state == "DOWN"}
 <div class="bad-line">
@@ -102,7 +103,7 @@ OBS のブラウザソースに重ねる「ソース」のサンプルです。�
 
 ```html
 <style>
-.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: sans-serif; font-size: 40px; font-weight: bold; color: white; }
+.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 40px; font-weight: bold; color: white; }
 .bitrate.OK { color: white; }
 .bitrate.LOW { color: yellow; }
 .bitrate.DOWN { color: red; }

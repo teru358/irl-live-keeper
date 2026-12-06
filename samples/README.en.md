@@ -14,6 +14,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 - The samples assume camera ids `cam1` and `cam2`. If the camera ids in your settings differ, rewrite `cam1` and `cam2` in the body. Writing an id that does not exist shows an error in the editor. With a single camera, delete the `cam2` lines.
 - You can change the look (size, color, position) by editing the `<style>` in the body.
+- For the typeface, write the names of fonts installed on the OBS PC in `font-family`. They are tried in order, and the next one is used when one is missing (the samples list Japanese fonts that come with Windows, and end with `sans-serif`). Write the name as Windows shows it under Settings → Personalization → Fonts, and put a name with spaces in `"`, as in `"Yu Gothic UI"`. The preview uses the fonts of the device you view it on, so it can look different from OBS.
 - The text shown on screen (such as "受信なし") is in Japanese, in this English document too. Edit the text in the body if you want another language.
 
 ## Connection status (per camera)
@@ -25,7 +26,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 ```html
 <style>
-.line-status { font-family: sans-serif; font-size: 30px; font-weight: bold; line-height: 1.4; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
+.line-status { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 30px; font-weight: bold; line-height: 1.4; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
 .line-status .OK { color: lime; }
 .line-status .LOW { color: orange; }
 .line-status .DOWN { color: red; }
@@ -45,7 +46,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 ```html
 <style>
-.standby-notice { font-family: sans-serif; font-size: 56px; font-weight: bold; text-align: center; color: white; text-shadow: 3px 3px 6px black, 0 0 10px black; }
+.standby-notice { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 56px; font-weight: bold; text-align: center; color: white; text-shadow: 3px 3px 6px black, 0 0 10px black; }
 </style>
 {if standby.owner != "none"}
 <div class="standby-notice">しばらくお待ちください</div>
@@ -61,7 +62,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 ```html
 <style>
-.clock { font-family: sans-serif; font-weight: bold; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
+.clock { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: bold; color: white; text-shadow: 2px 2px 4px black, 0 0 6px black; }
 .clock .now { font-size: 48px; }
 .clock .elapsed { font-size: 30px; }
 </style>
@@ -82,7 +83,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 ```html
 <style>
-.bad-line { font-family: sans-serif; font-size: 40px; font-weight: bold; text-align: center; padding: 10px; color: white; background: #c00000cc; text-shadow: 2px 2px 4px black; }
+.bad-line { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 40px; font-weight: bold; text-align: center; padding: 10px; color: white; background: #c00000cc; text-shadow: 2px 2px 4px black; }
 </style>
 {if cam1.state == "LOW" or cam1.state == "DOWN" or cam2.state == "LOW" or cam2.state == "DOWN"}
 <div class="bad-line">
@@ -102,7 +103,7 @@ Sample "sources" to overlay on a stream through an OBS browser source. They have
 
 ```html
 <style>
-.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: sans-serif; font-size: 40px; font-weight: bold; color: white; }
+.bitrate { display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 40px; font-weight: bold; color: white; }
 .bitrate.OK { color: white; }
 .bitrate.LOW { color: yellow; }
 .bitrate.DOWN { color: red; }

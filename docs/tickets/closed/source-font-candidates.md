@@ -1,16 +1,16 @@
 ---
 id: source-font-candidates
 title: ソースの本文で、PC に入っているフォント名の候補を出す
-status: 設計待ち
+status: 見送り
 priority: 低
 kind: 機能
 opened: 2026-11-27
-closed: null
+closed: 2026-12-06
 related: []
 ---
 # [source-font-candidates] ソースの本文で、PC に入っているフォント名の候補を出す
 
-**状態**: 設計待ち / **優先**: 低 / **種別**: 機能
+**状態**: 見送り / **優先**: 低 / **種別**: 機能
 
 ## 現象
 
@@ -25,3 +25,4 @@ related: []
 ## 経緯
 
 - 2026-11-27: 起票。
+- 2026-12-06: 見送り理由 — 2026-12-06 のユーザーの決め（spec v0.80、S2-131）: 本体の PC と OBS の PC が違う形があり、フォント名が違っても次のフォントに変わるだけなので、候補は出さない。代わりに「新しく作る」の初めの本文に <style> とフォントの並び（"BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif）を入れ、samples/README のサンプルも同じ並びにし、フォント名の書き方を足した

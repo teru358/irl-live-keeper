@@ -21,10 +21,10 @@ test('the editor asks only for the display name: no URL name field, no template 
  for(const lang of ['ja','en'])for(const key of Object.keys(ui[lang]))assert.ok(!/^src_(name|name_help|template.*)$/.test(key),lang+' '+key);
 });
 
-test('a new source starts with the one text line of the lowest-numbered camera, and the draft has no name to send',()=>{
- assert.equal(newSourceBody([{id:'cam3'},{id:'cam1'}]),'<span>{cam1.kbps} kbps</span>');
- assert.equal(newSourceBody([{id:'cam12'},{id:'cam4'}]),'<span>{cam4.kbps} kbps</span>');
- assert.equal(newSourceBody([]),'<span>{cam1.kbps} kbps</span>');
+test('a new source starts with the text line of the lowest-numbered camera, and the draft has no name to send',()=>{
+ assert.ok(newSourceBody([{id:'cam3'},{id:'cam1'}]).endsWith('<span class="text">{cam1.kbps} kbps</span>'));
+ assert.ok(newSourceBody([{id:'cam12'},{id:'cam4'}]).endsWith('<span class="text">{cam4.kbps} kbps</span>'));
+ assert.ok(newSourceBody([]).endsWith('<span class="text">{cam1.kbps} kbps</span>'));
  assert.match(sources,/s\.draft\.body=newSourceBody\(s\.settings\?\.cameras\)/);
  const s={defaults:{obs_width:800,obs_height:200},broken:{}};
  state.openEditor(s,null);

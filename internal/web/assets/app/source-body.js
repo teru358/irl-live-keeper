@@ -1,7 +1,9 @@
 import {styleStart} from './template-lexer.js';
-// The body a new source starts with: the number of the lowest-numbered camera.
+// The body a new source starts with (spec v0.80): a <style> that shows where the font, size, color and shadow go,
+// and the kbps of the lowest-numbered camera.
+export const FONT_STACK='"BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif';
 export const firstCameraID=(cameras=[])=>[...cameras].sort((a,b)=>Number(a.id.slice(3))-Number(b.id.slice(3)))[0]?.id||'';
-export const newSourceBody=(cameras=[])=>'<span>{'+(firstCameraID(cameras)||'cam1')+'.kbps} kbps</span>';
+export const newSourceBody=(cameras=[])=>'<style>\n.text {\n  font-family: '+FONT_STACK+';\n  font-size: 40px;\n  font-weight: bold;\n  color: white;\n  text-shadow: 2px 2px 4px black, 0 0 6px black;\n}\n</style>\n<span class="text">{'+(firstCameraID(cameras)||'cam1')+'.kbps} kbps</span>';
 const groupRules=new Set(['media','supports','container','layer','scope','document','-moz-document']);
 // Where the end of a piece of CSS is (spec chapter 14, v0.32).
 // 'declaration': inside the {…} of a rule, outside comments and strings.

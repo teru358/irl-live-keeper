@@ -24,10 +24,11 @@ test('completion values and usable nested paths',()=>{
  assert.deepEqual(bodyCompletion('{cam',['cam1.kbps'],files).options.map(x=>x.label),['cam1.kbps']);
  assert.deepEqual(bodyCompletion('<img src="/source/files/a/',[],files).options.map(x=>x.label),['a/b.png']);
 });
-test('the body of a new source is the one text line, with the lowest numeric camera id or cam1',()=>{
- assert.equal(newSourceBody([{id:'cam8'},{id:'cam2'}]),'<span>{cam2.kbps} kbps</span>');
- assert.equal(newSourceBody([]),'<span>{cam1.kbps} kbps</span>');
- assert.equal(newSourceBody(),'<span>{cam1.kbps} kbps</span>');
+test('the body of a new source is a <style> and the text line, with the lowest numeric camera id or cam1',()=>{
+ const style='<style>\n.text {\n  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif;\n  font-size: 40px;\n  font-weight: bold;\n  color: white;\n  text-shadow: 2px 2px 4px black, 0 0 6px black;\n}\n</style>\n';
+ assert.equal(newSourceBody([{id:'cam8'},{id:'cam2'}]),style+'<span class="text">{cam2.kbps} kbps</span>');
+ assert.equal(newSourceBody([]),style+'<span class="text">{cam1.kbps} kbps</span>');
+ assert.equal(newSourceBody(),style+'<span class="text">{cam1.kbps} kbps</span>');
 });
 test('asset insertion uses cursor context and preserves nested paths',()=>{
  assert.equal(bodyAssetInsertion('<style>.x { background: ',{from:25,to:25},true,'a/b.png').insert,'url("/source/files/a/b.png")');
