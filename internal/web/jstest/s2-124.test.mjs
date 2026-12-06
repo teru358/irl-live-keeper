@@ -105,10 +105,17 @@ test('599px and under: the bar stays, the fields go one state per line in the or
 
 test('no horizontal overflow: the inputs fit their column (min-width 0, max-width 100%), and the v0.73 subgrid rules are gone',()=>{
  const input=body('.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox])');
- assert.match(input,/min-width:0/);assert.match(input,/max-width:100%/);assert.match(input,/flex:0 1 5\.5em/);
+ assert.match(input,/min-width:0/);assert.match(input,/max-width:100%/);assert.match(input,/flex:0 1 4\.5em/);
  assert.match(body('.threshold-bar .tb-line'),/flex-wrap:wrap/);
  assert.match(body('.threshold-bar'),/min-width:0/);
  assert.match(body('.threshold-bar'),/grid-column:1\/-1/);
  assert.doesNotMatch(css,/settings-field\.threshold\b[^-]/);
  assert.doesNotMatch(css,/grid-template-rows:subgrid;[^}]*row-gap:var\(--s2\); align-content:start; \}\s*\.settings-field\.threshold/);
+});
+
+test('a hidden label in a settings field stays 1px wide (the width 100% of the labels of the fields made a horizontal scroll bar)',()=>{
+ const css=readFileSync(new URL('../assets/style.css',import.meta.url),'utf8');
+ assert.match(css,/\.settings-field label\.sr-only \{ width: 1px; \}/);
+ const i=css.indexOf('.settings-field label{width:100%'),j=css.indexOf('.settings-field label.sr-only { width: 1px; }');
+ assert.ok(i>=0&&j>=0);
 });

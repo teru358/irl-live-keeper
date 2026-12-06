@@ -164,6 +164,8 @@ dl.facts dd { margin: 0; }
 .chips[data-edge~="start"] { --fade-start: 28px; }
 .chips[data-edge~="end"] { --fade-end: 28px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* 設定の欄のラベル（幅 100%）より強くする。隠したラベルが画面の幅に広がって、横のスクロールバーが出ていた */
+.settings-field label.sr-only { width: 1px; }
 .chip { position: relative; flex: none; font-size: var(--fs-2); padding: var(--s1) var(--s2); border-radius: var(--r-pill); border: 2px solid currentColor; white-space: nowrap; }
 .chip[data-state="OK"] { color: var(--ok); }
 .chip[data-state="LOW"] { color: var(--low); border-style: dashed; }
@@ -511,7 +513,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .threshold-bar .tb-ok.tb-speed { justify-self:start; }
 .threshold-bar .tb-line { display:flex; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:var(--s2); min-width:0; max-width:100%; }
 .threshold-bar .tb-low.tb-speed .tb-line { justify-content:flex-end; }
-.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox]) { flex:0 1 5.5em; width:5.5em; min-width:0; max-width:100%; box-sizing:border-box; }
+.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox]) { flex:0 1 4.5em; width:4.5em; min-width:0; max-width:100%; box-sizing:border-box; }
 .tb-word { flex:none; font-size:var(--fs-2); color:var(--ink); }
 .threshold-bar .settings-field .tb-note { font-size:var(--fs-2); color:var(--muted); line-height:1.4; overflow-wrap:anywhere; }
 .threshold-bar .settings-field .tb-m, .tb-break { display:none; }
