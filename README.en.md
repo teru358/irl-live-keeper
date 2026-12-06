@@ -288,4 +288,4 @@ Build the release files (zip and tar.gz) into `dist/` with `scripts/release.sh <
 
 [MIT License](LICENSE)
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `licenses/` for the bundled MediaMTX v1.21.4 (MIT License, copyright holder: aler9) and the licenses for the libraries used. irl-live-keeper is not official software from the MediaMTX author.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `THIRD_PARTY_LICENSES.txt` in the release files (`licenses/` in this repository) for the bundled MediaMTX v1.21.4 (MIT License, copyright holder: aler9) and the licenses for the libraries used. irl-live-keeper is not official software from the MediaMTX author.

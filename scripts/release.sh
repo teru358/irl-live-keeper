@@ -10,7 +10,7 @@
 #
 # MediaMTX は公式の配布物を取ってきて、SHA-256 が THIRD_PARTY_NOTICES.md の値と同じことを確かめてから、
 # 中の mediamtx(.exe) だけを改変せずに取り出して入れる（違えば止まる）。公式の mediamtx.yml は入れない。
-# 本体と MediaMTX のほかに、文書、ライセンス、samples/ の README 2つ（ソースのサンプル）を入れる。
+# 本体と MediaMTX のほかに、文書、ライセンス（licenses/ の全文を THIRD_PARTY_LICENSES.txt の1つにまとめる）、samples/ の README 2つ（ソースのサンプル）を入れる。
 # 必要なもの: bash、go、curl、sha256sum、unzip、zip、GNU tar、gzip（objdump があれば Windows の exe のアイコンも確かめる）。
 # タグも Release も作らない（人が、確かめてから行う）。
 set -euo pipefail
@@ -61,10 +61,29 @@ fetch() { # <file> <sha256>: 取ってきて、SHA-256 を確かめる。違え�
   fi
 }
 
+bundle_licenses() { # <out>: licenses/ のファイルの全文を、名前の順に1つのファイルにまとめる（ユーザーの決め 2026-12-06。フォルダは入れない）
+  local out="$1" f n=0
+  {
+    printf '%s\n' "Third-party licenses (full texts) / 第三者ソフトウェアのライセンスの全文" "" \
+      "This file holds every file of licenses/ in the source repository, in name order: https://github.com/teru358/irl-live-keeper/tree/${VERSION}/licenses" \
+      "See THIRD_PARTY_NOTICES.md for what each one is for. / それぞれが何のライセンスかは THIRD_PARTY_NOTICES.md を見てください。"
+    while IFS= read -r f; do
+      printf '\n==============================================================================\n%s\n==============================================================================\n\n' "$f"
+      cat "$f"
+      [[ -z "$(tail -c1 "$f")" ]] || printf '\n'
+    done < <(find licenses -type f | sort)
+  } > "$out"
+  n="$(find licenses -type f | wc -l)"
+  if [[ "$(grep -c '^licenses/' "$out")" -lt "$n" ]]; then
+    echo "THIRD_PARTY_LICENSES.txt に licenses/ のファイルがそろっていない" >&2
+    exit 1
+  fi
+}
+
 copy_common() { # <stage>: 両方の版に入れる文書とライセンス
   local stage="$1"
   cp README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md "$stage/"
-  cp -R licenses "$stage/licenses"
+  bundle_licenses "$stage/THIRD_PARTY_LICENSES.txt"
   mkdir -p "$stage/samples"
   cp samples/README.md samples/README.en.md "$stage/samples/"
 }
@@ -130,11 +149,16 @@ check_entries() { # <list-file> <entry>...
     grep -qx -- "$NAME/$e" "$list" || { echo "archive に $e がない" >&2; exit 1; }
   done
 }
-COMMON_ENTRIES=(README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md licenses/MediaMTX-LICENSE.txt licenses/mediamtx-deps/README.md licenses/go-deps/README.md licenses/go-deps/go-standard-library/LICENSE samples/README.md samples/README.en.md)
+COMMON_ENTRIES=(README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt samples/README.md samples/README.en.md)
 unzip -Z1 "$DIST/${NAME}_windows_amd64.zip" | sed 's|/$||' > "$WORK/windows.list"
 tar -tzf "$DIST/${NAME}_linux_amd64.tar.gz" | sed 's|/$||' > "$WORK/linux.list"
 check_entries "$WORK/windows.list" irl-live-keeper.exe mediamtx.exe "${COMMON_ENTRIES[@]}"
 check_entries "$WORK/linux.list" irl-live-keeper mediamtx irl-live-keeper.service "${COMMON_ENTRIES[@]}"
+# ライセンスは1つのファイルにまとめ、licenses/ のフォルダは入れない
+if grep -q "^$NAME/licenses" "$WORK/windows.list" "$WORK/linux.list"; then
+  echo "licenses/ のフォルダが入っている" >&2
+  exit 1
+fi
 # 公式の設定ファイルは入れない
 if grep -q 'mediamtx\.yml' "$WORK/windows.list" "$WORK/linux.list"; then
   echo "mediamtx.yml が入っている" >&2

@@ -54,7 +54,7 @@ func TestReleaseScriptMatchesThirdPartyNotices(t *testing.T) {
 func TestReleaseScriptContents(t *testing.T) {
 	script := readFile(t, "release.sh")
 	for _, want := range []string{
-		"README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md", "cp -R licenses", "cp samples/README.md samples/README.en.md", "irl-live-keeper.service",
+		"README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md", "bundle_licenses \"$stage/THIRD_PARTY_LICENSES.txt\"", "find licenses -type f | sort", "cp samples/README.md samples/README.en.md", "irl-live-keeper.service",
 		"-H=windowsgui", "-trimpath", "internal/version.Version", "unzip -p", "tar -xzOf", "mediamtx.exe", "SHA256SUMS",
 	} {
 		if !strings.Contains(script, want) {
@@ -69,7 +69,7 @@ func TestReleaseScriptContents(t *testing.T) {
 		}
 	}
 	body := strings.Join(code, "\n")
-	for _, bad := range []string{"unzip -o", "tar -xzf", "tar -xf", "gh release", "git tag", "git push"} {
+	for _, bad := range []string{"cp -R licenses", "unzip -o", "tar -xzf", "tar -xf", "gh release", "git tag", "git push"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("release.sh に %q がある", bad)
 		}

@@ -279,4 +279,4 @@ go test -race ./...
 
 [MIT License](LICENSE)
 
-同梱する MediaMTX v1.21.4（MIT License、著作権者 aler9）と、利用しているライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と `licenses/` を見てください。irl-live-keeper は MediaMTX の作者による公式のソフトウェアではありません。
+同梱する MediaMTX v1.21.4（MIT License、著作権者 aler9）と、利用しているライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と、配布物の `THIRD_PARTY_LICENSES.txt`（このリポジトリでは `licenses/`）を見てください。irl-live-keeper は MediaMTX の作者による公式のソフトウェアではありません。
