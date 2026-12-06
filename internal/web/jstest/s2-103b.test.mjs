@@ -29,7 +29,7 @@ test('the error of a field is red (--down): the letters are 4.5 or more on the s
 });
 test('the field errors of the settings pages carry the red class (the other .warn notes stay as they were)',()=>{
  const src=read('app/settings.js');
- assert.equal((src.match(/class="warn field-error" role="alert"/g)||[]).length,3);
+ assert.equal((src.match(/class="warn field-error" role="alert"/g)||[]).length,4);
  assert.match(src,/id=\$\{id\+'-error'\} class="warn field-error" role="alert"/);
  assert.match(src,/<p class="warn">\$\{t\('settings_lan_notice_short'\)\}<\/p>/);
  assert.match(body('.warn'),/border-left:\s*4px solid var\(--low\)/);
@@ -69,7 +69,9 @@ test('the switch fields: auto, threshold of LOW, seconds before LOW, seconds bef
 test('one list orders the common fields, the fields of a card and the row of a new card',()=>{
  const src=read('app/settings.js');
  assert.match(src,/switch:SWITCH_KEYS/);
- assert.match(src,/switchKeys\(value\|\|\{\}\)\.map\(k=>field\(s,value\[k\],k,path\+'\.'\+k\)\)/);
+ assert.match(src,/for\(const k of THRESHOLD_KEYS\)if\(keys\.includes\(k\)\)cells\[k\]=field\(s,value\[k\],k,path\+'\.'\+k\)/);
+ assert.match(src,/keys\.filter\(k=>!THRESHOLD_KEYS\.includes\(k\)\)\.map\(k=>field\(s,value\[k\],k,path\+'\.'\+k\)\)/);
+ assert.match(src,/keys=switchKeys\(value\|\|\{\}\)/);
  assert.match(src,/switch:emptySwitch\(\)\}/);
  assert.doesNotMatch(src,/Object\.keys\(value\|\|\{\}\)\.map\(k=>field/);
 });

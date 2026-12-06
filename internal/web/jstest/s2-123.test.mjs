@@ -20,7 +20,4 @@ test('the short words of the thresholds',()=>{
  assert.deepEqual(['setting_fail_kbps','setting_low_sec','setting_down_sec','setting_recover_kbps','setting_recover_sec'].map(k=>ja[k]),['LOW の速度（kbps）','DOWN まで（LOW）','DOWN まで（途切れ）','OK の速度（kbps）','OK までの秒数']);
  for(const k of ['setting_fail_kbps_help','setting_low_sec_help','setting_down_sec_help','setting_recover_kbps_help','setting_recover_sec_help'])assert.ok(ja[k].length<=25,k+' '+ja[k].length);
 });
-test('the threshold fields share the rows (subgrid) from 600px',()=>{
- assert.match(settings,/switch\\\.\(\?:fail_kbps\|low_sec\|down_sec\|recover_kbps\|recover_sec\)\$\/\.test\(path\)\?' threshold'/);
- assert.match(css,/@media \(min-width:600px\) \{\s*\.common-part>\.settings-field\.threshold, \.fold-fields>\.settings-field\.threshold \{[^}]*grid-row:span 4; grid-template-rows:subgrid/);
-});
+// The subgrid of v0.73 is replaced by the bar of v0.74 (s2-124.test.mjs).
