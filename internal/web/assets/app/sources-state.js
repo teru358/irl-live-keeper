@@ -93,13 +93,18 @@ export function setCameraKbps(state,id,raw){state.cameras={...state.cameras,[id]
 export function pruneCameras(state,cameras){
  const ids=new Set((cameras||[]).map(c=>c.id));
  state.cameras=Object.fromEntries(Object.entries(state.cameras||{}).filter(([id])=>ids.has(id)));
- if(state.testCamera&&!ids.has(state.testCamera))state.testCamera='';
+ if(state.testCamera&&state.testCamera!==ALL_CAMERAS&&!ids.has(state.testCamera))state.testCamera='';
 }
 // The camera the one row of the test is for (spec v0.66): the chosen one while it is in the settings, else the first. A state of the screen, not saved.
+// 「すべて」 (spec v0.79) is a choice only with 2 cameras or more.
+export const ALL_CAMERAS='*';
 export const selectedCamera=(state,cameras)=>{
  const list=cameras||[];
+ if(state.testCamera===ALL_CAMERAS&&list.length>1)return ALL_CAMERAS;
  return list.some(c=>c.id===state.testCamera)?state.testCamera:(list[0]?.id||'');
 };
+// The cameras a row of the test is for: every camera for 「すべて」, else the one.
+export const rowCameraIDs=(id,cameras)=>id===ALL_CAMERAS?(cameras||[]).map(c=>c.id):[id];
 export function selectCamera(state,id){state.testCamera=id;}
 // 「×」 of a chip: the camera goes back to the current value and its kbps is emptied.
 export function stopCameraTest(state,id){chooseCamera(state,id,'actual');}
@@ -112,7 +117,17 @@ export function cameraTestModel(state,cameras,t){
   const cam=cameraOf(state,c.id),typed=kbpsOf(cam.kbps),kbps=typed===null?stateKbps[cam.state]:typed,name=cameraName(c,t);
   return {id:c.id,name,state:cam.state,kbps,text:name+' '+cam.state+' '+kbps};
  });
- return {options:rows.map(r=>({id:r.id,label:r.label})),selected,single:list.length===1,row:rows.find(r=>r.id===selected)||null,chips};
+ const all=list.length>1?allRow(state,list,t):null;
+ const options=[...(all?[{id:all.id,label:all.label}]:[]),...rows.map(r=>({id:r.id,label:r.label}))];
+ const row=selected===ALL_CAMERAS?all:rows.find(r=>r.id===selected)||null;
+ return {options,selected,single:list.length===1,row,chips};
+}
+// The row of 「すべて」: the state when every camera has the same one (else none, ''), the kbps when every camera has the same one (else empty);
+// the kbps can be written while no camera is at the current value.
+function allRow(state,list,t){
+ const cams=list.map(c=>cameraOf(state,c.id)),states=cams.map(c=>cameraActive(c)?c.state:'actual'),kbps=cams.map(c=>cameraActive(c)?String(c.kbps??''):'');
+ const same=a=>a.every(v=>v===a[0]),st=same(states)?states[0]:'',active=states.every(s=>s!=='actual');
+ return {id:ALL_CAMERAS,label:t('src_camera_all'),state:st,kbps:active&&same(kbps)?kbps[0]:'',placeholder:active&&st?String(stateKbps[st]):'',kbpsDisabled:!active,ids:list.map(c=>c.id)};
 }
 // The rows of the test: «<name>（<id>）», the choice, the kbps text, the value of the state as its hint, and whether the kbps can be written.
 export function cameraRows(state,cameras,t){

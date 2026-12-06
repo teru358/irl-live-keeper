@@ -7,13 +7,13 @@ import * as state from '../assets/app/sources-state.js';
 const read=name=>readFileSync(new URL('../assets/'+name,import.meta.url),'utf8');
 const sources=read('app/sources.js'),css=read('style.css');
 const loc=l=>JSON.parse(readFileSync(new URL('../../i18n/locales/'+l+'.json',import.meta.url),'utf8')).ui;
-const t=key=>({settings_camera:'カメラ'})[key];
+const t=key=>({settings_camera:'カメラ',src_camera_all:'すべて'})[key];
 const cameras=[{id:'cam1',name:'正面'},{id:'cam2',name:''},{id:'cam3',name:'横'},{id:'cam4',name:''}];
 const fresh=()=>({...state.testInitial(),testCamera:''});
 
-test('the select lists every camera in order and the first one is chosen by default',()=>{
+test('the select lists すべて (v0.79) then every camera in order, and the first camera is chosen by default',()=>{
  const m=state.cameraTestModel(fresh(),cameras,t);
- assert.deepEqual(m.options,[{id:'cam1',label:'正面（cam1）'},{id:'cam2',label:'カメラ2（cam2）'},{id:'cam3',label:'横（cam3）'},{id:'cam4',label:'カメラ4（cam4）'}]);
+ assert.deepEqual(m.options,[{id:'*',label:'すべて'},{id:'cam1',label:'正面（cam1）'},{id:'cam2',label:'カメラ2（cam2）'},{id:'cam3',label:'横（cam3）'},{id:'cam4',label:'カメラ4（cam4）'}]);
  assert.equal(m.selected,'cam1');assert.equal(m.single,false);
  assert.equal(m.row.label,'正面（cam1）');assert.equal(m.row.state,'actual');assert.equal(m.row.kbpsDisabled,true);
  assert.deepEqual(m.chips,[]);

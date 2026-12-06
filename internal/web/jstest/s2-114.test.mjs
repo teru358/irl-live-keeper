@@ -204,7 +204,7 @@ test('sources.js: the list card has the button, the window opens with the warnin
 test('the test bar has a row for each camera of the settings; the list page and the editor use the same bar',()=>{
  const bar=sources.slice(sources.indexOf('const cameraTest='),sources.indexOf('const copy='));
  assert.match(bar,/cameraTest\(cameraTestModel\(s,s\.settings\?\.cameras,t\)\)/);
- assert.match(bar,/segments\(t\('src_camera_state'\),cameraChoices,row\.state,value=>chooseCam\(row\.id,value\)/);
+ assert.match(bar,/segments\(t\('src_camera_state'\),cameraChoices,row\.state,value=>chooseCam\(row\.ids\|\|\[row\.id\],value\)/);
  assert.match(bar,/<input name=\$\{'source-test-kbps-'\+row\.id\} type="number" min="0"/);
  assert.match(bar,/\?disabled=\$\{row\.kbpsDisabled\}/);
  assert.equal([...sources.matchAll(/\$\{testBar\(s\)\}/g)].length,2);
@@ -212,7 +212,7 @@ test('the test bar has a row for each camera of the settings; the list page and 
  // a camera taken out of the settings while selected is dropped when the settings are read
  assert.match(sources,/pruneCameras\(s,s\.settings\?\.cameras\)/);
  // typing a kbps sends the new situation to OBS when the typing stops, not at each key
- assert.match(sources,/typeKbps=\(id,raw\)=>\{change\(x=>\{setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(\(\)=>\{kbpsTimer=null;retest\(\);\},400\);\}/);
+ assert.match(sources,/typeKbps=\(ids,raw\)=>\{change\(x=>\{for\(const id of ids\)setCameraKbps\(x,id,raw\);x\.testNotice='';\}\);clearTimeout\(kbpsTimer\);kbpsTimer=setTimeout\(\(\)=>\{kbpsTimer=null;retest\(\);\},400\);\}/);
  assert.match(css,/\.source-camera-test\s*\{[^}]*display:\s*flex/);
 });
 

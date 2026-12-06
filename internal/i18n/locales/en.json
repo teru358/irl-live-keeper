@@ -558,6 +558,7 @@
     "src_vertical": "Stacked",
     "src_test": "Simulate conditions",
     "src_camera": "Camera",
+    "src_camera_all": "All",
     "src_camera_state": "State",
     "src_testing_none": "none",
     "src_testing": "Testing:",
