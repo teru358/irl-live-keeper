@@ -121,7 +121,7 @@ func TestCompareErrorHiddenBehindOwnError(t *testing.T) {
 	// 直したあと（1 以上だが、まだ比べる誤りが残る）は、比べる誤りが出る。
 	next.Cameras[0].Switch = &SwitchOverride{LowSec: ip(1)}
 	got = fieldsOf(t, next.ValidateChanged(old))["cameras[cam1].switch.low_sec"]
-	if !strings.Contains(got, "受信が途切れて DOWN にするまでの秒数") || strings.Contains(got, "1 以上") {
+	if !strings.Contains(got, "DOWN まで（途切れ）") || strings.Contains(got, "1 以上") {
 		t.Fatalf("直したあとに比べる誤りが出ない: %q", got)
 	}
 	// 共通の欄も同じ。
@@ -141,7 +141,7 @@ func TestCompareErrorOnceWithInheritingCamera(t *testing.T) {
 	next := clone(old)
 	next.Switch.LowSec = 1
 	got := fieldsOf(t, next.ValidateChanged(old))["switch.low_sec"]
-	if strings.Count(got, "受信が途切れて DOWN にするまでの秒数") != 1 {
+	if strings.Count(got, "DOWN まで（途切れ）") != 1 {
 		t.Fatalf("同じ文が重なる: %q", got)
 	}
 }

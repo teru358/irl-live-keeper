@@ -494,6 +494,11 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .common-part, .fold-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--s5); align-items:start; }
   .common-part>h4, .common-part>.settings-field:not(.compact), .fold-fields>.settings-field:not(.compact) { grid-column:1/-1; }
 }
+/* しきい値と秒数の欄（spec v0.73）: 横に並ぶ欄の名前・説明・入力・誤りを subgrid で同じ段にそろえる */
+@media (min-width:600px) {
+  .common-part>.settings-field.threshold, .fold-fields>.settings-field.threshold { display:grid; grid-row:span 4; grid-template-rows:subgrid; row-gap:var(--s2); align-content:start; }
+  .settings-field.threshold>* { margin:0; min-width:0; }
+}
 @media (min-width:900px) {
   .common-part, .fold-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
@@ -534,7 +539,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 /* v0.66: one row for the chosen camera, and the chips of the cameras under test */
 .source-camera-test select { min-height:var(--h-tap); max-width:100%; }
 .source-camera-name { font-size:var(--fs-2); color:var(--ink); }
-.source-chips { order:2; flex:0 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
+.source-chips { order:2; flex:0 0 100%; min-height:calc(var(--h-tap) + 2px); display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
 .source-chip { display:inline-flex; align-items:stretch; border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:transparent; }
 .source-chip.selected { border-color:var(--ink); }
 .source-chip button { border:0; background:transparent; color:var(--ink); font-size:var(--fs-2); padding:var(--s1) var(--s2); min-height:var(--h-tap); cursor:pointer; }

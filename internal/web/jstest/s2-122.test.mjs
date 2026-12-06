@@ -9,13 +9,13 @@ const rules=[...css.replace(/\/\*[^]*?\*\//g,'').matchAll(/([^{}]+)\{([^{}]*)\}/
 const body=sel=>rules.filter(r=>r.selector===sel).map(r=>r.body).join(';');
 
 test('the words: OK in place of 回復 (Japanese and English), and no 回復 left in the threshold words',()=>{
- assert.equal(ja.ui.setting_recover_kbps,'OK に戻すしきい値（kbps）');
- assert.equal(ja.ui.setting_recover_sec,'OK に戻すまでの秒数');
- assert.equal(en.ui.setting_recover_kbps,'Threshold for OK (kbps)');
- assert.equal(en.ui.setting_recover_sec,'Seconds before OK');
+ assert.equal(ja.ui.setting_recover_kbps,'OK の速度（kbps）');
+ assert.equal(ja.ui.setting_recover_sec,'OK までの秒数');
+ assert.equal(en.ui.setting_recover_kbps,'OK rate (kbps)');
+ assert.equal(en.ui.setting_recover_sec,'Seconds to OK');
  for(const k of ['setting_recover_kbps','setting_recover_sec','setting_recover_kbps_help','setting_recover_sec_help','tick_recover'])assert.ok(!ja.ui[k].includes('回復'),k);
  assert.ok(!ja.messages['config.validation_36'].includes('回復'));
- assert.ok(ja.messages['config.validation_36'].includes('OK に戻すしきい値'));
+ assert.ok(ja.messages['config.validation_36'].includes('OK の速度'));
 });
 test('the fallback pair: the fields share the rows (subgrid), the arrow is on the row of the select, long names wrap',()=>{
  assert.match(body('.fallback-pair'),/grid-template-rows: repeat\(5, auto\)/);

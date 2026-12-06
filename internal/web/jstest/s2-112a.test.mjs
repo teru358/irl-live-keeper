@@ -45,7 +45,7 @@ test('the confirmation of a camera password names the camera by its name, not on
 });
 test('the drafts that another save dropped are named by the words of the fields, not by their keys (audit 2-18)',()=>{
  const cameras=[{id:'cam1',name:'メイン'}];
- assert.deepEqual(conflictNames(['switch.fail_kbps','cameras[cam1].name','admin.port'],cameras,tja),['LOW にするしきい値（kbps）','メイン（cam1） — 名前','管理ページを開くポート']);
+ assert.deepEqual(conflictNames(['switch.fail_kbps','cameras[cam1].name','admin.port'],cameras,tja),['LOW の速度（kbps）','メイン（cam1） — 名前','管理ページを開くポート']);
  assert.deepEqual(conflictNames(['cameras[cam2].name'],cameras,tja),['カメラ2（cam2） — 名前']);
  assert.equal(tja('list_separator'),'、');
  assert.match(read('settings-flow.js'),/t\('settings_conflicts'\)\+' '\+conflictNames\(rebased\.conflicts,data\.values\?\.cameras,t\)\.join\(t\('list_separator'\)\)/);
