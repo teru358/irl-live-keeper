@@ -54,7 +54,7 @@ func TestReleaseScriptMatchesThirdPartyNotices(t *testing.T) {
 func TestReleaseScriptContents(t *testing.T) {
 	script := readFile(t, "release.sh")
 	for _, want := range []string{
-		"README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md", "bundle_licenses \"$stage/THIRD_PARTY_LICENSES.txt\"", "find licenses -type f | sort", "cp samples/README.md samples/README.en.md", "irl-live-keeper.service",
+		"README.md README.en.md DETAILS.md DETAILS.en.md LICENSE THIRD_PARTY_NOTICES.md", "COMMON_ENTRIES=(README.md README.en.md DETAILS.md DETAILS.en.md ", "bundle_licenses \"$stage/THIRD_PARTY_LICENSES.txt\"", "find licenses -type f | sort", "cp samples/README.md samples/README.en.md", "irl-live-keeper.service",
 		"-H=windowsgui", "-trimpath", "internal/version.Version", "unzip -p", "tar -xzOf", "mediamtx.exe", "SHA256SUMS",
 	} {
 		if !strings.Contains(script, want) {
@@ -74,7 +74,7 @@ func TestReleaseScriptContents(t *testing.T) {
 			t.Errorf("release.sh に %q がある", bad)
 		}
 	}
-	for _, f := range []string{"../licenses/MediaMTX-LICENSE.txt", "../licenses/mediamtx-deps/README.md", "../licenses/go-deps/README.md", "../licenses/go-deps/go-standard-library/LICENSE", "../samples/README.md", "../samples/README.en.md", "../irl-live-keeper.service", "../LICENSE", "../README.en.md", "../README.md"} {
+	for _, f := range []string{"../licenses/MediaMTX-LICENSE.txt", "../licenses/mediamtx-deps/README.md", "../licenses/go-deps/README.md", "../licenses/go-deps/go-standard-library/LICENSE", "../samples/README.md", "../samples/README.en.md", "../irl-live-keeper.service", "../LICENSE", "../README.en.md", "../README.md", "../DETAILS.md", "../DETAILS.en.md"} {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("配布物に入れるファイルがない: %s", f)
 		}

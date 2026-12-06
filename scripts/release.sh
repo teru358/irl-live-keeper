@@ -82,7 +82,7 @@ bundle_licenses() { # <out>: licenses/ のファイルの全文を、名前の�
 
 copy_common() { # <stage>: 両方の版に入れる文書とライセンス
   local stage="$1"
-  cp README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md "$stage/"
+  cp README.md README.en.md DETAILS.md DETAILS.en.md LICENSE THIRD_PARTY_NOTICES.md "$stage/"
   bundle_licenses "$stage/THIRD_PARTY_LICENSES.txt"
   mkdir -p "$stage/samples"
   cp samples/README.md samples/README.en.md "$stage/samples/"
@@ -149,7 +149,7 @@ check_entries() { # <list-file> <entry>...
     grep -qx -- "$NAME/$e" "$list" || { echo "archive に $e がない" >&2; exit 1; }
   done
 }
-COMMON_ENTRIES=(README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt samples/README.md samples/README.en.md)
+COMMON_ENTRIES=(README.md README.en.md DETAILS.md DETAILS.en.md LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt samples/README.md samples/README.en.md)
 unzip -Z1 "$DIST/${NAME}_windows_amd64.zip" | sed 's|/$||' > "$WORK/windows.list"
 tar -tzf "$DIST/${NAME}_linux_amd64.tar.gz" | sed 's|/$||' > "$WORK/linux.list"
 check_entries "$WORK/windows.list" irl-live-keeper.exe mediamtx.exe "${COMMON_ENTRIES[@]}"
