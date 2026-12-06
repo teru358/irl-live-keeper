@@ -1,4 +1,5 @@
-// S2-124 (spec v0.74): the thresholds of the line as a bar of 4 equal bands and 5 fields in the same 4 columns (speeds, then seconds); one state per line under 600px.
+// S2-124 (spec v0.74, v0.75): the thresholds of the line as a bar (DOWN 1, LOW 1, Keep 0.5 + OK 1 in green, named OK once) and the 5 fields under it
+// (the speeds under the borders, the seconds in the middle of the bands); one state per line under 600px.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -14,30 +15,42 @@ const html=(parts,...values)=>({parts:[...parts],values});
 const text=v=>Array.isArray(v)?v.map(text).join(''):v&&typeof v==='object'?v.parts.map((p,i)=>p+(i<v.values.length?text(v.values[i]):'')).join(''):v===undefined||v===null||v===false?'':String(v);
 const cells=Object.fromEntries(THRESHOLD_KEYS.map(k=>[k,html`<div class=${cellClass(k)}>${k}</div>`]));
 
-test('the bar: 4 named bands in the order DOWN, LOW, Keep, OK, hidden from the screen reader, then the fields in the order of the spec',()=>{
+test('the bar: the names DOWN, LOW, OK and four strips (Keep and OK both green), hidden from the screen reader, then the fields in the order of the spec',()=>{
  for(const lang of ['ja','en']){
   const t=k=>ui[lang][k],out=text(thresholdBar(html,{t,cells}));
   assert.match(out,/<div class="tb-bar" aria-hidden="true">/);
-  const names=[...out.matchAll(/<div class=tb-seg tb-seg-(\w+)><span>([^<]*)<\/span>/g)].map(m=>[m[1],m[2]]);
-  assert.deepEqual(names,[['down','DOWN'],['low','LOW'],['keep',lang==='ja'?'そのまま':'Keep'],['ok','OK']]);
+  const names=[...out.matchAll(/<span class=tb-name tb-name-(\w+)>([^<]*)<\/span>/g)].map(m=>[m[1],m[2]]);
+  assert.deepEqual(names,[['down','DOWN'],['low','LOW'],['ok','OK']]);
+  assert.deepEqual([...out.matchAll(/<i class=tb-strip tb-strip-(\w+)><\/i>/g)].map(m=>m[1]),['down','low','keep','ok']);
   assert.ok(out.indexOf('tb-bar')<out.indexOf('tb-recv'));
-  const order=THRESHOLD_KEYS.map(k=>[k,out.indexOf('>'+k+'<')]);
-  assert.ok(order.every(([,i])=>i>0));
-  assert.deepEqual(['fail_kbps','recover_kbps','down_sec','low_sec','recover_sec'].map(k=>out.indexOf('>'+k+'<')).every((n,i,a)=>!i||n>a[i-1]),true);
+  assert.deepEqual(['fail_kbps','recover_kbps','down_sec','low_sec','recover_sec'].map(k=>out.indexOf('>'+k+'<')).every((n,i,a)=>n>0&&(!i||n>a[i-1])),true);
  }
- assert.equal(ui.ja.threshold_recv0,'受信 0');
+ assert.equal(ui.ja.threshold_recv0,'受信 0 kbps');assert.equal(ui.en.threshold_recv0,'0 kbps received');
 });
 
-test('every field has a column (DOWN / LOW / OK) and a row (speed / sec) by its class; the keep column has none',()=>{
+test('the places: 7 half columns; the strips DOWN 1-2, LOW 3-4, Keep 5, OK 6-7, the name OK over 5-7; the speeds under the borders, the seconds in the middle',()=>{
  const place=Object.fromEntries(THRESHOLD_KEYS.map(k=>[k,THRESHOLD_CELLS[k].col+'/'+THRESHOLD_CELLS[k].row]));
  assert.deepEqual(place,{fail_kbps:'low/speed',low_sec:'low/sec',down_sec:'down/sec',recover_kbps:'ok/speed',recover_sec:'ok/sec'});
  for(const k of THRESHOLD_KEYS)assert.match(cellClass(k),new RegExp('tb-'+THRESHOLD_CELLS[k].col+' tb-'+THRESHOLD_CELLS[k].row+' tb-k-'+k));
- assert.match(body('.tb-down'),/grid-column:1/);assert.match(body('.tb-low'),/grid-column:2/);assert.match(body('.tb-ok'),/grid-column:4/);
- assert.match(body('.tb-speed'),/grid-row:2/);assert.match(body('.tb-sec'),/grid-row:3/);
- assert.match(body('.threshold-bar'),/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
- assert.match(body('.tb-bar'),/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
- assert.match(body('.threshold-bar .tb-low.tb-speed'),/justify-self:end/);
- assert.match(body('.threshold-bar .tb-ok.tb-speed'),/justify-self:start/);
+ assert.match(body('.threshold-bar'),/grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+ assert.match(body('.tb-bar'),/grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+ assert.equal(body('.threshold-bar').match(/column-gap:([^;]+)/)[1],body('.tb-bar').match(/column-gap:([^;]+)/)[1]);
+ assert.match(body('.tb-strip-down'),/grid-column:1\/3/);assert.match(body('.tb-strip-low'),/grid-column:3\/5/);
+ assert.match(body('.tb-strip-keep'),/grid-column:5\/6/);assert.match(body('.tb-strip-ok'),/grid-column:6\/8/);
+ assert.match(css,/\.tb-name-down \{ grid-column:1\/3; \} \.tb-name-low \{ grid-column:3\/5; \} \.tb-name-ok \{ grid-column:5\/8; \}/);
+ const wide=css.match(/@media \(min-width:600px\) \{\s*\/\*[^*]*\*\/\s*\.threshold-bar \.settings-field\.tb-k-fail_kbps[^]*?\n\}\n/)[0];
+ assert.match(wide,/\.threshold-bar \.settings-field\.tb-k-fail_kbps, \.threshold-bar \.settings-field\.tb-k-recover_kbps \{ display:contents; \}/);
+ assert.match(wide,/\.tb-k-fail_kbps>\.tb-line \{ grid-column:4\/6; \}/);
+ assert.match(wide,/\.tb-k-recover_kbps>\.tb-line \{ grid-column:5\/7; \}/);
+ assert.match(wide,/\.tb-k-fail_kbps>\.tb-line, \.tb-k-recover_kbps>\.tb-line \{[^}]*justify-self:center; flex-direction:column/);
+ assert.match(wide,/\.tb-k-fail_kbps>\.field-error \{ grid-column:1\/-1; grid-row:3;/);
+ assert.match(wide,/\.tb-k-recover_kbps>\.field-error \{ grid-column:1\/-1; grid-row:4;/);
+ assert.match(wide,/\.tb-k-down_sec \{ grid-column:1\/3; \} \.tb-k-low_sec \{ grid-column:3\/5; \} \.tb-k-recover_sec \{ grid-column:5\/8; \}/);
+ assert.match(wide,/tb-k-recover_sec \{ grid-row:5; justify-self:center;/);
+ // the common settings and the fold of a card both draw the same bar; the other keys (auto_enabled) go on as before
+ assert.match(settings,/if\(path==='switch'&&page==='cameras'&&value&&typeof value==='object'\)return switchBody\(\)/);
+ assert.match(settings,/<div class="fold-fields">\$\{switchBody\(\)\}<\/div>/);
+ assert.match(settings,/thresholdBar\(html,\{t,cells\}\)\}\$\{keys\.filter\(k=>!THRESHOLD_KEYS\.includes\(k\)\)/);
  assert.ok(!Object.values(THRESHOLD_CELLS).some(c=>c.col==='keep'));
  assert.ok(isThresholdPath('switch.low_sec')&&isThresholdPath('cameras[cam2].switch.recover_kbps')&&!isThresholdPath('switch.auto_enabled'));
 });
@@ -45,7 +58,7 @@ test('every field has a column (DOWN / LOW / OK) and a row (speed / sec) by its 
 test('the words of the cells: the short words of the spec, and the phone words in the order of one state per line',()=>{
  const t=k=>ui.ja[k],w=Object.fromEntries(THRESHOLD_KEYS.map(k=>[k,cellWords(t,k)]));
  assert.equal(w.fail_kbps.post,'kbps 未満');assert.equal(w.recover_kbps.post,'kbps 以上');
- assert.deepEqual(['down_sec','low_sec','recover_sec'].map(k=>[w[k].post,w[k].note]),[['秒','途切れが続くと待機'],['秒','LOW が続くと待機'],['秒','この秒数続くと待機から戻る']]);
+ assert.deepEqual(['down_sec','low_sec','recover_sec'].map(k=>[w[k].post,w[k].note]),[['秒','途切れが続くと待機'],['秒','LOW が続くと待機'],['秒','待機から復帰する秒数']]);
  const line=keys=>keys.map(k=>[w[k].prefix,w[k].pre,'[n]',w[k].postM].filter(Boolean).join(' ')).join(' ');
  assert.equal(line(['down_sec']),'DOWN: 途切れが [n] 秒続くと待機');
  assert.equal(line(['fail_kbps','low_sec']),'LOW: [n] kbps 未満、 [n] 秒続くと待機');
@@ -78,16 +91,16 @@ test('settings.js: a field of the bar keeps its id, path, describedby, hidden na
  assert.match(settings,/thresholdBar\(html,\{t,cells\}\)\}\$\{keys\.filter\(k=>!THRESHOLD_KEYS\.includes\(k\)\)/);
 });
 
-test('the colours of the bands: DOWN red, LOW amber, Keep grey, OK green; the names are --ink text over the band, never on the colour; no opacity',()=>{
- assert.match(body('.tb-seg-down::after'),/background:var\(--down\)/);
- assert.match(body('.tb-seg-low::after'),/background:var\(--low\)/);
- assert.match(body('.tb-seg-keep::after'),/background:var\(--track\)/);
- assert.match(body('.tb-seg-ok::after'),/background:var\(--ok\)/);
- assert.match(body('.tb-seg'),/color:var\(--ink\)/);
+test('the colours: DOWN red, LOW amber, Keep and OK green; the names are --ink text over the strips; 受信 0 kbps is --ink; no opacity',()=>{
+ assert.match(body('.tb-strip-down'),/background:var\(--down\)/);
+ assert.match(body('.tb-strip-low'),/background:var\(--low\)/);
+ assert.match(body('.tb-strip-keep'),/background:var\(--ok\)/);
+ assert.match(body('.tb-strip-ok'),/background:var\(--ok\)/);
+ assert.match(body('.tb-name'),/color:var\(--ink\)/);
  const mine=rules.filter(r=>/\.tb-|\.threshold-bar|\.threshold-field/.test(r.selector));
  assert.ok(mine.length>=15);
  for(const r of mine)assert.doesNotMatch(r.body,/opacity/,r.selector);
- assert.match(body('.tb-recv'),/color:var\(--muted\)/);
+ assert.match(body('.tb-recv'),/color:var\(--ink\)/);
  assert.match(body('.threshold-bar .settings-field .tb-note'),/color:var\(--muted\)/);
 });
 
@@ -103,14 +116,16 @@ test('599px and under: the bar stays, the fields go one state per line in the or
  assert.match(body('.threshold-bar .settings-field .tb-m, .tb-break'),/display:none/);
 });
 
-test('no horizontal overflow: the inputs fit their column (min-width 0, max-width 100%), and the v0.73 subgrid rules are gone',()=>{
+test('no horizontal overflow, and 4 or 5 digits are not hidden: the input is 6ch wide plus its padding, without the spinner',()=>{
  const input=body('.threshold-bar .settings-field.threshold-field .tb-line>input:not([type=checkbox])');
- assert.match(input,/min-width:0/);assert.match(input,/max-width:100%/);assert.match(input,/flex:0 1 4\.5em/);
+ assert.match(input,/min-width:0/);assert.match(input,/max-width:100%/);
+ assert.match(input,/width:calc\(6ch \+ 2 \* var\(--s2\) \+ 2px\); padding:var\(--s2\)/);
+ assert.match(input,/appearance:textfield/);
+ assert.match(body('.threshold-bar input[type=number]::-webkit-inner-spin-button, .threshold-bar input[type=number]::-webkit-outer-spin-button'),/-webkit-appearance:none/);
  assert.match(body('.threshold-bar .tb-line'),/flex-wrap:wrap/);
  assert.match(body('.threshold-bar'),/min-width:0/);
  assert.match(body('.threshold-bar'),/grid-column:1\/-1/);
  assert.doesNotMatch(css,/settings-field\.threshold\b[^-]/);
- assert.doesNotMatch(css,/grid-template-rows:subgrid;[^}]*row-gap:var\(--s2\); align-content:start; \}\s*\.settings-field\.threshold/);
 });
 
 test('a hidden label in a settings field stays 1px wide (the width 100% of the labels of the fields made a horizontal scroll bar)',()=>{
