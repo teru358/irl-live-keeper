@@ -104,6 +104,9 @@ type Aux struct {
 	reqTimeout, respTimeout time.Duration
 	clock                   auxClock
 	dialFn                  func(ctx context.Context) (*goobs.Client, *connRecorder, error)
+	// afterGate は、送る前の待ち（gate）を取った直後、捨てられていないかの確かめの前に呼ぶ。
+	// テストだけが入れる（本番では nil）。確かめの前後を狙って接続を捨てるため。
+	afterGate func(c *auxConn)
 
 	mu       sync.Mutex
 	closed   bool
@@ -391,6 +394,9 @@ func auxCall[T any](a *Aux, op string, fn func(*goobs.Client) (T, error)) (T, er
 		return zero, fmt.Errorf("%w: %w: %s（送る前の待ち）", ErrAuxNotSent, ErrAuxTimeout, op)
 	case <-c.dead:
 		return zero, fmt.Errorf("%w: %w: %w: %s", ErrAuxNotSent, ErrAuxUncertain, c.reason, op)
+	}
+	if a.afterGate != nil {
+		a.afterGate(c)
 	}
 	select {
 	case <-c.dead: // 待っている間に捨てられた。goobs には入れない。

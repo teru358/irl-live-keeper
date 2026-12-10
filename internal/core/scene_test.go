@@ -151,6 +151,8 @@ func TestSelectSceneErrorIntent(t *testing.T) {
 		{"拒否", obs.ErrAuxRejected, false},
 		{"未接続", obs.ErrAuxUnavailable, false},
 		{"未送信", obs.ErrAuxNotSent, false},
+		{"未送信の期限切れ", fmt.Errorf("%w: %w", obs.ErrAuxNotSent, obs.ErrAuxTimeout), false},
+		{"未送信で捨てられた", fmt.Errorf("%w: %w: %w", obs.ErrAuxNotSent, obs.ErrAuxUncertain, obs.ErrAuxUnavailable), false},
 		{"期限切れ", obs.ErrAuxTimeout, true},
 		{"ID不一致", obs.ErrAuxMismatch, true},
 		{"切断", obs.ErrAuxUncertain, true},
