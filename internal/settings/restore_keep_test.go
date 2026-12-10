@@ -42,7 +42,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 	}
 	t.Run("config.yaml の置き換えに失敗", func(t *testing.T) {
 		path, bak, cur := setup(t)
-		if _, _, err := restoreBackup(path, failOn(path)); err == nil {
+		if _, _, _, err := restoreBackup(path, failOn(path)); err == nil {
 			t.Fatal("失敗が返らない")
 		}
 		if read(BackupPath(path)) != string(bak) {
@@ -54,7 +54,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 	})
 	t.Run("bak の入れ替えに失敗", func(t *testing.T) {
 		path, bak, _ := setup(t)
-		if _, _, err := restoreBackup(path, failOn(BackupPath(path))); err != nil {
+		if _, _, _, err := restoreBackup(path, failOn(BackupPath(path))); err != nil {
 			t.Fatal(err)
 		}
 		if read(BackupPath(path)) != string(bak) {
@@ -66,7 +66,7 @@ func TestRestoreBackupKeepsRecoverableVersion(t *testing.T) {
 	})
 	t.Run("成功", func(t *testing.T) {
 		path, _, cur := setup(t)
-		if _, _, err := restoreBackup(path, os.Rename); err != nil {
+		if _, _, _, err := restoreBackup(path, os.Rename); err != nil {
 			t.Fatal(err)
 		}
 		if read(BackupPath(path)) != string(cur) {

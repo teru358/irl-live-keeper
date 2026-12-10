@@ -101,7 +101,7 @@ func TestRestoreBackupReadsStateBackupAndMigratesOldOne(t *testing.T) {
 	if err = os.WriteFile(path, []byte("invalid: ["), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = RestoreBackup(path); err != nil {
+	if _, _, _, err = RestoreBackup(path); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(path + ".bak"); !os.IsNotExist(err) {

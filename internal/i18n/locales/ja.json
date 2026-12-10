@@ -184,6 +184,7 @@
     "console.config_invalid": "config.yaml に誤りがあります:\n  - {details}",
     "console.config_line": "{field}: {message}",
     "console.rollback": "irl-live-keeper --cli restore-backup（--dir も指定できます）で元に戻してください。",
+    "console.scene_ids_remove": "シーンの記録（state/scene-ids.json）を消せませんでした（{error}）。手で消してください。",
     "service.usage": "service install か service uninstall を指定してください。",
     "service.linux_only": "service は Linux だけで使えます。",
     "service.need_value": "{flag} に値が必要です。",

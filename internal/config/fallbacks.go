@@ -13,10 +13,39 @@ type SceneFallback struct {
 	Fallback string `yaml:"fallback"`
 }
 
+// ValidateSceneNames は、シーンの名前だけを受け取って、名前の決まりを検証する（設定の全体は要らない）。
+// 待機の名前、配信開始時の切替の有効と名前、待機先の行の組の列。誤りは validate と同じ項目名と文で返す。
+// core が、改名の候補を全部当てたとしたときの名前を確かめるのに使う。
+func ValidateSceneNames(standby string, startEnabled bool, start string, rows []SceneFallback) []FieldError {
+	var errs []FieldError
+	add := func(field string, reason i18n.Msg) {
+		errs = append(errs, FieldError{Field: field, Reason: i18n.Render(i18n.JA, reason), Message: reason})
+	}
+	validateStartScene(standby, startEnabled, start, add)
+	validateSceneFallbackRows(standby, rows, add)
+	return errs
+}
+
+// validateStartScene は配信開始時の切替のシーンの名前の決まりを検証する。
+func validateStartScene(standby string, enabled bool, start string, add func(field string, reason i18n.Msg)) {
+	if !enabled {
+		return
+	}
+	if start == "" {
+		add("on_stream_start.scene", i18n.New("config.validation_13"))
+	} else if start == standby {
+		add("on_stream_start.scene", i18n.New("config.validation_14"))
+	}
+}
+
 // validateSceneFallbacks は obs.scene_fallbacks を検証する（OBS への接続は不要）。
-// 行番号は人向けに 1 始まり、項目名は obs.scene_fallbacks[i].scene / .fallback。
 func (c *Config) validateSceneFallbacks(add func(field string, reason i18n.Msg)) {
-	rows := c.OBS.SceneFallbacks
+	validateSceneFallbackRows(c.OBS.StandbyScene, c.OBS.SceneFallbacks, add)
+}
+
+// validateSceneFallbackRows は待機先の行の名前の決まり（重なり・自分自身・輪・待機を scene に書かない）を検証する。
+// 行番号は人向けに 1 始まり、項目名は obs.scene_fallbacks[i].scene / .fallback。
+func validateSceneFallbackRows(standby string, rows []SceneFallback, add func(field string, reason i18n.Msg)) {
 	field := func(i int, item string) string {
 		return fmt.Sprintf("obs.scene_fallbacks[%d].%s", i, item)
 	}
@@ -33,7 +62,7 @@ func (c *Config) validateSceneFallbacks(add func(field string, reason i18n.Msg))
 		if r.Scene == "" {
 			continue
 		}
-		if r.Scene == c.OBS.StandbyScene {
+		if r.Scene == standby {
 			add(field(i, "scene"), i18n.New("config.validation_30", "a", fmt.Sprintf("%d", i+1), "b", fmt.Sprintf("%q", r.Scene)))
 			continue
 		}

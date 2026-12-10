@@ -82,10 +82,14 @@ func runMain() int {
 		return 0
 	}
 	if args.restore {
-		_, reset, err := settings.RestoreBackup(filepath.Join(base, "config.yaml"))
+		_, reset, scenesWarn, err := settings.RestoreBackup(filepath.Join(base, "config.yaml"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
+		}
+		if scenesWarn != nil {
+			// 戻すことは成功。シーンの記録を消せなかったことだけ知らせる。
+			fmt.Fprintln(os.Stderr, i18n.Render(i18n.OSLang(), i18n.New("console.scene_ids_remove", "error", scenesWarn.Error())))
 		}
 		if reset {
 			fmt.Fprintln(os.Stdout, i18n.UI(i18n.OSLang())["credentials_reset"])
