@@ -83,7 +83,7 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 		}
 
 		// 未指定・不一致の間は、3ページに関わる API を断る（第4.5節。設定の API は serveSettings の中で決める）。
-		if refusedWhileCollectionLocked(r.Method, r.URL.Path) && collectionLockedState(b.Snapshot().OBS.CollectionState) {
+		if refusedWhileCollectionLocked(r.Method, r.URL.Path) && collectionLockedNow(b) {
 			writeCollectionLocked(w, lang)
 			return
 		}

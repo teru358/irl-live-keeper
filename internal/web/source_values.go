@@ -18,6 +18,10 @@ func serveSourceValues(w http.ResponseWriter, r *http.Request, b Backend, events
 		writeError(w, 400, lang, i18n.New("sources.invalid"))
 		return
 	}
+	if r.Method == http.MethodPost && collectionLockedNow(b) { // 本文を受け取り終えたあとにもう一度確かめる
+		writeCollectionLocked(w, lang)
+		return
+	}
 	now := time.Now()
 	snapshot := b.Snapshot()
 	req.Simulate = req.Simulate.Prune(snapshot)

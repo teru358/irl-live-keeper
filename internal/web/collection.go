@@ -23,6 +23,13 @@ func collectionLockedState(state string) bool {
 	return state == collectionUnset || state == collectionMismatch
 }
 
+// collectionLockedNow は、最新の Snapshot で、今 API を断る状態（未指定・不一致）かどうか。
+// 入口の検査（web.go）は本文を読む前の1回だけなので、本文を受け取り終えたあとの書き込みの直前に、
+// ソースの書き込みの各ハンドラがこの関数でもう一度確かめる（本文の送信が長いと、その間に状態が変わりうる）。
+func collectionLockedNow(b Backend) bool {
+	return collectionLockedState(b.Snapshot().OBS.CollectionState)
+}
+
 // writeCollectionLocked は専用の code（collection.locked）の断りを返す。画面はこの code を受けたら、
 // エラーを出さずにページが閉じたものとして扱う。
 func writeCollectionLocked(w http.ResponseWriter, lang i18n.Lang) {

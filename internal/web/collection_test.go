@@ -5,12 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/obs"
 	"github.com/teru358/irl-live-keeper/internal/settings"
+	"github.com/teru358/irl-live-keeper/internal/sources"
 )
 
 // SI-7: spec v1.04 第4.5節・第4.6節。コレクションの状態は core の Snapshot の collection_state で決める。
@@ -31,7 +34,25 @@ type collectionBackend struct {
 	switched    []string
 	listCalls   int
 	switchCalls int
+	sourceStore sources.Store
+	files       sources.FilesStore
 }
+
+// Snapshot と setState は、本文の送信の途中で状態を変える試験のために、同じ鍵で守る。
+func (b *collectionBackend) Snapshot() core.Snapshot {
+	b.cmu.Lock()
+	defer b.cmu.Unlock()
+	return b.snap
+}
+
+func (b *collectionBackend) setState(state string) {
+	b.cmu.Lock()
+	b.snap.OBS.CollectionState = state
+	b.cmu.Unlock()
+}
+
+func (b *collectionBackend) SourcesStore() *sources.Store          { return &b.sourceStore }
+func (b *collectionBackend) SourceFilesStore() *sources.FilesStore { return &b.files }
 
 func (b *collectionBackend) CollectionList() (obs.CollectionList, error) {
 	b.cmu.Lock()
@@ -50,7 +71,9 @@ func (b *collectionBackend) SwitchCollection(name string) (obs.CollectionSwitchR
 
 func collectionFixture(t *testing.T, state string) *collectionBackend {
 	t.Helper()
-	b := &collectionBackend{settingsTestBackend: settingsFixture(t)}
+	dir := t.TempDir()
+	b := &collectionBackend{settingsTestBackend: settingsFixture(t),
+		sourceStore: sources.Store{Path: filepath.Join(dir, "sources.yaml")}, files: sources.FilesStore{Dir: filepath.Join(dir, "source-files")}}
 	b.snap.OBS.CollectionState = state
 	b.store.OBSCollectionState = state
 	return b

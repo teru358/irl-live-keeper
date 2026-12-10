@@ -70,6 +70,11 @@ func serveSources(w http.ResponseWriter, r *http.Request, b Backend, e *Events, 
 	}
 	var res reply
 	err := provider.SourcesStore().Transaction(b.Snapshot(), func(list []sources.Source, loadErr error) ([]sources.Source, bool) {
+		// 本文を受け取り終えたあと、保存の直前にもう一度確かめる（入口の検査のあとに状態が変わりうる）。
+		if r.Method != "GET" && collectionLockedNow(b) {
+			res = errorReply(409, lang, i18n.New("collection.locked"))
+			return nil, false
+		}
 		if loadErr != nil {
 			if r.Method == "GET" {
 				res = reply{200, map[string]any{"sources": []sources.Source{}, "broken": map[string]any{}, "names": sourceNames(b), "default": sources.Default(), "error": i18n.Render(lang, i18n.New("sources.unreadable")), "code": "sources.unreadable"}}

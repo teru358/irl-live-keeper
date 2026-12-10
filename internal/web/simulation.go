@@ -93,6 +93,11 @@ func serveSimulation(w http.ResponseWriter, r *http.Request, b Backend, e *Event
 				return true
 			}
 		}
+		// 本文を受け取り終えたあと、状態を変える直前にもう一度確かめる（PUT・DELETE。alive は通す）。
+		if path == "/api/sources/test-obs" && collectionLockedNow(b) {
+			writeCollectionLocked(w, lang)
+			return true
+		}
 		e.updateMu.Lock()
 		e.mu.Lock()
 		if r.Method == "PUT" && b.Snapshot().OBS.Streaming {
