@@ -189,6 +189,8 @@ type OBSConnected struct {
 	CollectionGate CollectionGate
 	// Legacy は古い OBS（obs-websocket 5.4.0 未満）につながっている印。core の状態判定用で、Machine は門を判定しない。
 	Legacy bool
+	// SceneBindings は設定のシーンの名前の結び付きの全量。nil は渡さない（前のを保つ）、空の値は全部消して置き換える（SI-15）。
+	SceneBindings *SceneBindings
 }
 
 // OBSDisconnected は OBS との切断。
@@ -212,6 +214,8 @@ type SceneMapChanged struct {
 	Map *scenemap.Map
 	// CollectionGate は core が添える門の値。地図が同じでも、門の値が変わるなら処理する。
 	CollectionGate CollectionGate
+	// SceneBindings は設定のシーンの名前の結び付きの全量（nil は渡さない、空の値は全部消して置き換える）。地図が同じでも、内容が変われば処理する。
+	SceneBindings *SceneBindings
 }
 
 // ItemEnabledChanged はシーン項目の表示・非表示の変化（SceneItemEnableStateChanged）。
@@ -257,6 +261,18 @@ type ScenesConfigured struct {
 	SceneFallbacks []FallbackRow
 	// CollectionGate は core が添える門の値。設定が同じでも、門の値が変わるなら処理する（sameConfig の比べには入れない）。
 	CollectionGate CollectionGate
+	// SceneBindings は設定のシーンの名前の結び付きの全量（nil は渡さない、空の値は全部消して置き換える）。
+	// 名前の違いは、これで引いた UUID で比べる（SI-15）。
+	SceneBindings *SceneBindings
+}
+
+// SceneBindings は設定のシーンの名前 → OBS のシーンの UUID の結び付きと、名前で引いてはいけない名前。
+// core が記録から決めて渡す（internal/sceneids の型は import しない）。受けるたびに全量で置き換え、Machine は複製を所有する。
+type SceneBindings struct {
+	// Bindings は設定の名前 → UUID（全量）。
+	Bindings map[string]string
+	// Unresolvable は引けない名前の集合（全量）。Bindings と名前の検索の両方より優先する。
+	Unresolvable map[string]struct{}
 }
 
 // Studio Mode のときの hide のカメラの扱い（obs.studio_mode_hide）。
@@ -769,6 +785,9 @@ type state struct {
 	ConfigEpoch  int
 	// Fallbacks は設定の scene_fallbacks（名前のまま）。解決結果は地図から必要なときに計算する。
 	Fallbacks []FallbackRow
+
+	// SceneBindings は core から受けた結び付きの写し（所有する複製）。切断でも捨てない。初期値は空。
+	SceneBindings SceneBindings
 
 	// StandbyUUID と StartSceneUUID は、設定の名前を今の地図で引いた UUID。引けなければ空。
 	StandbyUUID    string

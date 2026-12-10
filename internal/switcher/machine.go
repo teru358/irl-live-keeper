@@ -369,46 +369,44 @@ func (m *Machine) recordError(at time.Time, msg i18n.Msg) {
 	m.st.LastError = &ErrorInfo{At: at, Msg: i18n.Render(i18n.JA, msg), Localized: msg}
 }
 
-// sameConfig は e が今の設定と同じ内容かを返す。Cameras は順序つきで比べる（順の変更は設定の変更）。
-func (m *Machine) sameConfig(e ScenesConfigured) bool {
+// configRefs は設定の名前を表で引いた比較の材料。旧設定は、表を置き換える前に旧い表で引いて値として持つ。
+type configRefs struct {
+	Standby sceneRef
+	Start   *sceneRef // 開始時のシーンが無効（nil）なら nil
+	Pairs   []refPair
+}
+
+func refsOf(standby string, start *string, rows []FallbackRow, b SceneBindings) configRefs {
+	r := configRefs{Standby: refOf(standby, b), Pairs: fallbackRefs(rows, b)}
+	if start != nil {
+		sr := refOf(*start, b)
+		r.Start = &sr
+	}
+	return r
+}
+
+// compareConfig は新しい設定 e が今の設定と同じ意味かを返す（I= / I≠、spec 第5.4節）。old は旧い表で引いた旧設定の材料。
+// 新しい名前は、取り込み済みの新しい表（m.st.SceneBindings）で引く。地図・Resolve の結果は使わない（切断中も比べられるように）。
+// standbyChanged は待機が別のシーンになったか（名前だけの違いは含まない）。
+//   - 名前1つ: 両側で UUID が分かれば UUID の一致、どちらかが分からなければ名前の一致。
+//   - 開始時のシーン: 無効（nil）か有効かが一致し、両方有効なら上の比べ。
+//   - 待機先の一覧: 行の順を見ない一対一の対応（未知の端点だけ名前で比べる）。
+//   - そのほかは今までどおり（初回の設定は必ず非同値、auto の ON/OFF、Studio Mode の扱い、カメラの内容と順）。
+func (m *Machine) compareConfig(e ScenesConfigured, old configRefs) (same, standbyChanged bool) {
 	s := &m.st
-	if s.ConfigEpoch == 0 || e.Standby != s.Standby || e.AutoEnabled != s.AutoEnabled {
-		return false
+	nb := s.SceneBindings
+	nw := refsOf(e.Standby, e.StartScene, e.SceneFallbacks, nb)
+	standbyChanged = !sameRef(old.Standby, nw.Standby)
+	if s.ConfigEpoch == 0 || standbyChanged || e.AutoEnabled != s.AutoEnabled {
+		return false, standbyChanged
 	}
-	if (e.StartScene == nil) != (s.StartScene == nil) || (e.StartScene != nil && *e.StartScene != *s.StartScene) {
-		return false
+	if (old.Start == nil) != (nw.Start == nil) || (old.Start != nil && !sameRef(*old.Start, *nw.Start)) {
+		return false, standbyChanged
 	}
-	if studioHideOf(e) != s.StudioModeHide {
-		return false
+	if studioHideOf(e) != s.StudioModeHide || !slices.Equal(e.Cameras, s.Cameras) {
+		return false, standbyChanged
 	}
-	if !slices.Equal(e.Cameras, s.Cameras) {
-		return false
-	}
-	return sameFallbacks(e.SceneFallbacks, s.Fallbacks)
-}
-
-// normFallbacks は scene → fallback の対応（同じ scene は先の行）。行の並べ替えは同値にするための正規形。
-func normFallbacks(rows []FallbackRow) map[string]string {
-	out := make(map[string]string, len(rows))
-	for _, r := range rows {
-		if _, dup := out[r.Scene]; !dup {
-			out[r.Scene] = r.Fallback
-		}
-	}
-	return out
-}
-
-func sameFallbacks(a, b []FallbackRow) bool {
-	na, nb := normFallbacks(a), normFallbacks(b)
-	if len(na) != len(nb) {
-		return false
-	}
-	for k, v := range na {
-		if w, ok := nb[k]; !ok || w != v {
-			return false
-		}
-	}
-	return true
+	return sameRefPairs(old.Pairs, nw.Pairs), standbyChanged
 }
 
 func studioHideOf(e ScenesConfigured) string {
@@ -420,18 +418,29 @@ func studioHideOf(e ScenesConfigured) string {
 
 // onConfigured はシーンとカメラの設定を差し替える。期待と未完了のバッチはそのまま残す
 // （未完了のシーン切替のバッチは、設定の世代が進むので承認で却下される）。
+// 順（SB-INV-02）: 旧設定を旧い表で引いた比べの材料を確保 → 新しい結び付きを取り込む → 新しい名前を新しい表で引いて比べる →
+// 名前を全部取り込む → 門の手続き（早戻りより前）→ 入口固有の整理・判断。
+// 名前の違いは UUID で比べる。同じ意味（I=）なら世代を進めず、待機の持ち主も名前の違いでは消さない。
 func (m *Machine) onConfigured(e ScenesConfigured) []Batch {
 	s := &m.st
-	same := m.sameConfig(e)
+	old := refsOf(s.Standby, s.StartScene, s.Fallbacks, s.SceneBindings)
+	bindingsChanged := m.applySceneBindings(e.SceneBindings)
+	same, standbyChanged := m.compareConfig(e, old)
 	if same {
-		// 行の並べ替えだけ: 世代は進めないが、並びは新しい設定のものに差し替える（status の警告の行番号を設定に合わせる）。
-		m.st.Fallbacks = slices.Clone(e.SceneFallbacks)
+		// 名前だけの違い（改名・行の並べ替え）。世代は進めないが、待機・開始時のシーン・待機先の名前と並びを新しい設定に差し替える。
+		namesChanged := e.Standby != s.Standby || (e.StartScene != nil && s.StartScene != nil && *e.StartScene != *s.StartScene)
+		s.Standby = e.Standby
+		s.StartScene = copyString(e.StartScene)
+		s.Fallbacks = slices.Clone(e.SceneFallbacks)
 		if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed { // sameConfig の早戻りより前に通す入口
 			return out
 		}
-		return nil
+		if !bindingsChanged && !namesChanged {
+			return nil
+		}
+		m.refine()
+		return m.jb(e.At)
 	}
-	renamed := e.Standby != s.Standby
 	s.StudioModeHide = studioHideOf(e)
 	s.Standby = e.Standby
 	s.Cameras = slices.Clone(e.Cameras)
@@ -469,8 +478,8 @@ func (m *Machine) onConfigured(e ScenesConfigured) []Batch {
 	}
 	switch {
 	case s.StandbyOwner == OwnerNone:
-	case renamed:
-		m.clearOwner() // 旧い設定の世代の期待は、到着しても作用しない（世代で無効）
+	case standbyChanged:
+		m.clearOwner() // 待機が別のシーンになった。旧い設定の世代の期待は、到着しても作用しない（世代で無効）
 	case s.StandbyOwner == OwnerAuto && !s.AutoEnabled:
 		m.clearOwner()
 	}
@@ -646,15 +655,22 @@ func (m *Machine) onMapChanged(e SceneMapChanged) []Batch {
 	if !s.Connected || e.Map == nil {
 		return nil
 	}
+	// 結び付きは、地図の差し替え・同値の早戻りより先に取り込む（SB-INV-02）。
+	bindingsChanged := m.applySceneBindings(e.SceneBindings)
 	// 構造の照合は、地図の同値判定だけで省略せず、未照合の記録がある場合を考える（H-02）。
 	// 門が変わるときは、地図が同じでも処理する（表 §2）。
 	same := sameMap(s.Map, e.Map) && !(len(s.Retained) > 0 && !mapIsEmpty(e.Map))
-	if same && !m.gateChanges(e.CollectionGate) {
+	if same && !bindingsChanged && !m.gateChanges(e.CollectionGate) {
 		return nil
 	}
 	s.Map = copyMap(e.Map)
 	if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed { // sameMap の早戻りより前に通す入口
 		return out
+	}
+	if same {
+		// 地図は同じで結び付きだけが変わった。構造は変わらないので、整える→判断だけ行う（resplit・reconcile は通さない）。
+		m.refine()
+		return m.jb(e.At)
 	}
 	m.resplit()
 	m.reconcile(e.At)
@@ -668,6 +684,7 @@ func (m *Machine) onConnected(e OBSConnected) []Batch {
 	s := &m.st
 	sceneDiffers := e.SceneUUID != s.PrevConnScene
 	streamDiffers := e.Streaming != s.PrevConnStreaming
+	m.applySceneBindings(e.SceneBindings) // 旧い設定の比較材料はないので、地図・状態の取り込みより先に新しい表を持つ（SB-INV-02）
 	mp := copyMap(e.Map)
 	if mp == nil {
 		mp = copyMap(&scenemap.Map{})
@@ -1053,7 +1070,7 @@ func (m *Machine) decide() (autoDecision, bool) {
 
 // resolved は設定の名前を今の地図で引き直した結果。
 func (m *Machine) resolved() Resolved {
-	return ResolveFallbacks(m.st.Map, m.st.Standby, m.st.Fallbacks)
+	return ResolveFallbacks(m.st.Map, m.st.Standby, m.st.Fallbacks, m.st.SceneBindings)
 }
 
 // judge は自動切替の判定。要るときで、同じ Purpose の未完了のバッチも切替先への期待もなく、同じ候補の前回の送出から

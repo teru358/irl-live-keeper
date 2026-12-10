@@ -45,27 +45,16 @@ func (r Resolved) NextOf(uuid string) string {
 	return r.Standby
 }
 
-// ResolveFallbacks は、設定の名前を今の地図で引き直す（地図が変わるたびに全行を呼ぶ）。
-// 同名が複数あれば UUID の辞書順で先のもの。名前の前後の空白は trim しない。
+// ResolveFallbacks は、設定の名前を今の地図と結び付き b で引き直す（地図や結び付きが変わるたびに全行を呼ぶ）。
+// 引く順は resolveScene（引けない名前、結び付き、名前の検索）。同名が複数あれば UUID の辞書順で先のもの。名前の前後の空白は trim しない。
 // scene が引けない行は適用元がなく、待機シーンを元にした行は使わない（待機は終端）。設定の行そのものは変えない。
-func ResolveFallbacks(m *scenemap.Map, standbyName string, rows []FallbackRow) Resolved {
+func ResolveFallbacks(m *scenemap.Map, standbyName string, rows []FallbackRow, b SceneBindings) Resolved {
 	r := Resolved{Next: map[string]string{}}
 	if m == nil {
 		return r
 	}
 	r.Known = true
-	byName := func(name string) string {
-		found := ""
-		if name == "" {
-			return ""
-		}
-		for uuid, c := range m.Scenes {
-			if c.Name == name && (found == "" || uuid < found) {
-				found = uuid
-			}
-		}
-		return found
-	}
+	byName := func(name string) string { return resolveScene(m, name, b) }
 	r.Standby = byName(standbyName)
 	seen := map[string]bool{} // 設定の scene 名。名前解決の成否と無関係に、先の行が優先
 	for i, row := range rows {

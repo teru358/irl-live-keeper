@@ -63,7 +63,7 @@ func TestFBNM名前の解決(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := ResolveFallbacks(tc.m, "Standby", tc.rows)
+			got := ResolveFallbacks(tc.m, "Standby", tc.rows, SceneBindings{})
 			if got.Known != tc.want.known || got.Standby != tc.want.standby {
 				t.Fatalf("known/standby = %v/%q, want %v/%q", got.Known, got.Standby, tc.want.known, tc.want.standby)
 			}
@@ -89,7 +89,7 @@ func TestFBNM名前の解決(t *testing.T) {
 
 func TestFBNM同名が複数あればUUIDの辞書順で先(t *testing.T) {
 	m := nmMap(map[string]string{"A": "シーン1", "D9": "シーン2", "D1": "シーン2", "S": "Standby"})
-	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "シーン2"}})
+	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "シーン2"}}, SceneBindings{})
 	if r.Next["A"] != "D1" {
 		t.Fatalf("Next = %v", r.Next)
 	}
@@ -98,13 +98,13 @@ func TestFBNM同名が複数あればUUIDの辞書順で先(t *testing.T) {
 func TestFBNM重複したscene行は先の行が優先(t *testing.T) {
 	m := nmMap(map[string]string{"A": "シーン1", "D": "シーン2", "S": "Standby"})
 	// 先の行だけ未解決: 後の行は使わず、共通の逃がし先へ
-	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "Missing"}, {Scene: "シーン1", Fallback: "シーン2"}})
+	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "Missing"}, {Scene: "シーン1", Fallback: "シーン2"}}, SceneBindings{})
 	if len(r.Next) != 0 || r.NextOf("A") != "S" {
 		t.Fatalf("先の行だけ未解決: Next=%v", r.Next)
 	}
 	// 両方解決済み: 先の行
 	m.Scenes["E"] = scenemap.Container{Name: "シーン3"}
-	r = ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "シーン3"}, {Scene: "シーン1", Fallback: "シーン2"}})
+	r = ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "シーン1", Fallback: "シーン3"}, {Scene: "シーン1", Fallback: "シーン2"}}, SceneBindings{})
 	if r.Next["A"] != "E" || len(r.Next) != 1 {
 		t.Fatalf("両方解決: Next=%v", r.Next)
 	}
@@ -112,7 +112,7 @@ func TestFBNM重複したscene行は先の行が優先(t *testing.T) {
 
 func TestFBNM待機シーンを元にした行は使わない(t *testing.T) {
 	m := nmMap(map[string]string{"A": "シーン1", "S": "Standby"})
-	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "Standby", Fallback: "シーン1"}})
+	r := ResolveFallbacks(m, "Standby", []FallbackRow{{Scene: "Standby", Fallback: "シーン1"}}, SceneBindings{})
 	if len(r.Next) != 0 {
 		t.Fatalf("Next = %v", r.Next)
 	}
@@ -521,7 +521,7 @@ func TestFBSpec設定変更で履歴と列が重なる例(t *testing.T) {
 // それを待機シーンに解決しない。手動の待機は ReasonStandbyNotFound（OBS に待機シーンがないときと同じ）。
 func TestStandbyEmptyNameResolvesToNothing(t *testing.T) {
 	m := nmMap(map[string]string{"A": "シーン1", "E": ""})
-	r := ResolveFallbacks(m, "", []FallbackRow{{Scene: "シーン1", Fallback: "E"}})
+	r := ResolveFallbacks(m, "", []FallbackRow{{Scene: "シーン1", Fallback: "E"}}, SceneBindings{})
 	if r.Standby != "" {
 		t.Fatalf("空の名前を待機シーンに解決した: %q", r.Standby)
 	}

@@ -91,20 +91,9 @@ func (m *Machine) calcMap() scenemap.Map {
 	return c
 }
 
-// resolve は設定のシーン名を今の地図で引いた UUID を返す。引けなければ空。
-// 同じ名前が複数あれば UUID の辞書順で先のもの。
+// resolve は設定のシーン名を今の地図と結び付きで引いた UUID を返す。引けなければ空。引く順は resolveScene。
 func (m *Machine) resolve(name string) string {
-	s := &m.st
-	if s.Map == nil || name == "" {
-		return ""
-	}
-	found := ""
-	for uuid, c := range s.Map.Scenes {
-		if c.Name == name && (found == "" || uuid < found) {
-			found = uuid
-		}
-	}
-	return found
+	return resolveScene(m.st.Map, name, m.st.SceneBindings)
 }
 
 // sceneLabel はログや LastError に使うシーンの表示。今の地図の名前があればそれ、なければ UUID。
