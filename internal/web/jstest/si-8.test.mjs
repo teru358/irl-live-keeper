@@ -287,6 +287,57 @@ test('discard: a preview that was asked before the close opens no window and kee
  assert.equal(a.store.get().busy,false);
  assert.deepEqual(a.writes(),[]);
 });
+test('discard: a save that was sent before the close does not touch the draft of the reopened page, and says nothing, when its answer comes',async()=>{
+ const slow=deferred();
+ const a=settingsApp({settings:(body,method)=>method==='PUT'?slow.promise:Promise.resolve(settingsData())});
+ const calls={done:[],after:[],events:[]};
+ // the same session as settingsApp, with the callbacks that the answer would call counted
+ const session=createSettingsSession({page:'cameras',t:tja,request:(path,body,method)=>{a.sent.push({path,method:method||(body===undefined?'GET':'POST')});return method==='PUT'?slow.promise:Promise.resolve(path==='settings'?settingsData():{fields:[{path:'switch.fail_kbps'}],apply:'immediate'});},get:a.store.get,update:a.store.update,dialog:{close(){}},showConfirm:()=>{},specOf:()=>({title:'',lines:[]}),failure:()=>{},done:text=>calls.done.push(text),afterSave:()=>calls.after.push(1),dispatch:(name)=>calls.events.push(name)});
+ await session.load();
+ a.edit(900);
+ await session.preview('save',undefined,null);
+ await wait();
+ const accepting=session.accept();
+ await wait();
+ assert.equal(a.sent.filter(x=>x.method==='PUT').length,1,'the save is on its way');
+ // the gate closes the page, the page is opened again and edited
+ await session.discard();
+ assert.equal(dirty(a.store.get()),false);
+ a.edit(777);
+ assert.equal(a.store.get().values.switch.fail_kbps,777);
+ const readsBefore=a.sent.filter(x=>x.path==='settings'&&x.method==='GET').length;
+ // the old answer comes
+ slow.resolve({ok:true,apply:'immediate'});
+ await accepting;
+ await wait();
+ assert.equal(a.store.get().values.switch.fail_kbps,777,'the new draft stays');
+ assert.equal(dirty(a.store.get()),true);
+ assert.equal(a.store.get().notice,'','no notice of the old save');
+ assert.deepEqual(calls,{done:[],after:[],events:[]},'no callback of the old save');
+ assert.equal(a.sent.filter(x=>x.path==='settings'&&x.method==='GET').length,readsBefore,'no read after the old save');
+ assert.equal(a.store.get().busy,false);
+});
+test('discard: the close during the read that follows a save stops the notice and the callbacks that come after it',async()=>{
+ const late=deferred();
+ let reads=0;
+ const a=settingsApp({settings:(body,method)=>{if(method==='PUT')return Promise.resolve({ok:true,apply:'immediate'});reads++;return reads===2?late.promise:Promise.resolve(settingsData());}});
+ const calls=[];
+ const session=createSettingsSession({page:'cameras',t:tja,request:(path,body,method)=>{a.sent.push({path,method:method||(body===undefined?'GET':'POST')});if(path==='settings'&&method==='PUT')return Promise.resolve({ok:true,apply:'immediate'});if(path==='settings'){reads++;return reads===2?late.promise:Promise.resolve(settingsData());}return Promise.resolve({fields:[{path:'switch.fail_kbps'}],apply:'immediate'});},get:a.store.get,update:a.store.update,dialog:{close(){}},showConfirm:()=>{},specOf:()=>({title:'',lines:[]}),failure:()=>{},done:text=>calls.push('done'),afterSave:()=>calls.push('after')});
+ await session.load();
+ a.edit(900);
+ await session.preview('save',undefined,null);
+ await wait();
+ const accepting=session.accept();
+ await wait();
+ // the read after the save (the 2nd read) is waiting: the page is closed now
+ await session.discard();
+ late.resolve(settingsData());
+ await accepting;
+ await wait();
+ assert.deepEqual(calls,[],'no callback');
+ assert.notEqual(a.store.get().notice,tja('settings_applied'));
+});
+
 test('discard: a window that is open when the page is closed is closed, and 「はい」 after the state is 一致 again sends nothing',async()=>{
  const a=settingsApp();
  await a.session.load();

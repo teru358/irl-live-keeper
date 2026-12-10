@@ -46,15 +46,23 @@ export function createSettingsSession({page,t,request,get,update,dialog,showConf
  async function accept(){
   // A window of an old epoch (the page was closed meanwhile) sends nothing.
   if(get().busy||shownIn!==epoch||!get().payload)return;
+  const mine=epoch,fresh=()=>mine===epoch;
   lock(true);
   const s=get();
   try{
    const payload={...s.payload,update_obs_input:s.updateOBS};
    const result=await request(s.action==='restart'?'restart':s.action==='save'?'settings':'settings/'+s.action,s.action==='restart'?{}:payload,s.action==='save'?'PUT':'POST');
-   await finishAccept({action:s.action,result,values:s.values,preview:s.preview,updateOBS:s.updateOBS,t,update,page,load,closeDialog,done,dispatch,go});
-   if(s.action==='save')afterSave();
-  }catch(e){closeDialog();failure(e,s.action!=='restart');}
-  finally{lock(false);}
+   // The page may have been closed (and opened again) while the answer was on its way: what the answer would do to the screen is not done for an old epoch.
+   // The restart itself is real, so the notice of it and the move to the new address stay.
+   await finishAccept({action:s.action,result,values:s.values,preview:s.preview,updateOBS:s.updateOBS,t,page,go,
+    update:fn=>{if(fresh())update(fn);},
+    closeDialog:()=>{if(fresh())closeDialog();},
+    load:()=>fresh()?load():false,
+    dispatch:(name,detail)=>{if(fresh()||name==='keeper-restarting')dispatch(name,detail);},
+    done:text=>{if(fresh())done(text);}});
+   if(s.action==='save'&&fresh())afterSave();
+  }catch(e){if(fresh()){closeDialog();failure(e,s.action!=='restart');}}
+  finally{if(fresh())lock(false);}
  }
  // The gate closed this page: the window of the save is closed, the draft is thrown away before anything is asked, and the settings are read again (a failed read leaves the page unread).
  function discard(){
