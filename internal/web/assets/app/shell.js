@@ -5,18 +5,21 @@ import {passwordEye} from './eye.js';
 import {icon} from './icons.js';
 import {setupProblem,typed} from './login-state.js';
 import {pageFromHash,panelSelector,createRouter,createMenu,focusHeading,menuLabel} from './navigation.js';
+import {createGate,pageLocked,navReason} from './collection-gate.js';
 export function mountShell(boot,{lang,t},request){
 const saved=k=>{try{return localStorage.getItem(k);}catch(_){return null;}};
 const desktop=matchMedia('(min-width:900px)');
 const initialPage=pageFromHash(location.hash);
-const store=createStore({menu:false,drafts:{},page:initialPage,theme:saved('theme')||'system',tab:saved('tab')||'line',desktop:desktop.matches,password:'',confirmation:'',visible:{},error:''});
+const store=createStore({menu:false,drafts:{},page:initialPage,collection:null,theme:saved('theme')||'system',tab:saved('tab')||'line',desktop:desktop.matches,password:'',confirmation:'',visible:{},error:''});
 const change=fn=>store.update(fn);
 function preference(key,value){try{localStorage.setItem(key,value);}catch(_){}change(s=>{s[key]=value;});}
 // The page is in the URL (#cameras ...). A move by the person pushes a history entry; Back, forward and an edited hash come back through the router, which asks
 // keeper-before-page first (the sources page with a draft vetoes it, asks, and moves again with keeper-navigate). After the move the heading of the page takes the focus.
 let focusPage='';
-const router=createRouter({win:window,current:()=>store.get().page,before:page=>window.dispatchEvent(new CustomEvent('keeper-before-page',{detail:page,cancelable:true})),show:page=>{change(s=>{s.page=page;s.menu=false;});focusPage=page;window.dispatchEvent(new CustomEvent('keeper-page',{detail:page}));}});
+const router=createRouter({win:window,current:()=>store.get().page,before:page=>{if(pageLocked(page,store.get().collection))return false;return window.dispatchEvent(new CustomEvent('keeper-before-page',{detail:page,cancelable:true}));},show:page=>{change(s=>{s.page=page;s.menu=false;});focusPage=page;window.dispatchEvent(new CustomEvent('keeper-page',{detail:page}));}});
 function navigate(page){router.go(page);}
+// The gate of the scene collection (collection-gate.js): while it is shut the three pages are grey, and a page that is open is closed (the status page is shown without asking).
+createGate({win:window,getPage:()=>store.get().page,moveToStatus:()=>{router.go('status',{force:true});setTimeout(()=>window.scrollTo(0,0),0);},onChange:snap=>change(s=>{s.collection=snap;})});
 // The pages load their data on keeper-page, so the page of the first URL is announced when all of them are mounted (main.js calls start).
 function start(){if(!boot.login&&store.get().page!=='status')window.dispatchEvent(new CustomEvent('keeper-page',{detail:store.get().page}));}
 // The phone menu is a window (navigation.js): the elements exist after the first draw.
@@ -30,8 +33,11 @@ function openPhone(){window.dispatchEvent(new Event('keeper-phone'));}
 const eye=key=>passwordEye({label:t(store.get().visible[key]?'sender_hide':'sender_show'),pressed:store.get().visible[key],toggle:()=>change(s=>{s.visible[key]=!s.visible[key];})});
 // The pages of the menu, in this order (spec v0.52): status, cameras, scene switching, sources, settings. A page that keeps a draft says 「未保存」.
 function navItems(s){
- const draftPage=(page,label,iconName)=>html`<button type="button" data-page=${page} aria-current=${s.page===page?"page":nothing} @click=${()=>navigate(page)} aria-label=${s.drafts[page]?t("settings_unsaved_aria").replace("{page}",()=>t(label)):nothing}>${icon(iconName,"ni")}${t(label)}${s.drafts[page]?html`<small class="unsaved-mark" aria-hidden="true" title=${t("settings_unsaved")}></small>`:''}</button>`;
- return html`<button type="button" data-page="status" aria-current=${s.page==="status"?"page":nothing} @click=${()=>navigate("status")}>${icon("status","ni")}${t("status")}</button>${draftPage("cameras","settings_cameras","cameras")}${draftPage("switching","settings_switching","switching")}<button type="button" data-page="sources" aria-current=${s.page==="sources"?"page":nothing} @click=${()=>navigate("sources")}>${icon("sources","ni")}${t("sources")}</button>${draftPage("settings","settings","settings")}`;
+ const reason=navReason(s.collection,t);
+ // A page that is grey stays in the menu, is not pressable (aria-disabled, the move is refused by the router) and has the reason beside it.
+ const draftPage=(page,label,iconName)=>{const locked=pageLocked(page,s.collection);return html`<button type="button" data-page=${page} class=${locked?'nav-locked':nothing} aria-disabled=${locked?'true':nothing} title=${locked?reason:nothing} aria-current=${s.page===page?"page":nothing} @click=${()=>navigate(page)} aria-label=${s.drafts[page]?t("settings_unsaved_aria").replace("{page}",()=>t(label)):nothing}>${icon(iconName,"ni")}${t(label)}${s.drafts[page]?html`<small class="unsaved-mark" aria-hidden="true" title=${t("settings_unsaved")}></small>`:''}</button>`;};
+ const sourcesLocked=pageLocked("sources",s.collection);
+ return html`<button type="button" data-page="status" aria-current=${s.page==="status"?"page":nothing} @click=${()=>navigate("status")}>${icon("status","ni")}${t("status")}</button>${draftPage("cameras","settings_cameras","cameras")}${draftPage("switching","settings_switching","switching")}<button type="button" data-page="sources" class=${sourcesLocked?'nav-locked':nothing} aria-disabled=${sourcesLocked?'true':nothing} title=${sourcesLocked?reason:nothing} aria-current=${s.page==="sources"?"page":nothing} @click=${()=>navigate("sources")}>${icon("sources","ni")}${t("sources")}</button>${draftPage("settings","settings","settings")}${reason?html`<p class="nav-reason">${reason}</p>`:''}`;
 }
 function draw(s){document.documentElement.lang=lang;document.title=t('title');if(['light','dark'].includes(s.theme))document.documentElement.dataset.theme=s.theme;else delete document.documentElement.dataset.theme;document.body.dataset.tab=s.tab;document.body.dataset.page=s.page;
 render(html`<header class="top"><h1 data-ui="title">${t("title")}</h1><span id="tally" ?hidden=${boot.login} class="tally off"></span><button class="menu-btn" aria-expanded=${String(s.menu)} @click=${()=>change(x=>{x.menu=!x.menu;})} aria-controls="sheet" data-ui="menu">${menuLabel(t,s.menu)}</button><div id="desktop-prefs" class="prefs"></div></header>

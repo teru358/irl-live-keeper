@@ -130,7 +130,7 @@ test('the release notice of the OBS test stays only while streaming, and does no
 });
 
 test('a notice goes when the same field is worked on again, or the page is left',()=>{
- const settings=read('settings.js');
+ const settings=read('settings.js')+read('settings-session.js');
  // an edit (and with it adding or removing a camera) clears "読み直しました。"
  assert.ok(/function set\(path,value\)\{update\(s=>\{clearNotice\(s\);/.test(settings));
  // reload, preview (save) start by clearing it
@@ -164,8 +164,8 @@ test('save with no change opens no window and says so; a change or another actio
  assert.deepEqual(s,{notice:'T:settings_no_changes',noticeNetwork:false});
  assert.equal(table.ja.settings_no_changes,'変更はありません。');assert.ok(table.en.settings_no_changes);
  // The check comes before the request to preview (both pages share settings.js).
- const settings=read('settings.js');
- const check=settings.indexOf('nothingToSave(action,store.get())'),request=settings.indexOf("request('settings/preview'");
+ const settings=read('settings.js')+read('settings-session.js');
+ const check=settings.indexOf('nothingToSave(action,get())'),request=settings.indexOf("request('settings/preview'");
  assert.ok(check>0&&request>check);
 });
 

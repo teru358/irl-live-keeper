@@ -160,7 +160,7 @@ test('the settings page: 管理ページ, OBS, MediaMTX, その他 (in this orde
 });
 test('the values that left the screen: no label, no help, no field, no draft; config.yaml keeps them',()=>{
  for(const lang of ['ja','en'])for(const key of ['setting_publish_host','setting_publish_host_help','setting_publish_rtmp_port','setting_publish_rtmp_port_help','setting_publish_srt_port','setting_publish_srt_port_help','settings_default_publish_host'])assert.ok(!(key in ui[lang]),lang+' '+key);
- const src=read('app/settings.js');
+ const src=read('app/settings.js')+read('app/settings-session.js');
  assert.ok(!src.includes('publish_host')&&!src.includes('publish_rtmp_port')&&!src.includes('ports.js'));
  assert.equal(fieldGroup('stream.publish_host',locations),'config');
  assert.equal(fieldGroup('stream.publish_srt_port',{}),'config');
@@ -255,7 +255,7 @@ test('the form of the first password has no validation of the browser, and the a
 test('after a save the focus goes to the heading of the page (the save button is gone), on all three pages',()=>{
  const src=read('app/settings.js');
  assert.match(src,/import \{focusHeading\} from '\.\/navigation\.js';/);
- assert.match(src,/if\(s\.action==='save'\)setTimeout\(\(\)=>focusHeading\(root\),50\);/);
+ assert.match(src,/afterSave:\(\)=>setTimeout\(\(\)=>focusHeading\(root\),50\)/);
  // the heading is the h2 of the panel of the page; it stays when the bar closes after 3 seconds
  assert.match(src,/<h2 id=\$\{page\+'-heading'\}>/);
  assert.match(read('app/navigation.js'),/heading\.setAttribute\('tabindex','-1'\);\s*heading\.focus\(\);/);

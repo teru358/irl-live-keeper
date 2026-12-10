@@ -111,3 +111,10 @@ export function restartSaveDone(s,status,t){
  s.noticeNetwork=false;
  return true;
 }
+// The draft is thrown away at once (SI-8, the gate of the scene collection closed the page): the values, the baseline, the window of the save and what it holds.
+// The page is unread until a read succeeds (data null: nothing is drawn, nothing is dirty, and opening the page reads it again).
+export function discardDraft(s){
+ s.data=null;s.values=null;s.baseline='';s.preview=null;s.payload=null;s.action='';s.usage=null;s.updateOBS=false;
+ s.removedCameraIDs=[];s.removedRows={};s.errors={};s.carryErrors=false;s.busy=false;s.applyNotice='';s.closingNotice='';
+ clearNotice(s);
+}

@@ -1,3 +1,4 @@
+import {isLockedError} from './collection-gate.js';
 // A text or number field of the source edit (S2-97). The wrong value of the display name is told right under the field it belongs to, and the
 // field says so (aria-invalid, aria-describedby), the way the login does. No DOM here: lit-html's html, live and nothing are handed in, so Node can run it.
 
@@ -8,6 +9,7 @@ export const fieldErrorID=key=>'source-'+key+'-error';
 // A failed save: a wrong display name goes to its field; anything else is the error of the edit.
 // Returns the field that has to take the focus ('' when there is none).
 export function saveFailed(state,error){
+ if(isLockedError(error))return '';
  const field=errorField(error.code);
  if(field)state.fieldErrors={...state.fieldErrors,[field]:error.message};
  else state.editorError=error.message;

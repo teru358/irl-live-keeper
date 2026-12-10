@@ -14,6 +14,7 @@ import {copyValue} from './clipboard.js';
 import {loadRules} from './rules.js';
 import {focusHeading} from './navigation.js';
 import {openStream} from './events.js';
+import {isLockedError} from './collection-gate.js';
 import {savePath,saveFinished,createFilesRefresher,layout,remember,dirty,previewRequest,sourceURL,valueText,conditionExamples,exampleInsertion,applyPreview,applySourceEvent,deleteTitle,clearEditor,visibleLayout,templateDiagnostics,applyCollection,openEditor,testAxes,cameraChoices,cameraTestModel,selectCamera,stopCameraTest,chooseCamera,setCameraKbps,pruneCameras,testInitial,testChoiceKey,simulateOf,testActive,testSignature,brokenError,sourceValueGroups,streamingChanged,testNoticeFor,obsSwitchState,previewRatio} from './sources-state.js';
 export function mountSources(t,request,lang){
  const root=document.querySelector('#sources-panel');
@@ -21,7 +22,8 @@ export function mountSources(t,request,lang){
  let storage;try{storage=window.localStorage;}catch(_){}
  const store=createStore({list:[],broken:{},diagnostics:[],names:[],defaults:null,draft:null,base:null,fresh:false,mobile:mobile.matches,layout:layout(storage),...testInitial(),texts:{},preview:null,files:[],notice:'',failNetwork:false,editorNotice:'',editorError:'',fieldErrors:{},previewError:'',warnings:[],testNotice:'',testReason:'',busy:false,streaming:false,test:false,active:false,valueGroups:[],valuesOpen:false,valuesError:'',settings:null,testCamera:''});
  const update=f=>store.update(f);let editor=null,editorHost=null,mounting=null,generation=0,previewVersion=0,timer,events,polling=false,valuesPolling=false,valuesVersion=0;
- const fail=e=>update(s=>{if(s.draft)s.editorError=e.message;else s.notice=e.message;s.failNetwork=!!e.network;});
+ // A refusal of the shut gate (collection.locked) is no error to write: the page is closed by the gate (collection-gate.js).
+ const fail=e=>{if(isLockedError(e))return;update(s=>{if(s.draft)s.editorError=e.message;else s.notice=e.message;s.failNetwork=!!e.network;});};
  const refreshFiles=createFilesRefresher({request,update,fail});
  const sim=s=>simulateOf(s);
  const frames=new WeakMap(), activeFrames=new Set();
@@ -194,6 +196,8 @@ export function mountSources(t,request,lang){
  store.subscribe(s=>{try{render(view(s),root);syncEditor(s);cleanupFrames();for(const host of root.querySelectorAll('[data-preview]')){const key=host.dataset.preview;if(s.draft){previewFrame(host,s.preview?.text||'',s.draft.name,s.draft.obs_width,s.draft.obs_height);}else {const src=s.list.find(x=>x.name===key);previewFrame(host,brokenError(s.broken,key)?'':s.texts[key],key,src.obs_width,src.obs_height);};}}catch(e){console.error(e);render(html`<p role="alert">${t('failed')}</p>`,root);cleanupFrames();}});
  // The page change is vetoed at once when the draft has changes; after 「はい」 the editor closes and the change is made again.
  window.addEventListener('keeper-before-page',e=>{if(e.detail==='sources')return;if(!draftChanged()){leaveEditor();return;}e.preventDefault();close().then(left=>{if(left)window.dispatchEvent(new CustomEvent('keeper-navigate',{detail:e.detail}));});});
+ // The gate of the scene collection closed this page: the draft goes without asking.
+ window.addEventListener('keeper-collection-closed',e=>{if(e.detail.from==='sources')leaveEditor();});
  window.addEventListener('beforeunload',e=>{const s=store.get();if(s.draft&&dirty(s.draft,s.base)){e.preventDefault();e.returnValue='';}});
  window.addEventListener('keeper-status',e=>{update(s=>streamingChanged(s,e.detail.obs.streaming));if(Array.isArray(e.detail.cameras))syncCameras(e.detail.cameras);});window.addEventListener('keeper-reconnected',()=>update(s=>{if(s.failNetwork){s.notice='';s.editorError='';s.failNetwork=false;}}));
  window.addEventListener('keeper-page',e=>{const active=e.detail==='sources';++valuesVersion;update(s=>{s.active=active;if(!active){s.notice='';s.editorNotice='';s.testNotice='';}});events?.();events=null;if(active){load();events=openStream(()=>{const source=new EventSource('/api/events?topics=sources&lang='+lang);source.addEventListener('sources',e=>{try{receive(JSON.parse(e.data));}catch(err){console.error(err);}});return source;},{probe:()=>request('status')});}});

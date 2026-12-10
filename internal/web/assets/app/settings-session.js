@@ -1,0 +1,75 @@
+// The reads and the save of one settings page, with a generation (epoch): when the gate of the scene collection closes the page, the draft and the window of the save
+// are thrown away and the epoch moves on, so an answer that was asked before (a read, a preview) is dropped when it arrives, and a 「はい」 of a window of the old
+// epoch sends nothing. No DOM: the window (dialog), showConfirm, the request and the store are handed in, so Node can run it with fakes.
+import {applyLoaded,nothingToSave,noChangesNotice,restartBlocked,restartDirtyNotice,finishAccept,discardDraft} from './settings-flow.js';
+import {removedCameraIDs,cameraUsage} from './settings-state.js';
+import {normalize} from './settings-pages.js';
+import {initFold} from './camera-fold.js';
+import {clearNotice} from './connection.js';
+
+export function createSettingsSession({page,t,request,get,update,dialog,showConfirm,specOf,failure,afterLoad=()=>{},closeDialog=()=>dialog.close(),done=()=>{},dispatch=()=>{},go=()=>{},afterSave=()=>{}}){
+ let epoch=0,shownIn=-1;
+ const lock=busy=>update(s=>{s.busy=busy;});
+ async function load(background=false){
+  const mine=epoch;
+  try{
+   const data=await request('settings');
+   let scenes=[];
+   if(get().obs)try{scenes=await request('obs/scenes');}catch(_){}
+   if(mine!==epoch)return false;
+   update(s=>{applyLoaded(s,{data,scenes,page,background,t,normalize});initFold(s);});
+   afterLoad();
+   return true;
+  }catch(e){if(mine===epoch&&!background)failure(e,false);return false;}
+ }
+ async function preview(action,payload,opener){
+  if(get().busy)return;
+  const mine=epoch;
+  lock(true);
+  try{
+   update(clearNotice);
+   if(!get().data&&!await load())return;
+   if(mine!==epoch)return;
+   if(nothingToSave(action,get())){update(s=>noChangesNotice(s,t));return;}
+   if(restartBlocked(action,get())){update(s=>restartDirtyNotice(s,t));return;}
+   const s=get();
+   payload=payload||{values:structuredClone(s.values),page,hash:s.data.page_hashes[page]};
+   const result=action==='restart'?{apply:'restart'}:action==='regenerate'?{apply:payload.target==='admin'?'immediate':'restart',obs_url_changes:payload.target==='read'}:await request('settings/preview',payload);
+   let usage=null;
+   if(mine===epoch&&removedCameraIDs(result).length){try{usage=cameraUsage(await request('sources'));}catch(_){usage=cameraUsage(null);}}
+   if(mine!==epoch)return;
+   update(x=>{x.action=action;x.payload=payload;x.preview=result;x.usage=usage;x.updateOBS=!!result.obs_url_changes;});
+   queueMicrotask(()=>{if(mine!==epoch)return;shownIn=mine;showConfirm(dialog,specOf(get()),opener);});
+  }catch(e){if(mine===epoch)failure(e,action!=='restart');}
+  finally{if(mine===epoch)lock(false);}
+ }
+ async function accept(){
+  // A window of an old epoch (the page was closed meanwhile) sends nothing.
+  if(get().busy||shownIn!==epoch||!get().payload)return;
+  const mine=epoch,fresh=()=>mine===epoch;
+  lock(true);
+  const s=get();
+  try{
+   const payload={...s.payload,update_obs_input:s.updateOBS};
+   const result=await request(s.action==='restart'?'restart':s.action==='save'?'settings':'settings/'+s.action,s.action==='restart'?{}:payload,s.action==='save'?'PUT':'POST');
+   // The page may have been closed (and opened again) while the answer was on its way: what the answer would do to the screen is not done for an old epoch.
+   // The restart itself is real, so the notice of it and the move to the new address stay.
+   await finishAccept({action:s.action,result,values:s.values,preview:s.preview,updateOBS:s.updateOBS,t,page,go,
+    update:fn=>{if(fresh())update(fn);},
+    closeDialog:()=>{if(fresh())closeDialog();},
+    load:()=>fresh()?load():false,
+    dispatch:(name,detail)=>{if(fresh()||name==='keeper-restarting')dispatch(name,detail);},
+    done:text=>{if(fresh())done(text);}});
+   if(s.action==='save'&&fresh())afterSave();
+  }catch(e){if(fresh()){closeDialog();failure(e,s.action!=='restart');}}
+  finally{if(fresh())lock(false);}
+ }
+ // The gate closed this page: the window of the save is closed, the draft is thrown away before anything is asked, and the settings are read again (a failed read leaves the page unread).
+ function discard(){
+  epoch++;shownIn=-1;
+  closeDialog();
+  update(discardDraft);
+  return load();
+ }
+ return {load,preview,accept,discard,get epoch(){return epoch;}};
+}

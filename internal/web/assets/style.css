@@ -579,6 +579,18 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .obs-guide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0 0 var(--s4); padding: var(--s3) var(--s4); border-left: 4px solid var(--low); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--surface); }
 .obs-guide p { flex: 1 1 18em; margin: 0; }
 .obs-guide .btn { flex: none; }
+/* SI-8 (scene-identity spec v1.04, 4.4-4.6 and 7): the notice of the scene collection on top of the status page, the grey pages of the menu, the two steps of the first guide */
+.obs-guide.collection-notice { display: grid; gap: var(--s3); align-items: start; }
+.obs-guide.collection-notice p { margin: 0; }
+.obs-guide.collection-notice.strong { border-left-width: 10px; }
+.obs-guide.collection-notice.strong .collection-notice-text { font-weight: 700; font-size: var(--fs-4); }
+.collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.collection-actions select { min-height: var(--h-tap); max-width: 100%; }
+.collection-actions .btn { min-width: 0; text-align: left; }
+.collection-closed { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
+.nav-locked, #menu button.nav-locked, .sheet-nav button.nav-locked { color: var(--muted); cursor: not-allowed; }
+.nav-locked .ni { opacity: .6; }
+.nav-reason { margin: var(--s2) var(--s3) 0; font-size: var(--fs-2); color: var(--muted); white-space: normal; }
 .btn-text { min-height: var(--h-tap); padding: 0 var(--s1); border: 0; background: transparent; color: var(--muted); font-size: var(--fs-2); text-decoration: underline; }
 .btn-text:disabled { opacity: .5; }
 .sheet-nav button small.unsaved-mark, #menu button small.unsaved-mark { position: absolute; right: var(--s3); top: 50%; width: 10px; height: 10px; margin: -5px 0 0; padding: 0; border-radius: var(--r-pill); background: var(--low); }
