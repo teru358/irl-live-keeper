@@ -1,7 +1,7 @@
 # チケット一覧
 
 自動生成: `ticket.py index` (tickets skill)。手で編集しない。
-未完了: 14 件。完了分は closed/。
+未完了: 15 件。完了分は closed/。
 
 ## 裁定待ち (1)
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | [status-warning-heading-empty](open/status-warning-heading-empty.md) | 低 | 2026-11-28 | 「状態」の「注意」が、注意がないときも見出しとボタンだけ出る |
 
-## 設計待ち (13)
+## 設計待ち (14)
 
 ### 機能 (10)
 
@@ -35,4 +35,10 @@
 | [integ-seeds-200-segv](open/integ-seeds-200-segv.md) | 低 | 2026-11-29 | core の統合の試験が IRL_INTEG_SEEDS=200 以上で SIGSEGV |
 | [supervisor-backoff-flake](open/supervisor-backoff-flake.md) | 低 | 2026-11-29 | supervisor の TestBackoffResetsAfterStableRun が負荷のあるとき落ちる |
 | [wording-outside-table](open/wording-outside-table.md) | 低 | 2026-11-29 | 文の表を通らない文（Go の誤りの英語、内部の誤りの日本語） |
+
+### 優先未設定 (1)
+
+| id | 優先 | 起票 | 概要 |
+|---|---|---|---|
+| [config-schema-version](open/config-schema-version.md) | 未設定 | 2026-12-10 | 設定ファイルの形の版と、起動時の書き直し |
 
