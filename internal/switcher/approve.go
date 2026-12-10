@@ -147,7 +147,8 @@ func (m *Machine) purposeValid(pb PendingBatch, isSet bool, target string) verdi
 		op, reason := m.offPlan()
 		return ok(reason == "" && !op.Immediate && op.Purpose == p && samePlan(op.Plan, pb.Plan) && (!isSet || target == op.Target))
 	case PurposeStartScene:
-		return ok(s.Streaming)
+		// 切替先も固定したバッチの値と今の解決を比べる。結び付きだけの変更（地図入口）でも古い切替先を承認しない（SB-SQ-02a）。
+		return ok(s.Streaming && (!isSet || target == s.StartSceneUUID))
 	case PurposeStartStream:
 		return ok(!s.Streaming)
 	case PurposeStopStream:

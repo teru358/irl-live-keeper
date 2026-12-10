@@ -308,6 +308,7 @@ func cloneState(s state) state {
 		c.TransitionMs = ip(*s.TransitionMs)
 	}
 	c.Map = cloneTestMap(s.Map)
+	c.SceneBindings = copyBindings(s.SceneBindings)
 	c.CameraStates = make(map[string]scenemap.CameraState, len(s.CameraStates))
 	for k, v := range s.CameraStates {
 		c.CameraStates[k] = v
