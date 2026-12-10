@@ -19,7 +19,7 @@ let focusPage='';
 const router=createRouter({win:window,current:()=>store.get().page,before:page=>{if(pageLocked(page,store.get().collection))return false;return window.dispatchEvent(new CustomEvent('keeper-before-page',{detail:page,cancelable:true}));},show:page=>{change(s=>{s.page=page;s.menu=false;});focusPage=page;window.dispatchEvent(new CustomEvent('keeper-page',{detail:page}));}});
 function navigate(page){router.go(page);}
 // The gate of the scene collection (collection-gate.js): while it is shut the three pages are grey, and a page that is open is closed (the status page is shown without asking).
-createGate({win:window,getPage:()=>store.get().page,moveToStatus:()=>router.go('status',{force:true}),onChange:snap=>change(s=>{s.collection=snap;})});
+createGate({win:window,getPage:()=>store.get().page,moveToStatus:()=>{router.go('status',{force:true});setTimeout(()=>window.scrollTo(0,0),0);},onChange:snap=>change(s=>{s.collection=snap;})});
 // The pages load their data on keeper-page, so the page of the first URL is announced when all of them are mounted (main.js calls start).
 function start(){if(!boot.login&&store.get().page!=='status')window.dispatchEvent(new CustomEvent('keeper-page',{detail:store.get().page}));}
 // The phone menu is a window (navigation.js): the elements exist after the first draw.

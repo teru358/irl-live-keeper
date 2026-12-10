@@ -50,8 +50,8 @@ test('"restart" is refused while the page has a draft, and says so in both langu
  assert.deepEqual(s,{notice:'T:settings_restart_dirty',noticeNetwork:false});
  assert.equal(ui.ja.settings_restart_dirty,'保存していない変更があります。保存するか「変更を捨てる」で捨ててから再起動してください。');
  assert.equal(ui.en.settings_restart_dirty,'There are unsaved changes. Save them or discard them with "Discard changes" before restarting.');
- const settings=read('settings.js');
- const check=settings.indexOf('restartBlocked(action,store.get())'),request=settings.indexOf("request('settings/preview'");
+ const settings=read('settings.js')+read('settings-session.js');
+ const check=settings.indexOf('restartBlocked(action,get())'),request=settings.indexOf("request('settings/preview'");
  assert.ok(check>0&&request>check);
 });
 
@@ -174,7 +174,7 @@ test('a failure while reading the settings does not say "not saved"',()=>{
  assert.equal(reading.notice,'x');
  const saving={data:null,errors:{},notice:''};failureState(saving,e,t,'settings');
  assert.equal(saving.notice,'T:settings_not_saved x');
- assert.match(read('settings.js'),/async function load\(background=false\)\{[^\n]*failure\(e,false\)/);
+ assert.match(read('settings-session.js'),/async function load\(background=false\)\{[^]*?failure\(e,false\)/);
 });
 
 // ---- Minor 7: a field error of the other page goes to that page ----
@@ -269,7 +269,7 @@ test('the unused sentences are gone from both tables, and the Japanese of the AP
 
 // ---- the whole-file hash is gone from GET /api/settings: the regenerate request does not send it ----
 test('the body of a regenerate has no hash, and nothing reads the whole-file hash',()=>{
- const settings=read('settings.js');
+ const settings=read('settings.js')+read('settings-session.js');
  assert.match(settings,/preview\('regenerate',\{target,camera\}(?:,opener)?\)/);
  assert.ok(!/preview\('regenerate',\{[^}]*hash/.test(settings));
  for(const [name,text] of sources)assert.ok(!/data\.hash\b/.test(text),name);

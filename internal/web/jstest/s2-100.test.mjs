@@ -103,7 +103,7 @@ test('what the user opens is written to the state (so it stays when the pages ar
  assert.equal(setFold(s,'sw','cam2',true),true);
  assert.equal(commonOpen(s),true);assert.equal(cardOpen(s,'cam2'),true);assert.equal(switchOpen(s,'cam2'),true);assert.equal(cardOpen(s,'cam1'),false);
  // the state is a part of the page's draft store, which is made once and kept for the session; a reload makes a new one that is folded
- const settings=read('app/settings.js');
+ const settings=read('app/settings.js')+read('app/settings-session.js');
  assert.match(settings,/fold:emptyFold\(\)\}\);/);
  assert.match(settings,/\?open=\$\{cardOpen\(s,v\.id\)\}|open:cardOpen\(s,v\.id\)/);
  assert.match(read('app/camera-fold.js'),/<details class="card-fold" \?open=\$\{open\} @toggle=\$\{onToggle\}>/);

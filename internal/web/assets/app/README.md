@@ -149,3 +149,6 @@ OBS のシーンコレクションが未指定（unset）か設定と違う（mi
   同じ文を「注意」の一覧から外す（`visibleWarnings`。ja・en の文は messages の表と同じ文で、試験で比べる）。
 - `collection-actions.js`: ボタンの動き。「OBS を戻す」は `POST /api/obs/collection`、設定を変える・初回の案内の選びは「設定」のページの保存の道（`GET /api/settings` で hash を読み、`PUT /api/settings`）。
 - `collection-field.js`: 「設定」のページのコレクションの欄（つながっていれば OBS の一覧から選び、そうでなければ名前を打つ）と、対象を変える保存の確かめの窓の文。
+- `settings-session.js`: 設定のページの読み取り・プレビュー・保存と、世代（epoch）。ゲートがページを閉じると `discard()` が、確かめの窓を閉じ、下書きと保存用のデータを通信の前に同期で捨て（`discardDraft`。読み取りが失敗すれば「未読」のまま。開くと読み直す）、世代を進める。閉じる前に出した読み取り・プレビューの応答は世代で捨て、古い世代の窓の「はい」は何も送らない。
+- サーバーが `collection.locked` を返したときは、新しい status が来るまで、ナビ・履歴・`keeper-navigate`・直接の URL のすべての移動を止める（`createGate` が仮の門 `provisional` を保つ）。閉じて「状態」へ移したら、ページの先頭へ戻す（知らせが隠れないように）。
+

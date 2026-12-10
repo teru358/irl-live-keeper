@@ -11,7 +11,9 @@ import {setNotice} from '../assets/app/connection.js';
 import {standbyControl} from '../assets/app/standby-control.js';
 import {streamControl} from '../assets/app/stream-control.js';
 import {obsGuideVisible} from '../assets/app/obs-guide.js';
-import {confirmationLines} from '../assets/app/settings-state.js';
+import {confirmationLines,dirty} from '../assets/app/settings-state.js';
+import {createSettingsSession} from '../assets/app/settings-session.js';
+import {emptyFold} from '../assets/app/camera-fold.js';
 import {GATED_PAGES,lockedState,collectionLocked,collectionSnapshot,pageLocked,navReason,opsReason,gateReaction,isLockedError,createGate} from '../assets/app/collection-gate.js';
 import {guideKind,noticeText,guideModel,backSpec,changeSpec,guideView,visibleWarnings} from '../assets/app/collection-guide.js';
 import {createCollectionActions} from '../assets/app/collection-actions.js';
@@ -169,6 +171,28 @@ test('createGate: collection.locked from the server (a tab that did not know yet
  }
 });
 
+test('createGate: collection.locked keeps the gate shut for every move until a new status comes (a tab whose last status said 一致)',()=>{
+ const w=fakeWindow(),state={page:'status'},changes=[];
+ createGate({win:w.win,getPage:()=>state.page,moveToStatus:()=>{state.page='status';},onChange:snap=>changes.push(snap)});
+ w.send('keeper-status',status('match'));
+ assert.equal(pageLocked('cameras',changes.at(-1)),false);
+ w.send('keeper-collection-locked');
+ const held=changes.at(-1);
+ for(const page of ['cameras','switching','sources'])assert.equal(pageLocked(page,held),true,page);
+ for(const page of ['status','settings'])assert.equal(pageLocked(page,held),false,page);
+ assert.equal(navReason(held,tja),ui.ja.nav_locked_mismatch);
+ // nothing else moves it: the same snapshot stays, and only the next status opens the gate
+ w.send('keeper-status',status('match'));
+ assert.equal(pageLocked('cameras',changes.at(-1)),false);
+ // the router of the shell uses the snapshot: Back, the menu, keeper-navigate and an address all go through before()
+ const entries=['#status'],ls={};let i=0;
+ const win={location:{get hash(){return entries[i];}},history:{pushState(_a,_b,url){entries.splice(i+1);entries.push(url);i++;}},addEventListener(type,f){(ls[type]??=[]).push(f);}};
+ const cur={page:'status'};
+ const router=createRouter({win,current:()=>cur.page,before:page=>!pageLocked(page,held),show:page=>{cur.page=page;}});
+ for(const page of ['cameras','switching','sources'])assert.equal(router.go(page),false,page);
+ entries.push('#cameras');i++;ls.hashchange.forEach(f=>f());
+ assert.equal(cur.page,'status');
+});
 test('the move that closes a page does not ask: the router takes force, and keeper-before-page is not sent for it (the draft of the sources page is not asked about)',()=>{
  const win=(()=>{const entries=[''],ls={};let i=0;return {entries,location:{get hash(){return entries[i];}},history:{pushState(_a,_b,url){entries.splice(i+1);entries.push(url);i++;}},addEventListener(type,f){(ls[type]??=[]).push(f);}};})();
  const state={page:'sources'},asked=[];
@@ -177,7 +201,7 @@ test('the move that closes a page does not ask: the router takes force, and keep
  assert.equal(router.go('status',{force:true}),true);
  assert.equal(state.page,'status');
  assert.deepEqual(asked,['status'],'force does not ask');
- assert.match(shell,/moveToStatus:\(\)=>router\.go\('status',\{force:true\}\)/);
+ assert.match(shell,/moveToStatus:\(\)=>\{router\.go\('status',\{force:true\}\);setTimeout\(\(\)=>window\.scrollTo\(0,0\),0\);\}/,'the moved-to page starts at the top, where the notice is');
 });
 test('Back or an address typed for a grey page leaves the status page where it is (the refused move is pushed again)',()=>{
  const entries=['#status'],ls={};let i=0;
@@ -190,12 +214,102 @@ test('Back or an address typed for a grey page leaves the status page where it i
  assert.equal(entries[i],'#status');
 });
 
-test('the pages discard their draft when told (keeper-collection-closed from=its page), and the sources editor leaves without asking',()=>{
- assert.match(settings,/window\.addEventListener\('keeper-collection-closed',e=>\{if\(e\.detail\.from!==page\)return;update\(clearNotice\);load\(\);\}\);/);
+test('the wiring: the pages are told by keeper-collection-closed (the settings pages discard through the session, the sources editor leaves without asking), the notice is drawn on the status page',()=>{
+ assert.match(settings,/window\.addEventListener\('keeper-collection-closed',e=>\{if\(e\.detail\.from===page\)discard\(\);\}\);/);
  assert.match(sources,/window\.addEventListener\('keeper-collection-closed',e=>\{if\(e\.detail\.from==='sources'\)leaveEditor\(\);\}\);/);
- // the notice is drawn on the status page and goes when another page is opened
  assert.match(main,/window\.addEventListener\('keeper-collection-closed',e=>update\(s=>\{s\.closedNotice=!!e\.detail\.notice;\}\)\);/);
  assert.match(main,/window\.addEventListener\('keeper-page',\(\)=>update\(s=>\{s\.closedNotice=false;\}\)\);/);
+});
+
+// The settings page with fakes: the real session (reads, preview, accept, discard) over a store, a window and a request that are counted.
+function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+const wait=()=>new Promise(r=>setTimeout(r,0));
+const settingsData=()=>({values:{switch:{fail_kbps:300}},local:true,apply_modes:{},field_locations:{'switch.fail_kbps':{page:'cameras'}},page_hashes:{cameras:'h1'}});
+function settingsApp(handlers={}){
+ const store=createStore({data:null,values:null,baseline:'',notice:'',noticeNetwork:false,errors:{},removedCameraIDs:[],removedRows:{},scenes:[],applyNotice:'',closingNotice:'',busy:false,preview:null,payload:null,action:'',usage:null,updateOBS:false,carryErrors:false,fold:emptyFold(),streaming:false,obs:false,closing:''});
+ const sent=[],shown=[],failures=[];let dialogOpen=false;
+ const request=(path,body,method)=>{
+  sent.push({path,method:method||(body===undefined?'GET':'POST')});
+  return (handlers[path]||(()=>Promise.resolve(path==='settings'?settingsData():{fields:[{path:'switch.fail_kbps'}],apply:'immediate'})))(body,method);
+ };
+ const dialog={close(){dialogOpen=false;}};
+ const session=createSettingsSession({page:'cameras',t:tja,request,get:store.get,update:store.update,dialog,showConfirm:()=>{dialogOpen=true;shown.push(1);},specOf:()=>({title:'',lines:[]}),failure:e=>failures.push(e)});
+ const edit=value=>store.update(s=>{s.values.switch.fail_kbps=value;});
+ return {store,session,sent,shown,failures,edit,get dialogOpen(){return dialogOpen;},writes:()=>sent.filter(x=>x.method==='PUT'||(x.method==='POST'&&x.path!=='settings/preview'))};
+}
+test('discard: the draft is thrown away before anything is asked, and a read that fails leaves the page unread (nothing of the draft stays)',async()=>{
+ const a=settingsApp({settings:()=>Promise.resolve(settingsData())});
+ await a.session.load();
+ a.edit(900);
+ assert.equal(dirty(a.store.get()),true);
+ // the read after the discard fails (the first one, before it, was fine)
+ let reads=0;
+ const b=settingsApp({settings:()=>++reads===1?Promise.resolve(settingsData()):Promise.reject(Object.assign(Error('down'),{network:true}))});
+ await b.session.load();
+ b.edit(900);
+ const reading=b.session.discard();
+ // in the same tick, before the answer of the read
+ assert.equal(b.store.get().values,null,'thrown away without waiting for the read');
+ assert.equal(b.store.get().data,null);
+ assert.equal(dirty(b.store.get()),false);
+ await reading;
+ assert.equal(b.store.get().data,null,'the failed read leaves it unread');
+ assert.equal(b.store.get().values,null);
+ assert.equal(dirty(b.store.get()),false);
+ assert.equal(b.sent.filter(x=>x.path==='settings').length,2);
+});
+test('discard: a read that was asked before the close is dropped when it arrives',async()=>{
+ const late=deferred();
+ let n=0;
+ const b=settingsApp({settings:()=>++n===1?late.promise:Promise.reject(Error('x'))});
+ const old=b.session.load();
+ await b.session.discard();
+ late.resolve(settingsData());
+ await old;
+ assert.equal(b.store.get().data,null,'the old answer did not come back');
+ assert.equal(b.store.get().values,null);
+});
+test('discard: a preview that was asked before the close opens no window and keeps nothing when it arrives',async()=>{
+ const slow=deferred(),a=settingsApp({'settings/preview':()=>slow.promise});
+ await a.session.load();
+ a.edit(900);
+ const asking=a.session.preview('save',undefined,null);
+ await wait();
+ assert.equal(a.sent.filter(x=>x.path==='settings/preview').length,1);
+ a.session.discard();
+ slow.resolve({fields:[{path:'switch.fail_kbps'}],apply:'immediate'});
+ await asking;
+ await wait();
+ assert.equal(a.shown.length,0,'no window');
+ assert.equal(a.store.get().preview,null);
+ assert.equal(a.store.get().payload,null);
+ assert.equal(a.dialogOpen,false);
+ assert.equal(a.store.get().busy,false);
+ assert.deepEqual(a.writes(),[]);
+});
+test('discard: a window that is open when the page is closed is closed, and 「はい」 after the state is 一致 again sends nothing',async()=>{
+ const a=settingsApp();
+ await a.session.load();
+ a.edit(900);
+ await a.session.preview('save',undefined,null);
+ await wait();
+ assert.equal(a.shown.length,1);
+ assert.equal(a.dialogOpen,true);
+ a.session.discard();
+ assert.equal(a.dialogOpen,false,'the window is closed');
+ assert.equal(a.store.get().payload,null);
+ assert.equal(a.store.get().preview,null);
+ await wait();
+ // the state came back to 一致 and the old 「はい」 is pressed
+ await a.session.accept();
+ assert.deepEqual(a.writes(),[],'nothing is sent');
+ // a window of the new epoch works as before
+ a.edit(800);
+ await a.session.preview('save',undefined,null);
+ await wait();
+ assert.equal(a.shown.length,2);
+ await a.session.accept();
+ assert.deepEqual(a.writes().map(x=>x.path+' '+x.method),['settings PUT']);
 });
 
 // ---- 3. collection.locked ----

@@ -11,10 +11,11 @@ export const lockedState=state=>state==='unset'||state==='mismatch';
 export const collectionLocked=status=>lockedState(status?.obs?.collection_state);
 // What the page remembers of a status: the state and the target of the setting. null while there is no status.
 export const collectionSnapshot=status=>status?.obs?{state:status.obs.collection_state||'',setting:status.obs.collection_setting||''}:null;
-export const pageLocked=(page,snap)=>GATED_PAGES.includes(page)&&lockedState(snap?.state);
+// provisional: the server said collection.locked while the last status did not (a tab that did not know yet). The gate stays shut until a new status comes.
+export const pageLocked=(page,snap)=>GATED_PAGES.includes(page)&&(lockedState(snap?.state)||!!snap?.provisional);
 
 // The reason that is written beside the grey pages, and the one beside the buttons of the status page that cannot be pressed.
-export const navReason=(snap,t)=>snap?.state==='unset'?t('nav_locked_unset'):snap?.state==='mismatch'?t('nav_locked_mismatch'):'';
+export const navReason=(snap,t)=>snap?.state==='unset'?t('nav_locked_unset'):snap?.state==='mismatch'||snap?.provisional?t('nav_locked_mismatch'):'';
 export const opsReason=(status,t)=>{const state=status?.obs?.collection_state;return state==='unset'?t('collection_ops_unset'):state==='mismatch'?t('collection_ops_mismatch'):'';};
 
 // The error of the server that says the gate is shut (409, code collection.locked): the page treats it as a closed page and writes no error.
@@ -36,6 +37,7 @@ export function gateReaction({prev,next,page}){
 // keeper-collection-closed {from, notice} is sent after the move: the page it came from drops its draft, and the status page says it once.
 export function createGate({win,getPage,moveToStatus,onChange=()=>{}}){
  let prev=null;
+ // The server refused (collection.locked): until the next status the gate is shut for every way of moving (the menu, Back, keeper-navigate, an address).
  const close=notice=>{
   const from=getPage();
   moveToStatus();
@@ -44,11 +46,15 @@ export function createGate({win,getPage,moveToStatus,onChange=()=>{}}){
  win.addEventListener('keeper-status',e=>{
   const next=collectionSnapshot(e.detail);
   if(!next)return;
+  // a new status: the answer of the server is known again
   const action=gateReaction({prev,next,page:getPage()});
   prev=next;
   onChange(next);
   if(action.move)close(action.notice);
  });
  // A tab that did not know yet (the server refused): the same as a closed page.
- win.addEventListener('keeper-collection-locked',()=>{if(GATED_PAGES.includes(getPage()))close(true);});
+ win.addEventListener('keeper-collection-locked',()=>{
+  onChange({...(prev||{state:'',setting:''}),provisional:true});
+  if(GATED_PAGES.includes(getPage()))close(true);
+ });
 }

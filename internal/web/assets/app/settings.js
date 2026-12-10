@@ -15,6 +15,7 @@ import {sceneFieldMode,sceneOfflineNote} from './scene-field.js';
 import {isThresholdPath,cellClass,cellWords,thresholdBar,THRESHOLD_KEYS} from './threshold-bar.js';
 import {clearNotice,clearNetworkNotice,applyKey,reloadAfterApply} from './connection.js';
 import {isLockedError} from './collection-gate.js';
+import {createSettingsSession} from './settings-session.js';
 import {collectionFieldMode,collectionOptions} from './collection-field.js';
 export function mountSettings(t,request,page='settings'){
 // The camera page: the common settings (the thresholds of the line) and the cards. The switching page: one group, drawn leaf by leaf in the order of switchingLeaves.
@@ -30,7 +31,6 @@ function toggleFold(kind,id,e){
 const orders={stream:['obs_read_host','read_user','read_pass'],obs:['host','port','password'],mediamtx:['binary','rtmp_enabled','rtmp_port','srt_enabled','srt_port','rtsp_port','api_port'],switch:SWITCH_KEYS};
 const parts=path=>path.replace(/\[([^\]]+)\]/g,'.$1').split('.');
 function set(path,value){update(s=>{clearNotice(s);clearFieldError(s,path);const keys=parts(path),key=keys.pop();let obj=s.values;for(const k of keys)obj=Array.isArray(obj)&&k.startsWith('cam')?obj.find(c=>c.id===k):obj[k];obj[key]=value;});}
-async function load(background=false){try{const data=await request('settings');let scenes=[];if(store.get().obs)try{scenes=await request('obs/scenes');}catch(_){}update(s=>{applyLoaded(s,{data,scenes,page,background,t,normalize});initFold(s);});loadCollections();return true;}catch(e){if(!background)failure(e,false);return false;}}
 async function loadScenes(){try{const scenes=await request('obs/scenes');update(s=>{if(s.obs)s.scenes=scenes;});}catch(_){}}
 // The collections of OBS, for the field of the target (the settings page only): read while OBS is connected, so the name is chosen, not typed.
 async function loadCollections(){if(page!=='settings'||!store.get().obs)return;try{const list=await request('obs/collections');update(s=>{if(s.obs)s.collections=list.collections||[];});}catch(_){}}
@@ -38,8 +38,9 @@ async function loadCollections(){if(page!=='settings'||!store.get().obs)return;t
 function failure(e,saving=true){if(isLockedError(e))return;let target='';update(s=>{target=failureState(s,e,t,page,saving);});if(target){window.dispatchEvent(new CustomEvent('keeper-field-errors',{detail:{page:target,errors:e.fields,message:store.get().notice,network:!!e.network}}));window.dispatchEvent(new CustomEvent('keeper-navigate',{detail:target}));}queueMicrotask(()=>focusSettingError(e.fields,document));}
 function lock(busy){update(s=>{s.busy=busy;});}
 const specOf=s=>s.preview?confirmationSpec(s.action,s.payload,s.preview,s.streaming,t,s.data?.values,s.usage,!s.data?.local?(s.preview.fields||[]).filter(f=>f.local_only).map(()=>t('settings_local')):[],page):confirmSpec(t,{title:'',lines:[]});
-async function preview(action,payload,opener=document.activeElement){if(store.get().busy)return;lock(true);try{update(clearNotice);if(!store.get().data&&!await load())return;if(nothingToSave(action,store.get())){update(s=>noChangesNotice(s,t));return;}if(restartBlocked(action,store.get())){update(s=>restartDirtyNotice(s,t));return;}const s=store.get();payload=payload||{values:structuredClone(s.values),page,hash:s.data.page_hashes[page]};const result=action==='restart'?{apply:'restart'}:action==='regenerate'?{apply:payload.target==='admin'?'immediate':'restart',obs_url_changes:payload.target==='read'}:await request('settings/preview',payload);let usage=null;if(removedCameraIDs(result).length){try{usage=cameraUsage(await request('sources'));}catch(_){usage=cameraUsage(null);}}update(x=>{x.action=action;x.payload=payload;x.preview=result;x.usage=usage;x.updateOBS=!!result.obs_url_changes;});queueMicrotask(()=>showConfirm(dialog,specOf(store.get()),opener));}catch(e){failure(e,action!=='restart');}finally{lock(false);}}
-async function accept(){if(store.get().busy)return;lock(true);const s=store.get();try{const payload={...s.payload,update_obs_input:s.updateOBS};const result=await request(s.action==='restart'?'restart':s.action==='save'?'settings':'settings/'+s.action,s.action==='restart'?{}:payload,s.action==='save'?'PUT':'POST');await finishAccept({action:s.action,result,values:s.values,preview:s.preview,updateOBS:s.updateOBS,t,update,page,load,closeDialog:()=>dialog.close(),done:text=>closer.schedule(text),dispatch:(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail})),go:url=>setTimeout(()=>location.assign(url),1500)});if(s.action==='save')setTimeout(()=>focusHeading(root),50);}catch(e){dialog.close();failure(e,s.action!=='restart');}finally{lock(false);}}
+// The reads and the save, with the generation that the gate of the scene collection moves on when it closes the page (settings-session.js).
+const session=createSettingsSession({page,t,request,get:store.get,update,dialog,showConfirm,specOf,failure,afterLoad:loadCollections,done:text=>closer.schedule(text),dispatch:(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail})),go:url=>setTimeout(()=>location.assign(url),1500),afterSave:()=>setTimeout(()=>focusHeading(root),50)});
+const {load,accept,discard}=session,preview=(action,payload,opener=document.activeElement)=>session.preview(action,payload,opener);
 const settingsMode=(s,p)=>s.data.apply_modes?.[p.replace(/\[(?:\d+|cam[1-8])\]/g,'[]')]||'restart';
 function field(s,value,key,path){
 // A block that holds the leaves of two groups (obs) is drawn leaf by leaf: each group draws its own (renderGroup is set by groupView).
@@ -122,7 +123,7 @@ window.addEventListener('keeper-settings-refresh',e=>{if(e.detail===page)return;
 // 「送信先 ›」 of the status page: the card of that camera opens (main.js opens its destination and scrolls).
 window.addEventListener('keeper-camera-open',e=>{if(page==='cameras')update(s=>{openCard(s,e.detail);});});
 // The gate of the scene collection closed this page: its draft goes without asking, and the settings are read again.
-window.addEventListener('keeper-collection-closed',e=>{if(e.detail.from!==page)return;update(clearNotice);load();});
+window.addEventListener('keeper-collection-closed',e=>{if(e.detail.from===page)discard();});
 window.addEventListener('keeper-settings-group',e=>{if(page==='settings'&&Object.hasOwn(groups,e.detail))update(s=>{s.group=e.detail;});});
 window.addEventListener('keeper-field-errors',e=>{if(e.detail.page!==page)return;update(s=>receiveErrors(s,e.detail));setTimeout(()=>focusSettingError(e.detail.errors,document),0);});
 // A save that restarts the application is applied later: when the status says so, the settings are read again and the notice of the save is finished.

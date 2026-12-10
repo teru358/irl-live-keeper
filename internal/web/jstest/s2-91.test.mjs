@@ -146,14 +146,14 @@ test('every confirmation has the same form: a title that asks, 「はい」 and 
 });
 
 test('each window of the settings page is a confirmation window of the same form',()=>{
- const settings=read('settings.js'),shell=read('shell.js');
+ const settings=read('settings.js')+read('settings-session.js'),shell=read('shell.js');
  assert.match(settings,/confirmContent\(html,spec,\{ids:\{title:page\+'-confirm-title',lines:page\+'-preview',yes:page\+'-accept',no:page\+'-cancel'\}/);
  assert.match(shell,/<dialog id="settings-confirm" class="confirm-dialog" aria-labelledby="settings-confirm-title">/);
  assert.match(shell,/<dialog id="cameras-confirm" class="confirm-dialog" aria-labelledby="cameras-confirm-title">/);
  // the focus goes back to the button that was pressed, which is read before the busy state disables it
  assert.match(settings,/onSave:e=>preview\('save',undefined,e\.currentTarget\)/);
  assert.match(settings,/onRestart:e=>preview\('restart',undefined,e\.currentTarget\)/);
- assert.match(settings,/showConfirm\(dialog,specOf\(store\.get\(\)\),opener\)/);
+ assert.match(settings,/showConfirm\(dialog,specOf\(get\(\)\),opener\)/);
  assert.match(settings,/const opener=document\.activeElement;const target=/);
  // the LAN switch asks first and is turned on only by 「はい」
  assert.match(settings,/if\(path==='admin\.lan'&&e\.target\.checked\)\{const box=e\.target;box\.checked=false;askConfirm\([^]*?\.then\(ok=>\{if\(ok\)set\(path,true\);\}\);return;\}/);
