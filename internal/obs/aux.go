@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,10 @@ import (
 var (
 	// ErrAuxUnavailable は、補助の接続が開いていない（本来の接続が切れている、試す間隔の待ち、
 	// 開けなかった）こと。要求は待たずに失敗する。
-	ErrAuxRejected    = errors.New("OBS が要求を拒否した")
+	ErrAuxRejected = errors.New("OBS が要求を拒否した")
+	// ErrAuxNotSent は、要求を goobs に渡す前に失敗したこと（OBS には届いていない）。送る前の失敗は、
+	// ErrAuxTimeout・ErrAuxUncertain・ErrAuxUnavailable・ErrAuxClosed でもあり、それらの errors.Is も真のまま。
+	// goobs に渡したあとの失敗には付かない。
 	ErrAuxNotSent     = errors.New("補助の要求を送っていない")
 	ErrAuxUncertain   = errors.New("補助の要求の適用が不明")
 	ErrAuxUnavailable = errors.New("補助の接続が開いていない")
@@ -372,7 +376,7 @@ func auxCall[T any](a *Aux, op string, fn func(*goobs.Client) (T, error)) (T, er
 		select {
 		case <-o.done:
 		case <-deadline:
-			return zero, fmt.Errorf("%w: %s（接続を開く待ち）", ErrAuxTimeout, op)
+			return zero, fmt.Errorf("%w: %w: %s（接続を開く待ち）", ErrAuxNotSent, ErrAuxTimeout, op)
 		}
 		if o.err != nil {
 			return zero, fmt.Errorf("%w: %w", ErrAuxNotSent, o.err)
@@ -384,14 +388,14 @@ func auxCall[T any](a *Aux, op string, fn func(*goobs.Client) (T, error)) (T, er
 	select {
 	case c.gate <- struct{}{}:
 	case <-deadline:
-		return zero, fmt.Errorf("%w: %s（送る前の待ち）", ErrAuxTimeout, op)
+		return zero, fmt.Errorf("%w: %w: %s（送る前の待ち）", ErrAuxNotSent, ErrAuxTimeout, op)
 	case <-c.dead:
-		return zero, fmt.Errorf("%w: %w: %s", ErrAuxUncertain, c.reason, op)
+		return zero, fmt.Errorf("%w: %w: %w: %s", ErrAuxNotSent, ErrAuxUncertain, c.reason, op)
 	}
 	select {
 	case <-c.dead: // 待っている間に捨てられた。goobs には入れない。
 		<-c.gate
-		return zero, fmt.Errorf("%w: %w: %s", ErrAuxUncertain, c.reason, op)
+		return zero, fmt.Errorf("%w: %w: %w: %s", ErrAuxNotSent, ErrAuxUncertain, c.reason, op)
 	default:
 	}
 
@@ -425,8 +429,8 @@ func auxCall[T any](a *Aux, op string, fn func(*goobs.Client) (T, error)) (T, er
 		if reason := auxFailReason(r.err); reason != nil {
 			return zero, fmt.Errorf("%w: %s: %v", reason, op, r.err)
 		}
-		if auxRejected(op, r.err) {
-			return zero, fmt.Errorf("%w: %s: %w", ErrAuxRejected, op, r.err)
+		if code, ok := auxRejectedCode(op, r.err); ok {
+			return zero, fmt.Errorf("%w: %s: %w", ErrAuxRejected, op, &auxStatusError{Code: code, err: r.err})
 		}
 		return zero, fmt.Errorf("%w: %s: %w", ErrAuxUncertain, op, r.err)
 	case <-deadline:
@@ -480,6 +484,84 @@ func (a *Aux) GetSceneCollectionList() (*config.GetSceneCollectionListResponse, 
 	})
 }
 
+// CollectionList は OBS のシーンコレクションの一覧（OBS の並び）と、今のコレクションの名前。
+type CollectionList struct {
+	Current string
+	Names   []string
+}
+
+// CollectionList は OBS のシーンコレクションの一覧と今の名前を読む。
+func (a *Aux) CollectionList() (CollectionList, error) {
+	r, err := a.GetSceneCollectionList()
+	if err != nil {
+		return CollectionList{}, err
+	}
+	return CollectionList{Current: r.CurrentSceneCollectionName, Names: slices.Clone(r.SceneCollections)}, nil
+}
+
+// CollectionSwitchResult は「OBS のシーンコレクションを切り替える」要求の結果。
+type CollectionSwitchResult int
+
+const (
+	// CollectionSwitchAccepted は受け付け。応答が成功だったか、送ったあとの不確かと期限切れ
+	// （切替で補助の接続が落ちるため、応答が戻る前に落ちうる）。
+	CollectionSwitchAccepted CollectionSwitchResult = iota
+	// CollectionSwitchNotSent は送れなかった（ErrAuxNotSent）。OBS には届いていない。
+	CollectionSwitchNotSent
+	// CollectionSwitchNotFound は OBS が、一覧にない名前として断った（status 600）。
+	CollectionSwitchNotFound
+	// CollectionSwitchRejected は OBS が、一覧にない名前以外の理由で断った。
+	CollectionSwitchRejected
+)
+
+func (r CollectionSwitchResult) String() string {
+	switch r {
+	case CollectionSwitchAccepted:
+		return "accepted"
+	case CollectionSwitchNotSent:
+		return "not_sent"
+	case CollectionSwitchNotFound:
+		return "not_found"
+	case CollectionSwitchRejected:
+		return "rejected"
+	}
+	return "unknown"
+}
+
+// obsStatusNotFound は obs-websocket の ResourceNotFound（一覧にないコレクションの名前など）。
+const obsStatusNotFound = 600
+
+// SetCurrentSceneCollection は OBS のシーンコレクションを name に切り替える。切り替えが始まると
+// 本体は補助の接続を落とすので、応答が戻る前に失敗しうる。結果の分け方は SwitchCollection を使う。
+func (a *Aux) SetCurrentSceneCollection(name string) error {
+	_, err := auxCall(a, "SetCurrentSceneCollection", func(c *goobs.Client) (*config.SetCurrentSceneCollectionResponse, error) {
+		return c.Config.SetCurrentSceneCollection(config.NewSetCurrentSceneCollectionParams().WithSceneCollectionName(name))
+	})
+	return err
+}
+
+// SwitchCollection は OBS のシーンコレクションを name に切り替え、結果を分けて返す。
+// 断る（NotSent・NotFound・Rejected）ときだけ、原因の error を返す。
+//   - 応答が成功、または送ったあとの不確かと期限切れ（ErrAuxNotSent でない失敗）は受け付け
+//   - ErrAuxNotSent は断る（送れなかった）
+//   - ErrAuxRejected は断る。status 600 は NotFound（一覧にない名前）として見分ける
+func (a *Aux) SwitchCollection(name string) (CollectionSwitchResult, error) {
+	err := a.SetCurrentSceneCollection(name)
+	switch {
+	case err == nil:
+		return CollectionSwitchAccepted, nil
+	case errors.Is(err, ErrAuxNotSent):
+		return CollectionSwitchNotSent, err
+	case errors.Is(err, ErrAuxRejected):
+		var se *auxStatusError
+		if errors.As(err, &se) && se.Code == obsStatusNotFound {
+			return CollectionSwitchNotFound, err
+		}
+		return CollectionSwitchRejected, err
+	}
+	return CollectionSwitchAccepted, nil
+}
+
 // SetInputSettings は入力の設定を書く。overlay が true なら今の設定の上に重ねる。
 func (a *Aux) SetInputSettings(inputUUID string, settings map[string]any, overlay bool) (*inputs.SetInputSettingsResponse, error) {
 	return auxCall(a, "SetInputSettings", func(c *goobs.Client) (*inputs.SetInputSettingsResponse, error) {
@@ -510,14 +592,32 @@ func (a *Aux) GetMediaInputStatus(inputUUID string) (MediaStatus, error) {
 // ID照合後の status 分岐が生成する形式のみを受け入れる。
 var auxStatusPattern = regexp.MustCompile(`^request ([A-Za-z0-9]+): (.+) \(([0-9]+)\)(: .*|$)`)
 
-func auxRejected(op string, err error) bool {
+// auxStatusError は OBS が返した失敗の status code を持つ。errors.As で取り出す。
+type auxStatusError struct {
+	Code int
+	err  error
+}
+
+func (e *auxStatusError) Error() string { return e.err.Error() }
+func (e *auxStatusError) Unwrap() error { return e.err }
+
+// auxRejectedCode は err が op への OBS の断り（失敗 status）なら、その code を返す。
+func auxRejectedCode(op string, err error) (int, bool) {
 	if err == nil {
-		return false
+		return 0, false
 	}
 	m := auxStatusPattern.FindStringSubmatch(err.Error())
 	if m == nil || m[1] != op {
-		return false
+		return 0, false
 	}
 	code, e := strconv.Atoi(m[3])
-	return e == nil && code != 100 && m[2] == requests.GetStatusForCode(code)
+	if e != nil || code == 100 || m[2] != requests.GetStatusForCode(code) {
+		return 0, false
+	}
+	return code, true
+}
+
+func auxRejected(op string, err error) bool {
+	_, ok := auxRejectedCode(op, err)
+	return ok
 }
