@@ -391,6 +391,13 @@ func (g *gt) gateRejectTwice(b Batch, a Action) {
 	if g.m.st.GateEpoch != 1 {
 		g.t.Fatalf("GateEpoch=%d", g.m.st.GateEpoch)
 	}
+	// 対照: 開いたあとの状態を独立した Machine に複製し、Pending の GateEpoch だけを今の値に合わせると Proceed になる。
+	// 2回目の却下が、世代の違いだけによることを切り分ける。
+	ctl := &Machine{cfg: g.m.cfg, ep: g.m.ep, st: cloneState(g.m.st)}
+	cpb := ctl.st.Pending[b.BatchID]
+	cpb.GateEpoch = ctl.st.GateEpoch
+	ctl.st.Pending[b.BatchID] = cpb
+	wantProceed(g.t, ctl.Approve(b.BatchID, a, OverrideNone{}, at(2300)))
 	wantReject(g.t, g.m.Approve(b.BatchID, a, OverrideNone{}, at(2300)))
 	pb := g.m.st.Pending[b.BatchID]
 	if pb.GateEpoch != 0 {
@@ -714,6 +721,70 @@ func sq13Check(t *testing.T, g *gt, bs []Batch) {
 	}
 	if g.m.st.StandbyOwner != OwnerNone {
 		t.Fatal("旧 owner を復活させた")
+	}
+}
+
+// sq13Zone は、開くときの resplit・reconcile を3入口それぞれで確かめる。
+//   - 区切り: 閉中に C1 の記録 x:H と、別 Collection（C2）の同じ UUID・ItemID の記録 x:H（Retained）がある。開く地図は C2。
+//     C2 の記録だけを Hidden に戻し、C1 の記録は Retained へ移す。Show は C2 の記録の項目に出し、旧記録から誤って出さない。
+//   - 照合: 地図で表示済みの項目の記録 y:H と、地図にない項目の記録を置く。開くとき両方を消し、x:H だけが残る。
+//
+// ScenesConfigured の入口は地図を運ばないので、閉中に受けた最新の地図が state にある形を直接作る（resplit 前の状態）。
+func sq13Zone(t *testing.T, entrance string) {
+	const other = "collection-y"
+	gone := scenemap.ItemKey{ContainerUUID: talk, ItemID: 7}
+	for _, scenario := range []string{"区切り", "照合"} {
+		t.Run(scenario, func(t *testing.T) {
+			g := newGT(t)
+			g.out(g.gate(500, GateClosed), "")
+			c1 := g.mapNow()
+			open := c1
+			if scenario == "区切り" {
+				open = editMap(c1, func(m *scenemap.Map) { m.Collection = other })
+				o := g.entryOf(kx, HiddenH)
+				o.Collection = other
+				g.m.st.Retained = append(g.m.st.Retained, o)
+			} else {
+				g.m.st.Hidden = append(g.m.st.Hidden, g.entryOf(ky, HiddenH), g.entryOf(gone, HiddenH))
+				g.m.sortHidden()
+			}
+			var bs []Batch
+			switch entrance {
+			case "OBSConnected":
+				g.ev(OBSDisconnected{At: at(600)})
+				bs = g.ev(OBSConnected{At: at(700), Streaming: true, Scene: nameOf(camera), SceneUUID: camera, TransitionMs: ip(300),
+					Map: cloneTestMap(open), CollectionGate: GateOpen})
+			case "SceneMapChanged":
+				bs = g.ev(SceneMapChanged{At: at(700), Map: cloneTestMap(open), CollectionGate: GateOpen})
+			default:
+				g.m.st.Map = copyMap(open)
+				bs = g.cfgGate(700, GateOpen)
+			}
+			g.out(bs, "Sc(s)[x]")
+			g.wantEntries("x:H")
+			if scenario == "区切り" {
+				if h := g.m.st.Hidden[0]; h.Collection != other || h.Key() != kx {
+					t.Fatalf("Hidden は C2 の記録だけ: %+v", g.m.st.Hidden)
+				}
+				if len(g.m.st.Retained) != 1 || g.m.st.Retained[0].Collection != collectionX {
+					t.Fatalf("C1 の記録は Retained へ: %+v", g.m.st.Retained)
+				}
+				if pb := g.m.st.Pending[bs[0].BatchID]; pb.Z.Collection != other {
+					t.Fatalf("バッチの区切りは新しい Collection: %+v", pb.Z)
+				}
+			} else {
+				g.wantRetained("")
+			}
+			if len(bs[0].Items) != 1 || bs[0].Items[0].SceneUUID != kx.ContainerUUID || bs[0].Items[0].ItemID != kx.ItemID {
+				t.Fatalf("Show の対象は x だけ: %+v", bs[0].Items)
+			}
+		})
+	}
+}
+
+func TestGT_SQ13_OpenResplitReconcile(t *testing.T) {
+	for _, e := range []string{"OBSConnected", "SceneMapChanged", "ScenesConfigured"} {
+		t.Run(e, func(t *testing.T) { sq13Zone(t, e) })
 	}
 }
 
