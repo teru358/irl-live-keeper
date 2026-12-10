@@ -148,6 +148,7 @@
     "api.reason_switch_in_process": "A switch is in progress. Wait a moment and press again.",
     "api.reason_standby_not_found": "The standby scene is missing in OBS.",
     "api.reason_stopping": "The app is shutting down.",
+    "api.reason_collection_locked": "The OBS scene collection does not match the setting, so this cannot be done.",
     "api.reason_off_no_target": "The target is missing in OBS, so it stays in standby.",
     "api.reason_on_unmonitored": "The current scene is not a camera scene, so it cannot enter standby.",
     "api.reason_on_no_return_target": "The return scene is unknown, so it cannot enter standby.",

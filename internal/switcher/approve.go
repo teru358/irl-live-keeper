@@ -18,6 +18,12 @@ func (m *Machine) Approve(batchID int, action Action, override Override, at time
 	if !ok {
 		return Reject{}
 	}
+	if pb.Purpose != PurposeStartStream && pb.Purpose != PurposeStopStream && (m.gateClosed() || pb.GateEpoch != s.GateEpoch) {
+		// 門が閉じている、または閉じる前に作ったバッチ。Skip や Purpose の判定より前に却下する。却下は通知しない（コレクションの注意で知らせる）。
+		pb.ManualRejected = true
+		s.Pending[batchID] = pb
+		return Reject{}
+	}
 	if len(s.HumanIntents) > 0 && (pb.Purpose.IsAuto() || pb.Purpose == PurposeStartScene) {
 		return Reject{}
 	}
