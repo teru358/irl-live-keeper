@@ -80,7 +80,9 @@ func (c *Core) SelectScene(ctx context.Context, uuid string) error {
 		return err
 	}
 	err = a.SelectScene(uuid)
-	if err != nil && !errors.Is(err, obs.ErrAuxUncertain) && (errors.Is(err, obs.ErrAuxRejected) || errors.Is(err, obs.ErrAuxUnavailable) || errors.Is(err, obs.ErrAuxNotSent)) {
+	// 送る前の失敗（ErrAuxNotSent）は、ErrAuxUncertain も持っていても適用されていないので取り消す。
+	// 送ったあとの不確か（ErrAuxUncertain だけ）は、適用されたかもしれないので意図を残す。
+	if err != nil && (errors.Is(err, obs.ErrAuxNotSent) || (!errors.Is(err, obs.ErrAuxUncertain) && (errors.Is(err, obs.ErrAuxRejected) || errors.Is(err, obs.ErrAuxUnavailable)))) {
 		intent.Cancel = true
 		// 登録済みの意図の後始末は、呼び出し元の期限に左右されない。
 		_ = c.sendSceneIntent(context.Background(), intent)

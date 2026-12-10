@@ -41,6 +41,8 @@ type fakeOBS struct {
 	stored    map[string]fakeColl
 	// changingFirst が true なら、SetCurrentSceneCollection の応答の前に Changing を送る。
 	changingFirst bool
+	// order は、SetCurrentSceneCollection に応えたときに流した Changing・Changed の記録（"changing"・"changed"）。
+	order []string
 	// srv は、イベントを全部の接続へ流すため。startWSHarness と collFixture で入れる。入れずに切り替えると nil で止まる。
 	srv *auxServer
 }
@@ -131,11 +133,15 @@ func (f *fakeOBS) setCollection(name string) auxReply {
 		return auxReply{Code: 600}
 	}
 	changing := func() {
+		f.mu.Lock()
+		f.order = append(f.order, "changing")
+		f.mu.Unlock()
 		srv.broadcast("CurrentSceneCollectionChanging", map[string]any{"sceneCollectionName": prev})
 	}
 	changed := func() {
 		f.mu.Lock()
 		f.swapCollection(name)
+		f.order = append(f.order, "changed")
 		f.mu.Unlock()
 		srv.broadcast("CurrentSceneCollectionChanged", map[string]any{"sceneCollectionName": name})
 	}
@@ -531,4 +537,11 @@ func itoa(n int) string { return fmt.Sprint(n) }
 
 func newSetScene(name string) *scenes.SetCurrentProgramSceneParams {
 	return scenes.NewSetCurrentProgramSceneParams().WithSceneName(name)
+}
+
+// switchOrder は、SetCurrentSceneCollection に応えて流した Changing・Changed の記録。
+func (f *fakeOBS) switchOrder() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.order)
 }

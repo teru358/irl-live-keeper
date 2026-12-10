@@ -904,6 +904,7 @@ func (w *WS) fetchConnected(ctx context.Context, c *mainConn, legacy bool, now f
 		SceneUUID:    uuid,
 		TransitionMs: ms,
 		StudioMode:   sm.StudioModeEnabled,
+		Legacy:       legacy,
 	}, nil
 }
 
