@@ -46,12 +46,65 @@ func TestSB_SQ05_AllNamesRenamedSameUUID(t *testing.T) {
 	}
 }
 
+// SB-SQ-05 の続き: fallback が違う2行で入れ替え・玉突きをする。行の (scene, fallback) の組が保たれていれば同値、
+// fallback を交差させて組を崩したら実変更。scene と fallback を別々の集合で比べる実装では、交差を同値にしてしまう。
+func TestSB_SQ05b_PairsKeptAcrossRename(t *testing.T) {
+	const nmTalk = "話R"
+	rows := hbFB(fbRow(camera, deskScene), fbRow(camera2, talk))
+	for _, tc := range []struct {
+		name  string
+		names map[string]string // UUID → 新しい名前
+	}{
+		{"入れ替え", map[string]string{camera: "Camera2", camera2: "Camera", deskScene: nmTalk, talk: nmDesk, standby: nmStandby}},
+		{"玉突き", map[string]string{camera: "Camera2", camera2: "Camera3", deskScene: "Talk", talk: nmDesk, standby: nmStandby}},
+	} {
+		prep := func(t *testing.T) (*sb, Batch, ScenesConfigured, SceneBindings) {
+			s := newSB(t, rows)
+			s.mapB(20, s.mapNow(), bp(bnd("Standby", standby, "Camera", camera, "Desk", deskScene, "Camera2", camera2, "Talk", talk)))
+			pb := sbOwners[3].setup(s)
+			nb := SceneBindings{Bindings: map[string]string{}}
+			for u, n := range tc.names {
+				nb.Bindings[n] = u
+			}
+			c := s.cfg
+			c.At = at(9000)
+			c.Standby = tc.names[standby]
+			return s, *pb, c, nb
+		}
+		t.Run(tc.name+"/組が保たれる", func(t *testing.T) {
+			s, pb, c, nb := prep(t)
+			before := s.own()
+			// 行は並べ替える。camera→desk、camera2→talk の組は名前が替わっても保たれる。
+			c.SceneFallbacks = []FallbackRow{{Scene: tc.names[camera2], Fallback: tc.names[talk]}, {Scene: tc.names[camera], Fallback: tc.names[deskScene]}}
+			if bs := s.cfgEv(c, bp(nb)); len(bs) != 0 {
+				t.Fatalf("出力が出た: %s", pdescs(bs))
+			}
+			s.wantOwn(before)
+			if r := s.m.Approve(pb.BatchID, SetScene{SceneUUID: camera}, OverrideNone{}, at(9100)); !isProceed(r) {
+				t.Fatalf("同値のあとの Approve = %#v, want Proceed", r)
+			}
+		})
+		t.Run(tc.name+"/fallback を交差させる", func(t *testing.T) {
+			s, pb, c, nb := prep(t)
+			ce := s.m.st.ConfigEpoch
+			// scene の集合も fallback の集合も同じだが、組が交差している（camera→talk、camera2→desk）。
+			c.SceneFallbacks = []FallbackRow{{Scene: tc.names[camera], Fallback: tc.names[talk]}, {Scene: tc.names[camera2], Fallback: tc.names[deskScene]}}
+			s.cfgEv(c, bp(nb))
+			s.wantEpoch(ce + 1)
+			s.wantOwner(OwnerAuto, camera)
+			if r := s.m.Approve(pb.BatchID, SetScene{SceneUUID: camera}, OverrideNone{}, at(9100)); !isReject(r) {
+				t.Fatalf("旧い世代の Approve = %#v, want Reject", r)
+			}
+		})
+	}
+}
+
 // ---- SB-SQ-06 ----
 
 func TestSB_SQ06_RealChangeBumpsEpoch(t *testing.T) {
 	// 持ち主 auto・S、未完了の R(A)。
-	prep := func(t *testing.T) (*sb, Batch) {
-		s := newSB(t)
+	prep := func(t *testing.T, opts ...hbOpt) (*sb, Batch) {
+		s := newSB(t, opts...)
 		pb := sbOwners[3].setup(s)
 		return s, *pb
 	}
@@ -98,6 +151,29 @@ func TestSB_SQ06_RealChangeBumpsEpoch(t *testing.T) {
 			}
 		})
 	}
+	// 開始時のシーンが有効のまま、同じ名前で結び付きの UUID だけが変わる（Camera2 は開始時のシーンにしか使わない）。
+	// 待機・待機先は同じ。開始時のシーンの比べを省くと同値になってしまう。
+	t.Run("開始時のシーン: 同じ名前で既知 UUID だけが違う", func(t *testing.T) {
+		s, pb := prep(t, hbStart(camera2))
+		ce := s.m.st.ConfigEpoch
+		s.cfgB(9500, nil, bp(bnd("Standby", standby, "Camera", camera, "Desk", deskScene, "Camera2", standby2)))
+		s.wantEpoch(ce + 1)
+		s.wantOwner(OwnerAuto, camera)
+		if r := s.m.Approve(pb.BatchID, SetScene{SceneUUID: camera}, OverrideNone{}, at(9600)); !isReject(r) {
+			t.Fatalf("旧い世代の Approve = %#v, want Reject", r)
+		}
+	})
+	// 待機先の行の scene 側の既知の UUID だけが変わる（名前は同じ。Camera は行の scene 側にしか使わない）。
+	t.Run("待機先の scene 側の既知 UUID だけが違う", func(t *testing.T) {
+		s, pb := prep(t)
+		ce := s.m.st.ConfigEpoch
+		s.cfgB(9500, nil, bp(bnd("Standby", standby, "Camera", camera2, "Desk", deskScene, "Camera2", camera2)))
+		s.wantEpoch(ce + 1)
+		s.wantOwner(OwnerAuto, camera)
+		if r := s.m.Approve(pb.BatchID, SetScene{SceneUUID: camera}, OverrideNone{}, at(9600)); !isReject(r) {
+			t.Fatalf("旧い世代の Approve = %#v, want Reject", r)
+		}
+	})
 	t.Run("未知どうしで同じ名前は同値", func(t *testing.T) {
 		s, pb := prep(t)
 		before := s.own()
