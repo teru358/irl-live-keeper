@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,10 +31,25 @@ type fakeOBS struct {
 	counts map[string]int
 
 	// 地図の読み取りの元。scenes が nil なら、今のシーン1つだけ（項目なし）。
+	// collection と scenes・groups・inputs は、今のシーンコレクションのもの。
 	collection string
 	scenes     []fakeScene
 	groups     map[string]fakeScene // 鍵はグループの UUID
 	inputs     []fakeInput
+	// collNames は一覧（OBS の並び）。nil なら今の名前だけ。stored は今でないコレクションの地図の元。
+	collNames []string
+	stored    map[string]fakeColl
+	// changingFirst が true なら、SetCurrentSceneCollection の応答の前に Changing を送る。
+	changingFirst bool
+	// srv は、イベントを全部の接続へ流すため。startWSHarness と collFixture で入れる。入れずに切り替えると nil で止まる。
+	srv *auxServer
+}
+
+// fakeColl は今でないシーンコレクションの地図の元。
+type fakeColl struct {
+	scenes []fakeScene
+	groups map[string]fakeScene
+	inputs []fakeInput
 }
 
 type fakeItem struct {
@@ -65,6 +81,116 @@ func (f *fakeOBS) update(fn func(*fakeOBS)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fn(f)
+}
+
+// collectionList は一覧（caller が f.mu を持つ）。collNames が nil なら今の名前だけ。
+func (f *fakeOBS) collectionList() []string {
+	if f.collNames == nil {
+		return []string{f.collection}
+	}
+	return f.collNames
+}
+
+// addCollection は一覧に名前を足し、その地図の元を入れる。切り替えるまでは stored に置く。
+func (f *fakeOBS) addCollection(name string, scenes ...fakeScene) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.collNames == nil {
+		f.collNames = []string{f.collection}
+	}
+	f.collNames = append(f.collNames, name)
+	if f.stored == nil {
+		f.stored = map[string]fakeColl{}
+	}
+	f.stored[name] = fakeColl{scenes: scenes}
+}
+
+// swapCollection は今の地図の元を stored に戻し、name の地図の元を今のものにする（caller が f.mu を持つ）。
+// OBS は切り替えたコレクションの今のシーンに変わるので、そのコレクションの先頭のシーンにする。
+func (f *fakeOBS) swapCollection(name string) {
+	if f.stored == nil {
+		f.stored = map[string]fakeColl{}
+	}
+	f.stored[f.collection] = fakeColl{scenes: f.scenes, groups: f.groups, inputs: f.inputs}
+	c := f.stored[name]
+	f.collection, f.scenes, f.groups, f.inputs = name, c.scenes, c.groups, c.inputs
+	if len(c.scenes) > 0 {
+		f.scene, f.sceneUUID = c.scenes[0].Name, c.scenes[0].UUID
+	}
+}
+
+// setCollection は SetCurrentSceneCollection に応える。一覧にない名前は 600（見つからない）の失敗で、
+// イベントは出さない。順は、既定が 応答 → Changing → Changed、changingFirst のときは Changing → 応答 → Changed。
+// 地図の元の切り替えは、Changing と Changed の間に行う。
+func (f *fakeOBS) setCollection(name string) auxReply {
+	f.mu.Lock()
+	ok := slices.Contains(f.collectionList(), name)
+	prev, first, srv := f.collection, f.changingFirst, f.srv
+	f.mu.Unlock()
+	if !ok {
+		return auxReply{Code: 600}
+	}
+	changing := func() {
+		srv.broadcast("CurrentSceneCollectionChanging", map[string]any{"sceneCollectionName": prev})
+	}
+	changed := func() {
+		f.mu.Lock()
+		f.swapCollection(name)
+		f.mu.Unlock()
+		srv.broadcast("CurrentSceneCollectionChanged", map[string]any{"sceneCollectionName": name})
+	}
+	if first {
+		changing()
+		return auxReply{After: changed}
+	}
+	return auxReply{After: func() { changing(); changed() }}
+}
+
+// renameLocked はシーンの名前を替える（caller が f.mu を持つ）。UUID は替えない。前の名前と、見つかったかを返す。
+func (f *fakeOBS) renameLocked(uuid, newName string) (string, bool) {
+	old, found := "", false
+	for i := range f.scenes {
+		if f.scenes[i].UUID == uuid {
+			old, found = f.scenes[i].Name, true
+			f.scenes[i].Name = newName
+		}
+	}
+	if !found && uuid == f.sceneUUID {
+		old, found = f.scene, true
+	}
+	if found && uuid == f.sceneUUID {
+		f.scene = newName
+	}
+	return old, found
+}
+
+// renameScene はシーンの名前を替えて、SceneNameChanged を全部の接続へ流す。前の名前と、見つかったかを返す。
+func (f *fakeOBS) renameScene(uuid, newName string) (string, bool) {
+	f.mu.Lock()
+	old, ok := f.renameLocked(uuid, newName)
+	srv := f.srv
+	f.mu.Unlock()
+	if ok {
+		srv.broadcast("SceneNameChanged", map[string]any{"sceneUuid": uuid, "oldSceneName": old, "sceneName": newName})
+	}
+	return old, ok
+}
+
+// broadcast は、イベントを受けつける全部の接続へ同じイベントを流す（OBS は要求した接続だけに送らない）。
+// eventSubscriptions に General（1）が無い接続（aux の接続）へは送らない。
+func (s *auxServer) broadcast(typ string, data any) {
+	s.mu.Lock()
+	var writes []func(any)
+	for n, w := range s.writers {
+		if v, ok := s.subs[n]; ok && v&1 == 0 {
+			continue
+		}
+		writes = append(writes, w)
+	}
+	s.mu.Unlock()
+	for _, w := range writes {
+		w(map[string]any{"op": 5, "d": map[string]any{"eventType": typ, "eventIntent": 1, "eventData": data}})
+	}
 }
 
 func (f *fakeOBS) sceneItemsJSON(items []fakeItem) string {
@@ -171,7 +297,13 @@ func (f *fakeOBS) handle(r auxReq) auxReply {
 	case "GetSceneCollectionList":
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		return auxReply{Data: jsonString(map[string]any{"currentSceneCollectionName": f.collection, "sceneCollections": []string{f.collection}})}
+		return auxReply{Data: jsonString(map[string]any{"currentSceneCollectionName": f.collection, "sceneCollections": f.collectionList()})}
+	case "SetCurrentSceneCollection":
+		var q struct {
+			Name string `json:"sceneCollectionName"`
+		}
+		_ = json.Unmarshal(r.Data, &q)
+		return f.setCollection(q.Name)
 	case "GetSceneItemList", "GetGroupSceneItemList":
 		var q struct {
 			SceneUUID string `json:"sceneUuid"`
@@ -272,6 +404,7 @@ func newWSHarness(t *testing.T, tune func(*WS)) *wsHarness {
 
 func startWSHarness(t *testing.T, s *auxServer, f *fakeOBS, tune func(*WS)) *wsHarness {
 	t.Helper()
+	f.update(func(f *fakeOBS) { f.srv = s })
 	s.mu.Lock()
 	s.version = f.version
 	s.mu.Unlock()

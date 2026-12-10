@@ -34,6 +34,7 @@ type auxReply struct {
 	ID    string        // 空でなければ、この ID で返す（ID のずれ）
 	Data  string        // 応答の responseData（空なら {}）
 	Code  int           // 0 でなければ、この code の失敗で返す（例 600 は存在しない）
+	After func()        // 応答を書いたあとに呼ぶ（イベントを応答のあとに流す順を選ぶ）
 }
 
 type auxServer struct {
@@ -43,6 +44,8 @@ type auxServer struct {
 	// handleOpcodes が受け手のいない応答の送信で止まり、以後の要求が goobs の中で止まる。
 	ghost  bool
 	wsConn map[int]*websocket.Conn
+	// subs は n 本目の接続の eventSubscriptions（Identify で受け取った値）。broadcast が見る。
+	subs map[int]int
 	// writers は n 本目の接続への書き込み（イベントを流すのに使う）。
 	writers map[int]func(any)
 	// version は Hello の obsWebSocketVersion（空なら 5.5.0）。
@@ -107,6 +110,20 @@ func newAuxServer(t *testing.T) *auxServer {
 			}
 			switch m.Op {
 			case 1:
+				// eventSubscriptions が無ければ、goobs と OBS の既定（すべて）と同じに扱う
+				subs := 0x3FF
+				var id struct {
+					Subs *int `json:"eventSubscriptions"`
+				}
+				if json.Unmarshal(m.D, &id) == nil && id.Subs != nil {
+					subs = *id.Subs
+				}
+				s.mu.Lock()
+				if s.subs == nil {
+					s.subs = map[int]int{}
+				}
+				s.subs[n] = subs
+				s.mu.Unlock()
 				write(map[string]any{"op": 2, "d": map[string]any{"negotiatedRpcVersion": 1}})
 				if ghost {
 					write(map[string]any{"op": 7, "d": map[string]any{
@@ -152,6 +169,9 @@ func newAuxServer(t *testing.T) *auxServer {
 				}}
 				if rep.Delay <= 0 {
 					write(resp)
+					if rep.After != nil {
+						rep.After()
+					}
 					continue
 				}
 				s.wg.Add(1)
@@ -160,6 +180,9 @@ func newAuxServer(t *testing.T) *auxServer {
 					select {
 					case <-time.After(rep.Delay):
 						write(resp)
+						if rep.After != nil {
+							rep.After()
+						}
 					case <-connDone:
 					}
 				}()

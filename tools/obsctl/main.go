@@ -9,6 +9,8 @@
 // 使い方:
 //
 //	scene <名前> | current | scenes | stream start|stop | streamstatus | profile
+//	collections（シーンコレクションの一覧と今の名前）| collection <名前>（切り替え。test.go の注意を読むこと）
+//	rename-scene <今の名前> <新しい名前>（シーンの名前だけを変える。UUID は変わらない）
 //	setinput <url>（入力 IRL）| mediastatus [入力名] | inputs（メディアソースの一覧と再生の状態）
 //	item <シーン> <ソース> on|off（シーンの項目の表示・非表示）| items <シーン>（項目の表示の状態）| hwdecode on|off（ctl が作ったソースだけ）
 //	studio on|off|status（Studio Mode）| preview [名前]（Studio Mode の preview のシーン。名前なしで今の値）
@@ -26,6 +28,7 @@ import (
 
 	"github.com/andreykaipov/goobs"
 	"github.com/andreykaipov/goobs/api/events"
+	"github.com/andreykaipov/goobs/api/requests/config"
 	"github.com/andreykaipov/goobs/api/requests/inputs"
 	"github.com/andreykaipov/goobs/api/requests/mediainputs"
 	"github.com/andreykaipov/goobs/api/requests/sceneitems"
@@ -112,6 +115,31 @@ func run(c *goobs.Client, a []string) error {
 			fmt.Println(" -", s.SceneName)
 		}
 		return nil
+	case "collections":
+		cl, err := c.Config.GetSceneCollectionList()
+		if err != nil {
+			return err
+		}
+		fmt.Println("今のシーンコレクション:", cl.CurrentSceneCollectionName)
+		for _, n := range cl.SceneCollections {
+			fmt.Println(" -", n)
+		}
+		return nil
+	case "collection":
+		// 注意: test.go の注意のとおり、Windows の OBS 33.0.1 では、WebSocket で CreateSceneCollection したあと
+		// obs-websocket が NotReady のまま戻らず、そのあと手で切り替えると OBS が落ちた（2026-11-21）。
+		// test.go はそのためコレクションを作らず切り替えもしない。この命令は Linux の画面なしの OBS での確かめ（SI-9）に使う。
+		if err := need(a, 2, "collection <名前>"); err != nil {
+			return err
+		}
+		_, err := c.Config.SetCurrentSceneCollection(config.NewSetCurrentSceneCollectionParams().WithSceneCollectionName(a[1]))
+		return err
+	case "rename-scene":
+		if err := need(a, 3, "rename-scene <今の名前> <新しい名前>"); err != nil {
+			return err
+		}
+		_, err := c.Scenes.SetSceneName(&scenes.SetSceneNameParams{SceneName: &a[1], NewSceneName: &a[2]})
+		return err
 	case "setinput":
 		if err := need(a, 2, "setinput <url>"); err != nil {
 			return err
@@ -294,8 +322,12 @@ func run(c *goobs.Client, a []string) error {
 					line = fmt.Sprintf("StreamStateChanged %s active=%v", e.OutputState, e.OutputActive)
 				case *events.SceneItemEnableStateChanged:
 					line = fmt.Sprintf("SceneItemEnableStateChanged %s item=%d enabled=%v", e.SceneName, e.SceneItemId, e.SceneItemEnabled)
+				case *events.CurrentSceneCollectionChanging:
+					line = "CurrentSceneCollectionChanging " + e.SceneCollectionName
 				case *events.CurrentSceneCollectionChanged:
 					line = "CurrentSceneCollectionChanged " + e.SceneCollectionName
+				case *events.SceneNameChanged:
+					line = "SceneNameChanged " + e.OldSceneName + " -> " + e.SceneName + " uuid=" + e.SceneUuid
 				case *events.CurrentProfileChanged:
 					line = "CurrentProfileChanged " + e.ProfileName
 				case *events.StudioModeStateChanged:
