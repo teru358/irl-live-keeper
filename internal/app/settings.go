@@ -420,6 +420,9 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 	cfg := saved.Next
 	d := coreDeps(cfg, buildCameraURLs(cfg, ""))
 	change := core.SettingsChange{Scenes: &core.SceneSettings{Standby: d.StandbyScene, SceneFallbacks: d.SceneFallbacks, AutoEnabled: d.AutoEnabled, StartScene: d.StartScene, StudioModeHide: d.StudioModeHide}}
+	// 対象のコレクションは常に渡す（nil は変更なし、空への変更は空文字のポインタ）。同値なら core の門は変わらず、ScenesConfigured も出ない
+	collection := d.SceneCollection
+	change.SceneCollection = &collection
 	for _, c := range d.Cameras {
 		change.Cameras = append(change.Cameras, core.CameraSettings{ID: c.ID, Name: c.Name, OnBad: c.OnBad, Thresholds: c.Thresholds})
 	}

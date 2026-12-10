@@ -48,6 +48,8 @@ type Deps struct {
 	Cameras        []Camera
 	AutoEnabled    bool
 	StartScene     *string
+	// SceneCollection は対象の OBS のシーンコレクションの名前（obs.scene_collection）。空は未指定。trim も大小の変換もしない。
+	SceneCollection string
 	// StudioModeHide は Studio Mode のときの on_bad=hide のカメラの動き（standby / ignore / hide）。空は standby。
 	StudioModeHide string
 	// HiddenPath は隠した項目の記録 hidden.json のパス（config.yaml のあるフォルダの state/hidden.json）。
@@ -79,6 +81,11 @@ type Deps struct {
 	Tick <-chan time.Time
 	// Now は中核ループと実行役が使う時計。nil なら time.Now。
 	Now func() time.Time
+
+	// observe は試験用（Core.observe と同じ）。New の最初の入力から見るために、Deps から渡せる。
+	observe func(any)
+	// observeBatches は試験用。中核ループの Machine.Handle が返したバッチ（空も）を、入力ごとに渡す。
+	observeBatches func(ev switcher.Event, bs []switcher.Batch)
 }
 
 // MediaWatcher はメディアソースの見張り（obs.MediaWatch）。Core は止まらないように、自分の別の
@@ -146,6 +153,10 @@ type Core struct {
 	// 地図の Enabled の引き継ぎ（カメラの spec 第3節）。
 	connected bool          // OBS につながっているか（OBSConnected から OBSDisconnected まで）
 	mapCopy   *scenemap.Map // Machine に渡した最後の地図の写し。ItemEnabledChanged も当てる。未接続なら nil
+	// ---- コレクションの状態（SI-5） ----
+	legacy            bool                    // 今の接続が古い OBS か（OBSConnected.Legacy から。切断で false）
+	collectionSetting string                  // 今反映している対象のコレクション（空は未指定）
+	gateSent          switcher.CollectionGate // Machine に最後に渡した none でない門。初期値は Machine と同じ open
 	// knownNames はシーンの UUID → 最後に分かっていた名前。切断しても消さない（切れている間の status とログに名前を出すため）。
 	knownNames map[string]string
 	unknown    map[itemKey]bool // 写しにない項目の ItemEnabledChanged の最後の値
@@ -170,6 +181,8 @@ type Core struct {
 
 	// observe はテスト用。中核ループが処理した Event と承認（approval）ごとに、中核ループの goroutine で呼ぶ。
 	observe func(any)
+	// observeBatches はテスト用。Machine.Handle が返したバッチを入力ごとに渡す（中核ループの goroutine で呼ぶ）。
+	observeBatches func(ev switcher.Event, bs []switcher.Batch)
 }
 
 // approveReq は実行役からの承認要求。reply は容量1。
@@ -221,6 +234,8 @@ func New(d Deps) *Core {
 		settingsCh: make(chan settingsReq),
 		unknown:    map[itemKey]bool{},
 
+		collectionSetting: d.SceneCollection, gateSent: switcher.GateOpen, observe: d.observe, observeBatches: d.observeBatches,
+
 		studioHide: d.StudioModeHide, stopTimeout: d.StopTimeout, loadMessage: d.HiddenLoadMessage,
 		itemSeq: map[uint64]uint64{}, itemLogs: map[int]*itemLog{}, sourceNames: map[string][]string{},
 		falseSent: map[itemKey]bool{}, shownKeys: map[itemKey]bool{},
@@ -254,6 +269,8 @@ func New(d Deps) *Core {
 		StartScene:     start,
 
 		StudioModeHide: d.StudioModeHide,
+		// 起動の時点は未接続なので GateNone（Machine の初期値 open のまま。最初の OBSConnected で必ず明示する）
+		CollectionGate: c.collectionView().Gate,
 	})
 	// 起動のとき hidden.json から読んだ記録（設定のあと、最初の接続より前に1回）。
 	c.handle(switcher.HiddenRestored{At: c.now(), Entries: d.HiddenRestored})
@@ -450,6 +467,7 @@ func (c *Core) handle(ev switcher.Event) error {
 	if !pass {
 		return nil
 	}
+	ev = c.attachGate(ev)
 	switch ev.(type) {
 	case switcher.OBSConnected:
 		for _, cam := range c.cams {
@@ -466,6 +484,10 @@ func (c *Core) handle(ev switcher.Event) error {
 		ev = c.fixItemResult(d)
 	}
 	bs, cmdErr := c.m.Handle(ev)
+	c.noteGate(ev)
+	if c.observeBatches != nil {
+		c.observeBatches(ev, bs)
+	}
 	for i := range bs {
 		c.enqueue(&bs[i])
 	}
@@ -494,12 +516,14 @@ func (c *Core) prepareMap(ev switcher.Event) (switcher.Event, bool) {
 	case switcher.OBSConnected:
 		c.connSeq++
 		c.connected = true
+		c.legacy = e.Legacy
 		c.mapCopy = cloneMap(e.Map)
 		c.rememberNames(e.Map)
 		clear(c.unknown)
 	case switcher.OBSDisconnected:
 		c.connSeq++
 		c.connected = false
+		c.legacy = false
 		c.mapCopy = nil
 		clear(c.unknown)
 	case switcher.SceneMapChanged:

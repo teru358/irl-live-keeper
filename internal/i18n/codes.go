@@ -57,3 +57,8 @@ func init() {
 
 // S2-103a: the name of a camera (spec v0.43).
 func init() { Codes = append(Codes, "camera.named", "camera.unnamed") }
+
+// SI-5: the state of the scene collection (spec v1.04, section 4.4).
+func init() {
+	Codes = append(Codes, "obs.collection_unset", "obs.collection_mismatch", "obs.collection_unknown")
+}
