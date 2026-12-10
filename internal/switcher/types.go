@@ -135,6 +135,29 @@ func (p Purpose) suppresses() bool {
 	return false
 }
 
+// CollectionGate はシーンコレクションの門の値（core が OBSConnected・SceneMapChanged・ScenesConfigured に添える）。
+// ゼロ値の GateNone は「値を渡さない」で、前の値を保つ（切断の間や、門の変化がない入口で使う）。内部の状態には保存しない。
+type CollectionGate uint8
+
+const (
+	// GateNone は門の値を渡さない（前の値を保つ）。
+	GateNone CollectionGate = iota
+	// GateOpen は門を開く（制御してよい）。
+	GateOpen
+	// GateClosed は門を閉じる（制御全体を止める）。
+	GateClosed
+)
+
+func (g CollectionGate) String() string {
+	switch g {
+	case GateOpen:
+		return "open"
+	case GateClosed:
+		return "closed"
+	}
+	return "none"
+}
+
 // ---- Event ----
 
 // Event は Machine への入力。どれも時刻 At を持ち、Machine は時計を読まない。
@@ -162,6 +185,10 @@ type OBSConnected struct {
 	Map *scenemap.Map
 	// StudioMode は接続した時点の Studio Mode（GetStudioModeEnabled）。読めなければ OBSConnected を流さず、接続の失敗としてつなぎ直す。
 	StudioMode bool
+	// CollectionGate は core が添える門の値。GateNone は前の値を保つ。
+	CollectionGate CollectionGate
+	// Legacy は古い OBS（obs-websocket 5.4.0 未満）につながっている印。core の状態判定用で、Machine は門を判定しない。
+	Legacy bool
 }
 
 // OBSDisconnected は OBS との切断。
@@ -183,6 +210,8 @@ type SceneChanged struct {
 type SceneMapChanged struct {
 	At  time.Time
 	Map *scenemap.Map
+	// CollectionGate は core が添える門の値。地図が同じでも、門の値が変わるなら処理する。
+	CollectionGate CollectionGate
 }
 
 // ItemEnabledChanged はシーン項目の表示・非表示の変化（SceneItemEnableStateChanged）。
@@ -226,6 +255,8 @@ type ScenesConfigured struct {
 	// SceneFallbacks は 0c のシーンごとの逃がし先（名前のまま）。空なら共通の待機シーンだけ。
 	// 行の並べ替えだけは同値（scene → fallback の対応として比べる）。
 	SceneFallbacks []FallbackRow
+	// CollectionGate は core が添える門の値。設定が同じでも、門の値が変わるなら処理する（sameConfig の比べには入れない）。
+	CollectionGate CollectionGate
 }
 
 // Studio Mode のときの hide のカメラの扱い（obs.studio_mode_hide）。
@@ -489,6 +520,8 @@ type Batch struct {
 	ConnEpoch   int
 	StreamEpoch int
 	ConfigEpoch int
+	// GateEpoch は作った時点の門の世代。配信の開始・停止以外は、承認で今の世代と比べる。
+	GateEpoch   int
 	ReturnScene string
 	BadCamera   string
 	Actions     []Action
@@ -654,6 +687,8 @@ const (
 	ReasonStandbyNotFound = "待機シーンが OBS にない"
 	// ReasonStopping は本体の停止中で Command を受け付けないこと。
 	ReasonStopping = "終了中"
+	// ReasonCollectionLocked はシーンコレクションの門が閉じていて、シーン・項目に触る Command を受け付けないこと。
+	ReasonCollectionLocked = "シーンコレクションの門が閉じている"
 	// ReasonOffNoTarget は手動の待機の OFF で、切替先の名前が OBS の地図でどれも引けないこと（C-01）。
 	ReasonOffNoTarget = "切替先が OBS にないため、待機のままです"
 	// ReasonOnUnmonitored は手動の待機の ON で、持ち主が none なのに今のシーンが監視対象でない（待機・カメラなし・分からない）こと。
@@ -697,6 +732,8 @@ type PendingBatch struct {
 	ConnEpoch   int
 	StreamEpoch int
 	ConfigEpoch int
+	// GateEpoch は作った時点の門の世代。
+	GateEpoch   int
 	ReturnScene string
 	// Plan は届いたときに当てる変更（0c）。
 	Plan ArrivalPlan
@@ -711,7 +748,7 @@ type PendingBatch struct {
 	WriteFailed    bool // 最初の false の保存に失敗した（以後の承認は Reject）
 	Sent           int  // 送った要求の数
 	Failures       int  // 失敗した要求の数（Error / Timeout）
-	ManualRejected bool // StartScene を手動の切替のために却下した。却下を記録しない
+	ManualRejected bool // StartScene を手動の切替のために、または門のために却下した。却下を記録しない
 }
 
 // lastScene は直前に実際にいた待機でないシーン R と、そこまで戻ったときに残る履歴の区切り Cut（R より下の並び）。
@@ -774,10 +811,14 @@ type state struct {
 	AdminSceneEpoch   int // 管理ページの意図による人の切替の回数（ログの文を分けるためだけ。SceneEpoch は今までどおり進む）
 	ConnEpoch         int
 	StreamEpoch       int
-	TransitionMs      *int
-	LastError         *ErrorInfo
-	NextBatchID       int
-	NextReqID         int
+	// CollectionGate は今の門（GateOpen か GateClosed。GateNone は保存しない）。GateEpoch は門を閉じるたびに進む世代で、
+	// ConnEpoch・ConfigEpoch・SceneEpoch とは独立。
+	CollectionGate CollectionGate
+	GateEpoch      int
+	TransitionMs   *int
+	LastError      *ErrorInfo
+	NextBatchID    int
+	NextReqID      int
 
 	// ---- 0b ----
 
@@ -952,6 +993,8 @@ func (e ErrInvalidState) Message() i18n.Msg {
 		reason = i18n.New("api.reason_standby_not_found")
 	case ReasonStopping:
 		reason = i18n.New("api.reason_stopping")
+	case ReasonCollectionLocked:
+		reason = i18n.New("api.reason_collection_locked")
 	case ReasonOffNoTarget:
 		reason = i18n.New("api.reason_off_no_target")
 	case ReasonOnUnmonitored:

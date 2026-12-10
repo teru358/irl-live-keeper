@@ -148,6 +148,7 @@
     "api.reason_switch_in_process": "切替の途中です。少し待ってからもう一度押してください。",
     "api.reason_standby_not_found": "待機シーンが OBS にありません。",
     "api.reason_stopping": "本体を終了しています。",
+    "api.reason_collection_locked": "シーンコレクションが設定と違うため、操作できません。",
     "api.reason_off_no_target": "切替先が OBS にないため、待機のままです。",
     "api.reason_on_unmonitored": "今のシーンはカメラのシーンでないため、待機にできません。",
     "api.reason_on_no_return_target": "戻り先が分からないため、待機にできません。",

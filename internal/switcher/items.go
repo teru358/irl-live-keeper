@@ -794,7 +794,7 @@ func (m *Machine) emitItem(p Purpose, camera string, items []pendItem, actions [
 	s.NextBatchID++
 	s.Pending[id] = PendingBatch{
 		BatchID: id, Purpose: p,
-		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch,
+		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch,
 		CameraID: camera, Z: s.Z, Scope: scope, FromCommand: fromCmd, Items: items,
 	}
 	bi := make([]BatchItem, len(items))
@@ -803,7 +803,7 @@ func (m *Machine) emitItem(p Purpose, camera string, items []pendItem, actions [
 	}
 	return Batch{
 		BatchID: id, Purpose: p,
-		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch,
+		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch,
 		Actions: actions, CameraID: camera, Items: bi, RestoreScope: scope, FromCommand: fromCmd,
 	}
 }
@@ -832,7 +832,7 @@ func (m *Machine) cameraOrder() []string {
 // genShows は ShowCamera の候補を出す。
 func (m *Machine) genShows(at time.Time) []Batch {
 	s := &m.st
-	if !s.Connected || s.Map == nil || s.StoppingReceived {
+	if !s.Connected || s.Map == nil || s.StoppingReceived || m.gateClosed() {
 		return nil
 	}
 	var out []Batch
@@ -893,7 +893,7 @@ func (m *Machine) restartTargets(c string) []string {
 // genHides は HideCamera の候補を出す。同じ Handle の中で先に候補にした項目は、あとの候補の「空にしない」検査に重ねる。
 func (m *Machine) genHides(at time.Time) []Batch {
 	s := &m.st
-	if !s.Connected || s.Map == nil || s.StoppingReceived || m.hideSuppressed() {
+	if !s.Connected || s.Map == nil || s.StoppingReceived || m.gateClosed() || m.hideSuppressed() {
 		return nil
 	}
 	var out []Batch
@@ -981,6 +981,10 @@ func (m *Machine) onStopping(e Stopping) []Batch {
 	}
 	s.StoppingReceived = true
 	if !s.Connected || s.RestoreIssued {
+		return nil
+	}
+	if m.gateClosed() {
+		// 閉中は戻しを送らない。RestoreIssued は立てず、記録は残して、次の起動で門が開いたときに通常の判断で戻す（表 D-09）。
 		return nil
 	}
 	s.RestoreIssued = true

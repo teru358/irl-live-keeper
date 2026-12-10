@@ -52,6 +52,7 @@ func New(cfg Config) *Machine {
 			RetryInterval: 5 * time.Second,
 		},
 		st: state{
+			CollectionGate:    GateOpen,
 			CameraStates:      map[string]scenemap.CameraState{},
 			Pending:           map[int]PendingBatch{},
 			LastAutoSent:      map[Purpose]time.Time{},
@@ -144,6 +145,9 @@ func (m *Machine) Handle(ev Event) ([]Batch, error) {
 	case OBSDisconnected:
 		m.onDisconnected()
 	case HumanSceneSelected:
+		if m.gateClosed() {
+			return nil, nil // 閉中は意図を積まず、Cancel も releaseAll もしない（表 D-08）
+		}
 		if e.Cancel {
 			m.st.HumanIntents = slices.DeleteFunc(m.st.HumanIntents, func(x HumanSceneSelected) bool { return x.ID == e.ID })
 			return m.jb(e.At), nil
@@ -182,6 +186,12 @@ func (m *Machine) Handle(ev Event) ([]Batch, error) {
 		if m.st.StoppingReceived {
 			return nil, ErrInvalidState{Reason: ReasonStopping}
 		}
+		if !m.st.Connected {
+			return nil, ErrNotConnected{}
+		}
+		if m.gateClosed() && (e.Kind == CmdStandbyOn || e.Kind == CmdStandbyOff || e.Kind == CmdShowAllCameras) {
+			return nil, ErrInvalidState{Reason: ReasonCollectionLocked} // 配信の開始・停止は門を見ない
+		}
 		if e.Kind == CmdShowAllCameras {
 			return m.onShowAll(e)
 		}
@@ -205,9 +215,13 @@ func (m *Machine) onStudioMode(e StudioModeChanged) []Batch {
 	return m.jb(e.At)
 }
 
-// jb は更新後の判断（Jb）: シーン判定→ShowCamera→HideCamera の順にバッチの列を返す。停止の受信後は出さない。
+// gateClosed はシーンコレクションの門が閉じているか。ゼロ値（GateNone）の状態は開いているとみなす。
+func (m *Machine) gateClosed() bool { return m.st.CollectionGate == GateClosed }
+
+// jb は更新後の判断（Jb、門を加味した Jg）: シーン判定→ShowCamera→HideCamera の順にバッチの列を返す。
+// 停止の受信後と、門が閉じている間は出さない。
 func (m *Machine) jb(at time.Time) []Batch {
-	if m.st.StoppingReceived {
+	if m.st.StoppingReceived || m.gateClosed() {
 		return nil
 	}
 	var out []Batch
@@ -219,7 +233,7 @@ func (m *Machine) jb(at time.Time) []Batch {
 
 // itemJudge は ShowCamera→HideCamera の候補。
 func (m *Machine) itemJudge(at time.Time) []Batch {
-	if m.st.StoppingReceived {
+	if m.st.StoppingReceived || m.gateClosed() {
 		return nil
 	}
 	out := m.genShows(at)
@@ -408,9 +422,13 @@ func studioHideOf(e ScenesConfigured) string {
 // （未完了のシーン切替のバッチは、設定の世代が進むので承認で却下される）。
 func (m *Machine) onConfigured(e ScenesConfigured) []Batch {
 	s := &m.st
-	if m.sameConfig(e) {
+	same := m.sameConfig(e)
+	if same {
 		// 行の並べ替えだけ: 世代は進めないが、並びは新しい設定のものに差し替える（status の警告の行番号を設定に合わせる）。
 		m.st.Fallbacks = slices.Clone(e.SceneFallbacks)
+		if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed { // sameConfig の早戻りより前に通す入口
+			return out
+		}
 		return nil
 	}
 	renamed := e.Standby != s.Standby
@@ -446,6 +464,9 @@ func (m *Machine) onConfigured(e ScenesConfigured) []Batch {
 	s.StartScene = copyString(e.StartScene)
 	s.Fallbacks = slices.Clone(e.SceneFallbacks)
 	s.ConfigEpoch++
+	if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed {
+		return out // 門が変わる道は、持ち主の解除・整理・判断を共通の手続きに任せる
+	}
 	switch {
 	case s.StandbyOwner == OwnerNone:
 	case renamed:
@@ -455,6 +476,40 @@ func (m *Machine) onConfigured(e ScenesConfigured) []Batch {
 	}
 	m.refine()
 	return m.jb(e.At)
+}
+
+// gateChanges は、渡された門の値が今の門を変えるか（GateNone と同値は変えない）。
+func (m *Machine) gateChanges(g CollectionGate) bool {
+	return (g == GateClosed && !m.gateClosed()) || (g == GateOpen && m.gateClosed())
+}
+
+// applyCollectionGate は門の開け閉め（表 §2）。ScenesConfigured・SceneMapChanged・OBSConnected の3つの入口が、
+// 受信値を取り込んだあと、同値の早戻りより前に通す。changed が真なら、呼び元は返した out（常に空か、開くときの判断）だけを返す。
+// 閉じる: C・意図・X の消去と GateEpoch+1、再送の時刻の消去のあと、最新の地図で整える（バッチなし）。releaseAll は使わない（SceneEpoch を進めない）。
+// 開く: 最新の地図と配信の状態から、新しい接続の最初の地図と同じ順（resplit→reconcile→refine→判断）で始める。閉じる前の持ち主は戻さない。
+func (m *Machine) applyCollectionGate(g CollectionGate, at time.Time) (changed bool, out []Batch) {
+	if !m.gateChanges(g) {
+		return false, nil
+	}
+	s := &m.st
+	if g == GateClosed {
+		s.CollectionGate = GateClosed
+		m.clearOwner()
+		s.HumanIntents = nil
+		s.Expectations = nil
+		s.GateEpoch++
+		s.LastAutoSent = map[Purpose]time.Time{}
+		s.LastCandidateSent = map[candKey]time.Time{}
+		m.resplit()
+		m.reconcile(at)
+		m.refine()
+		return true, nil
+	}
+	s.CollectionGate = GateOpen
+	m.resplit()
+	m.reconcile(at)
+	m.refine()
+	return true, m.jb(at)
 }
 
 // refine は「整える」共通の手順。ScenesConfigured、SceneMapChanged、ItemEnabledChanged、OBSConnected、
@@ -592,10 +647,15 @@ func (m *Machine) onMapChanged(e SceneMapChanged) []Batch {
 		return nil
 	}
 	// 構造の照合は、地図の同値判定だけで省略せず、未照合の記録がある場合を考える（H-02）。
-	if sameMap(s.Map, e.Map) && !(len(s.Retained) > 0 && !mapIsEmpty(e.Map)) {
+	// 門が変わるときは、地図が同じでも処理する（表 §2）。
+	same := sameMap(s.Map, e.Map) && !(len(s.Retained) > 0 && !mapIsEmpty(e.Map))
+	if same && !m.gateChanges(e.CollectionGate) {
 		return nil
 	}
 	s.Map = copyMap(e.Map)
+	if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed { // sameMap の早戻りより前に通す入口
+		return out
+	}
 	m.resplit()
 	m.reconcile(e.At)
 	m.refine()
@@ -625,6 +685,10 @@ func (m *Machine) onConnected(e OBSConnected) []Batch {
 		if !e.Streaming {
 			clear(s.UserShown)
 		}
+	}
+	if changed, out := m.applyCollectionGate(e.CollectionGate, e.At); changed {
+		// 門が変わる道は共通の手続きの結果だけ返す。PrevConn の差分による clearOwner と PrevConnStandby の代入は通さない。
+		return out
 	}
 	if sceneDiffers || streamDiffers || collectionDiffers {
 		m.clearOwner()
@@ -770,6 +834,9 @@ func (m *Machine) onStreamState(e StreamStateChanged) []Batch {
 		s.LastCandidateSent = map[candKey]time.Time{}
 		clear(s.UserShown)
 		return m.jb(e.At)
+	}
+	if m.gateClosed() {
+		return nil // 閉中の配信開始は、開始時の切替も、開いたあとの遅れた切替もしない（表 D-04）
 	}
 	if len(s.HumanIntents) > 0 || s.StartScene == nil {
 		return m.jb(e.At)
@@ -953,7 +1020,7 @@ type autoDecision struct {
 //  2. 戻れず、現在が不良の監視対象で、持ち主が none か auto なら、逃がす（AutoFail）。
 func (m *Machine) decide() (autoDecision, bool) {
 	s := &m.st
-	if len(s.HumanIntents) > 0 || !s.Connected || !s.Streaming || !s.AutoEnabled || m.suppressed() || s.StandbyOwner == OwnerManual {
+	if m.gateClosed() || len(s.HumanIntents) > 0 || !s.Connected || !s.Streaming || !s.AutoEnabled || m.suppressed() || s.StandbyOwner == OwnerManual {
 		return autoDecision{}, false
 	}
 	enter := m.enterFunc()
@@ -994,6 +1061,9 @@ func (m *Machine) resolved() Resolved {
 // 別の候補（行き先・計画が違う）は直ちに判断する。
 func (m *Machine) judge(at time.Time) *Batch {
 	s := &m.st
+	if m.gateClosed() {
+		return nil
+	}
 	d, ok := m.decide()
 	if !ok || m.hasPending(d.Purpose) || m.expecting(d.Target) {
 		return nil
@@ -1041,7 +1111,7 @@ func (m *Machine) emit(p Purpose, at time.Time, actions []Action, ret, bad strin
 	s.NextBatchID++
 	s.Pending[id] = PendingBatch{
 		BatchID: id, Purpose: p,
-		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch,
+		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch,
 		ReturnScene: ret, Plan: plan.clone(),
 	}
 	if p.IsAuto() {
@@ -1055,7 +1125,7 @@ func (m *Machine) emit(p Purpose, at time.Time, actions []Action, ret, bad strin
 	}
 	return &Batch{
 		BatchID: id, Purpose: p,
-		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch,
+		SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch,
 		ReturnScene: ret, BadCamera: bad, Actions: actions, Plan: plan.clone(),
 	}
 }

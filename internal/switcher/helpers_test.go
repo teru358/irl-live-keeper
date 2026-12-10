@@ -559,7 +559,7 @@ func pend(s *state, id int, p Purpose, ret string) {
 		to = s.ReturnScene
 	}
 	s.Pending[id] = PendingBatch{BatchID: id, Purpose: p, SceneEpoch: s.SceneEpoch,
-		ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, ReturnScene: ret,
+		ConnEpoch: s.ConnEpoch, StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch, ReturnScene: ret,
 		Plan: defaultPlan(p, to, ret)}
 }
 
@@ -609,7 +609,7 @@ func wantB(s *state, p Purpose, to, ret string, atT time.Time, inputs []string, 
 	s.NextBatchID++
 	plan := defaultPlan(p, to, ret)
 	s.Pending[id] = PendingBatch{BatchID: id, Purpose: p, SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch,
-		StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, ReturnScene: ret, Plan: plan}
+		StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch, ReturnScene: ret, Plan: plan}
 	if p.IsAuto() {
 		for k := range s.LastCandidateSent { // 古い世代の候補の時刻は、バッチを出すときに捨てる
 			if k.ConnEpoch != s.ConnEpoch || k.StreamEpoch != s.StreamEpoch || k.SceneEpoch != s.SceneEpoch || k.ConfigEpoch != s.ConfigEpoch {
@@ -628,7 +628,7 @@ func wantB(s *state, p Purpose, to, ret string, atT time.Time, inputs []string, 
 		bad = camMain
 	}
 	return &Batch{BatchID: id, Purpose: p, SceneEpoch: s.SceneEpoch, ConnEpoch: s.ConnEpoch,
-		StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, ReturnScene: ret, BadCamera: bad, Actions: actsForIn(p, to, inputs),
+		StreamEpoch: s.StreamEpoch, ConfigEpoch: s.ConfigEpoch, GateEpoch: s.GateEpoch, ReturnScene: ret, BadCamera: bad, Actions: actsForIn(p, to, inputs),
 		Plan: plan}
 }
 
@@ -949,6 +949,9 @@ func (q *seq) checkBatchIn(b *Batch, id int, p Purpose, to, ret string, inputs [
 		q.t.Fatalf("got %s, want %v#%d%+v ret=%q", showBatch(b), p, id, want, ret)
 	}
 	s := &q.m.st
+	if b.GateEpoch != s.GateEpoch {
+		q.t.Fatalf("batch GateEpoch %d, state %d", b.GateEpoch, s.GateEpoch)
+	}
 	if b.SceneEpoch != s.SceneEpoch || b.ConnEpoch != s.ConnEpoch || b.StreamEpoch != s.StreamEpoch || b.ConfigEpoch != s.ConfigEpoch {
 		q.t.Fatalf("batch epochs %d/%d/%d/%d, state %d/%d/%d/%d", b.SceneEpoch, b.ConnEpoch, b.StreamEpoch, b.ConfigEpoch,
 			s.SceneEpoch, s.ConnEpoch, s.StreamEpoch, s.ConfigEpoch)
