@@ -4,6 +4,7 @@
 .DESCRIPTION
   パスワードは -Password で渡すか、省略すれば同じフォルダの config.yaml の admin.password を読む（表示しない）。
   手で隠したカメラのソースも表示に戻る。OBS につながっていなければ 503。
+  シーンコレクションが未指定か OBS と違うときは、409 で code が collection.locked（この操作は止まっている）。
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\show-all.ps1
 #>
@@ -38,5 +39,11 @@ try {
 } catch {
   $code = ""
   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-  "{0} show-all: 失敗 {1} {2}" -f $now, $code, $_.Exception.Message
+  $body = ""
+  if ($_.ErrorDetails) { $body = $_.ErrorDetails.Message }
+  if ($body -match '"code"\s*:\s*"collection\.locked"') {
+    "{0} show-all: 断られました（collection.locked）。シーンコレクションが未指定か OBS と違うため、この操作は止まっています。管理ページの「状態」で確かめてください。" -f $now
+  } else {
+    "{0} show-all: 失敗 {1} {2}" -f $now, $code, $_.Exception.Message
+  }
 }

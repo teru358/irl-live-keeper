@@ -60,9 +60,13 @@ while ($true) {
     $cams = ($s.cameras | ForEach-Object { "{0}={1}({2:N0})" -f $_.id, $_.state, $_.kbps }) -join " "
     $health = if ($null -eq $s.obs.scene_health) { "-" } else { $s.obs.scene_health }
     $seen = ($s.obs.scene_cameras) -join ","
-    $line = "{0} cams[{1}] streaming={2} scene={3} class={4} health={5} scene_cams=[{6}] owner={7} return={8} warnings={9}" -f `
+    # collection_state: legacy / unset / offline / match / mismatch。unset と mismatch は自動の切替が止まっていて、
+    # 待機・「すべて表示」などの操作は collection.locked で断られる。
+    $collection = if ($null -eq $s.obs.collection_state) { "-" } else { $s.obs.collection_state }
+    if ($collection -eq "unset" -or $collection -eq "mismatch") { $collection += "(止まっています)" }
+    $line = "{0} cams[{1}] streaming={2} scene={3} class={4} health={5} scene_cams=[{6}] owner={7} return={8} collection={9} warnings={10}" -f `
       $now, $cams, $s.obs.streaming, $s.obs.scene, $s.obs.scene_class, $health, $seen, `
-      $s.obs.standby.owner, $s.obs.standby.return_scene, @($s.obs.warnings).Count
+      $s.obs.standby.owner, $s.obs.standby.return_scene, $collection, @($s.obs.warnings).Count
   } catch {
     $line = "{0} 状態を読めない: {1}" -f $now, $_.Exception.Message
   }

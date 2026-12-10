@@ -20,16 +20,23 @@ import (
 // SettingsStore is used only during SettingsTransaction. Implementations serialize
 // the entire callback with password setup and generation state changes.
 type SettingsStore struct {
-	Raw        []byte
-	Current    *config.Config
-	Applying   bool
-	Owned      []settings.ListeningPort
-	CheckPorts func(*config.Config, *config.Config, []settings.ListeningPort) []settings.PortFailure
-	Backup     func() error // S2-29: preserve the running generation before writing.
-	Write      func([]byte) error
-	MarkHash   func([]byte)
-	StartApply func()
-	ApplySaved func(old, next *config.Config, summary settings.ChangeSummary, updateOBSInput bool)
+	Raw      []byte
+	Current  *config.Config
+	Applying bool
+	// OBSCollectionState・OBSCollection・OBSCollectionKnown は core の Snapshot の今の値（SI-5。
+	// App.mu の中で1回読む）。State は collection_state（空は世代がなくて分からない）。Collection は
+	// OBS の今のコレクションの名前、Known はそれが分かっているか（接続中で古い OBS でなく、名前が空でない）。
+	// 変更のまとめの文とページの断りに使う読み取りで、あとの保存や OBS 制御の可否を保証する値ではない。
+	OBSCollectionState string
+	OBSCollection      string
+	OBSCollectionKnown bool
+	Owned              []settings.ListeningPort
+	CheckPorts         func(*config.Config, *config.Config, []settings.ListeningPort) []settings.PortFailure
+	Backup             func() error // S2-29: preserve the running generation before writing.
+	Write              func([]byte) error
+	MarkHash           func([]byte)
+	StartApply         func()
+	ApplySaved         func(old, next *config.Config, summary settings.ChangeSummary, updateOBSInput bool)
 }
 type SettingsBackend interface {
 	SettingsTransaction(func(*SettingsStore)) error
@@ -98,6 +105,11 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 				fail(400, "settings.invalid")
 				return
 			}
+			// 未指定・不一致の間は、カメラ・シーン切替のページを断る（第4.5節）。下書きの古さ（hash）より先。
+			if settingsPageRefusedWhileLocked(req.Page) && collectionLockedState(s.OBSCollectionState) {
+				res = errorReply(409, lang, i18n.New("collection.locked"))
+				return
+			}
 			current, err := config.Parse(s.Raw)
 			if err != nil {
 				fail(500, "api.internal")
@@ -128,6 +140,10 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 				}
 				target = &next.Admin.Password
 			case "publish":
+				if collectionLockedState(s.OBSCollectionState) {
+					res = errorReply(409, lang, i18n.New("collection.locked"))
+					return
+				}
 				for i := range next.Cameras {
 					if next.Cameras[i].ID == req.Camera {
 						target = &next.Cameras[i].PublishPass
@@ -162,7 +178,7 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 			}
 		}
 		next.SortCameras()
-		summary := settings.ClassifyChanges(old, &next, local)
+		summary := settings.ClassifyChanges(old, &next, local, settings.WithOBSCollection(s.OBSCollection, s.OBSCollectionKnown))
 		if save && !local {
 			for _, f := range summary.Fields {
 				if f.LocalOnly {

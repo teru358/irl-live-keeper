@@ -62,3 +62,8 @@ func init() { Codes = append(Codes, "camera.named", "camera.unnamed") }
 func init() {
 	Codes = append(Codes, "obs.collection_unset", "obs.collection_mismatch", "obs.collection_unknown")
 }
+
+// SI-7: the refusal while the scene collection is unset or different, and the switch of the OBS collection (spec v1.04, sections 4.5 and 4.6).
+func init() {
+	Codes = append(Codes, "collection.locked", "api.collection_missing", "api.collection_failed")
+}

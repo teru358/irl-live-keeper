@@ -271,7 +271,15 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 	if a.liveConfig != nil {
 		current = a.liveConfig
 	}
+	// core の Snapshot（atomic）を1回だけ読む。変更のまとめの文とページの断りに使う読み取りで、あとの保存や
+	// OBS 制御の可否を保証する値ではない。App.mu の中で pageBackend.Snapshot を呼び直さない（core を直接読む）。
+	var snap core.Snapshot
+	if b.Backend != nil {
+		snap = b.Backend.Snapshot()
+	}
+	collection, known := obsCollectionKnown(snap)
 	fn(&web.SettingsStore{Raw: raw, Current: current, Applying: a.apply.State == ApplyApplying,
+		OBSCollectionState: snap.OBS.CollectionState, OBSCollection: collection, OBSCollectionKnown: known,
 		Owned: ownedSettingsPorts(current), Backup: func() error {
 			if sha256.Sum256(raw) != a.hash {
 				return nil
@@ -281,6 +289,15 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 		Write: func(out []byte) error { return settings.WriteFile(path, out) }, MarkHash: func(raw []byte) { a.hash = sha256.Sum256(raw) },
 		ApplySaved: b.ApplySaved, StartApply: func() { a.settingsReady <- struct{}{} }})
 	return nil
+}
+
+// obsCollectionKnown は、Snapshot の OBS の今のコレクションの名前と、それが分かっているか。
+// 分かっているのは、つながっていて、古い OBS でなく、名前が空でないとき。接続中の未指定でも、名前があれば分かっている。
+func obsCollectionKnown(s core.Snapshot) (string, bool) {
+	if !s.OBS.Connected || s.OBS.CollectionState == "legacy" || s.OBS.Collection == "" {
+		return "", false
+	}
+	return s.OBS.Collection, true
 }
 
 // ApplySaved は保存に成功したあと App.mu 内で呼ぶ。版と印を保持し、反映中にする。

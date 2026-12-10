@@ -121,6 +121,10 @@ func serveSourceFilesAPI(w http.ResponseWriter, r *http.Request, b Backend, e *E
 				}
 				return
 			}
+			if collectionLockedNow(b) { // 本文を受け取り終えたあと、保存の直前にもう一度確かめる
+				writeCollectionLocked(w, lang)
+				return
+			}
 			if err = store.Save(name, data); err != nil {
 				if errors.Is(err, os.ErrExist) {
 					writeError(w, 409, lang, i18n.New("source_files.duplicate"))
@@ -161,6 +165,10 @@ func serveSourceFilesAPI(w http.ResponseWriter, r *http.Request, b Backend, e *E
 	}
 	if used := usage[sources.AssetPrefix+name]; len(used) > 0 && r.URL.Query().Get("confirm") != "true" {
 		writeJSON(w, 409, map[string]any{"error": i18n.Render(lang, i18n.New("source_files.in_use")), "code": "source_files.in_use", "used_by": useNames(used), "used_titles": useTitles(used)})
+		return
+	}
+	if collectionLockedNow(b) {
+		writeCollectionLocked(w, lang)
 		return
 	}
 	if err := store.Delete(name); err != nil {
