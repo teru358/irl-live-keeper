@@ -101,7 +101,9 @@ func applyRig(t *testing.T, r *outerRig, target string, onApplied func(v *core.O
 		}
 		return nil
 	}
-	return &savedSettings{Next: cfg}
+	saved := &savedSettings{Next: cfg}
+	r.a.pendingSettings = saved // applyLive の試行は、この反映に属すると識別される
+	return saved
 }
 
 // OG-Q06 URLNewTarget: 対象を替える保存で、旧 liveConfig を比べに使わない。
@@ -443,10 +445,9 @@ func TestOGQ18SnapshotBeforeSave(t *testing.T) {
 		return nil
 	}
 	r.try(nil)
-	for _, c := range r.ob.Calls() {
-		if c.url != "rtsp://new/cam1" && c.url != "rtsp://new/cam2" {
-			t.Errorf("古い試行が新しい URL を送った: %+v", c)
-		}
+	// 受理より前に引き渡した1本（cam1 の u1）だけ。受理のあとは、旧 URL の書き込みも送らない
+	if calls := r.ob.Calls(); len(calls) != 1 || calls[0].uuid != "u1" || calls[0].url != "rtsp://new/cam1" {
+		t.Errorf("受理のあとに書いた、または古い試行が新しい URL を送った: %+v", calls)
 	}
 	r.a.mu.Lock()
 	gen, urls := r.a.obsInputGen, r.a.obsInputURLs["cam1"]

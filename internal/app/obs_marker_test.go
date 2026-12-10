@@ -55,7 +55,7 @@ type failOnceWriter struct {
 	failUUID string
 }
 
-func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	var written []string
 	local := false
 	uuids := make([]string, 0, len(f.inputs))
@@ -69,7 +69,9 @@ func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.
 				return written, os.ErrDeadlineExceeded
 			}
 			if before != nil {
-				before(uuid)
+				if err := before(uuid); err != nil {
+					return written, err
+				}
 			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
@@ -107,7 +109,7 @@ type hookWriter struct {
 	hook func()
 }
 
-func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -244,7 +246,7 @@ type afterWriter struct {
 	after func()
 }
 
-func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	w, err := f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL, before)
 	if f.after != nil {
 		h := f.after

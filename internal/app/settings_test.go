@@ -69,7 +69,7 @@ func (f *fakeOldMatchWriter) SetMediaInputURL(uuid, url string) error {
 	return f.fakeMediaURLWriter.SetMediaInputURL(uuid, url)
 }
 
-func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	var written []string
 	local := false
 	uuids := make([]string, 0, len(f.inputs))
@@ -80,7 +80,9 @@ func (f *fakeOldMatchWriter) SetMediaInputURLByOldMatch(id string, paths []scene
 	for _, uuid := range uuids {
 		if got, ok := scenemap.MatchCamera(f.inputs[uuid], &local, port, paths, cred); ok && got == id {
 			if before != nil {
-				before(uuid)
+				if err := before(uuid); err != nil {
+					return written, err
+				}
 			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL

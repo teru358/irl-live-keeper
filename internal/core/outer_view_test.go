@@ -5,8 +5,50 @@ import (
 	"testing"
 	"time"
 
+	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
 )
+
+// 同じ C1 の match のまま地図が変わったとき（入力の追加・削除、項目の Enabled）も、制御情報の地図は新しくなる。
+// 接続の識別・表示状態が同じでも、読み手（app の UUID の整理）が古い地図を使い続けないため（OG-U03）。
+func TestOBSControlViewMapFollowsSameStateChanges(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	h.connect(false, standby)
+	v0 := h.mustOpenNotice("接続")
+	if _, ok := v0.Map.Inputs["NEW"]; ok {
+		t.Fatal("前提: 最初から NEW がある")
+	}
+	hasNew := func() bool { _, ok := h.core.OBSControlView().Map.Inputs["NEW"]; return ok }
+	// 入力を足す
+	added := testMap()
+	added.Inputs["NEW"] = scenemap.Input{Name: "New", CameraID: mainCam}
+	h.mapChanged(added)
+	h.mustNoOpenNotice("同じ状態の地図の更新")
+	if v1 := h.core.OBSControlView(); v1.State != "match" || v1.ConnSeq != v0.ConnSeq {
+		t.Fatalf("状態が変わった: %+v", v1)
+	}
+	if !hasNew() {
+		t.Fatalf("足した入力が制御情報の地図にない: %v", h.core.OBSControlView().Map.Inputs)
+	}
+	// 入力を消す
+	h.mapChanged(testMap())
+	h.settle()
+	if hasNew() {
+		t.Fatalf("消した入力が制御情報の地図に残る: %v", h.core.OBSControlView().Map.Inputs)
+	}
+	// 項目の Enabled（ItemEnabledChanged）も写しに当たり、制御情報に出る
+	h.item(camera, 1, false)
+	h.settle()
+	if on, found := enabledOf(h.core.OBSControlView().Map, camera, 1); !found || on {
+		t.Fatalf("項目の Enabled が制御情報に出ない: on=%v found=%v", on, found)
+	}
+	h.item(camera, 1, true)
+	h.settle()
+	if on, found := enabledOf(h.core.OBSControlView().Map, camera, 1); !found || !on {
+		t.Fatalf("項目を戻しても制御情報が古い: on=%v found=%v", on, found)
+	}
+}
 
 // SI-6: 制御情報（OBSControlView）と開門の通知（CollectionGateOpened）。表の OG-U02・U03 と OG-Q08。
 

@@ -49,10 +49,10 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected, targe
 		return
 	}
 	byMatch, canMatch := client.(interface {
-		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string, func(string)) ([]string, error)
+		SetMediaInputURLByOldMatch(string, []scenemap.CameraPath, int, scenemap.Credentials, string, func(string) error) ([]string, error)
 	})
 	owner, canOwn := client.(interface {
-		SetMediaInputURLIfOwned(string, string, []string, []scenemap.CameraPath, int, scenemap.Credentials, string, func()) (bool, bool, error)
+		SetMediaInputURLIfOwned(string, string, []string, []scenemap.CameraPath, int, scenemap.Credentials, string, func() error) (bool, bool, error)
 	})
 	ids := make([]string, 0, len(targets))
 	for id := range targets {
@@ -60,6 +60,14 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected, targe
 	}
 	sort.Strings(ids)
 	ok2 := func() bool { return recheck == nil || recheck() }
+	// 補助の呼びの中の各書き込みの直前に呼ぶ。再検査が false なら送らず（送る前の失敗）、true なら送る URL を覚える
+	beforeWrite := func(id, uuid string) error {
+		if !ok2() {
+			return errInputStopped
+		}
+		a.noteOBSInputSent(id, targets[id], uuid)
+		return nil
+	}
 	missing, failed := false, false
 cameras:
 	for _, id := range ids {
@@ -79,7 +87,7 @@ cameras:
 			if !ok2() {
 				return
 			}
-			a.removeOBSInputUUIDs(id, gone)
+			a.removeOBSInputUUIDs(id, gone, gen)
 		}
 		sort.Strings(uuids)
 		updated, inputFailed := 0, false
@@ -92,9 +100,11 @@ cameras:
 				// 集まりの入力の用途が変わっていないときだけ書き換える（本体が送った URL か、保存の前の条件に合う）。
 				// 今の書き換え先と同じなら、書き換え済み
 				paths := []scenemap.CameraPath{{ID: id, Path: old.Path}}
-				owned, done, err := owner.SetMediaInputURLIfOwned(id, uuid, sent[id][uuid], paths, old.Port, old.Cred, targets[id], func() { a.noteOBSInputSent(id, targets[id], uuid) })
+				owned, done, err := owner.SetMediaInputURLIfOwned(id, uuid, sent[id][uuid], paths, old.Port, old.Cred, targets[id], func() error { return beforeWrite(id, uuid) })
 				if err != nil {
-					a.windowLogMessage("obs media input update failed", "camera", id)
+					if !errors.Is(err, errInputStopped) {
+						a.windowLogMessage("obs media input update failed", "camera", id)
+					}
 					inputFailed = true
 					if notSent(err) {
 						failed = true
@@ -125,16 +135,18 @@ cameras:
 			if !ok2() {
 				return
 			}
-			a.removeOBSInputUUIDs(id, notOwned)
+			a.removeOBSInputUUIDs(id, notOwned, gen)
 		}
 		if old, ok := olds[id]; ok && canMatch {
 			if !ok2() {
 				return
 			}
-			written, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id], func(uuid string) { a.noteOBSInputSent(id, targets[id], uuid) })
+			written, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id], func(uuid string) error { return beforeWrite(id, uuid) })
 			updated += len(written)
 			if err != nil {
-				a.windowLogMessage("obs media input update failed", "camera", id)
+				if !errors.Is(err, errInputStopped) {
+					a.windowLogMessage("obs media input update failed", "camera", id)
+				}
 				inputFailed = true
 				if notSent(err) {
 					failed = true
@@ -174,6 +186,9 @@ cameras:
 		a.obsInputWarning.Store(i18n.Msg{})
 	}
 }
+
+// errInputStopped は、書き込みの直前の再検査が false で、書き込みを送らなかったことを表す。送る前の失敗として扱う。
+var errInputStopped = fmt.Errorf("%w: 書き換えを中止した（接続・反映の状態が変わった）", obs.ErrAuxNotSent)
 
 // notSent は、補助要求が OBS へ送る前に失敗したか（残りのカメラへ進まない判定）。
 func notSent(err error) bool {
@@ -225,13 +240,18 @@ func (a *App) noteOBSInputSent(id, url, uuid string) {
 }
 
 // removeOBSInputUUIDs は、この処理で「集まりの入力ではない」「OBS から消えた」と分かった入力だけを、今の印の
-// そのカメラの集まりから外す。そのカメラの印が今なければ何もしない（印の消去と重なっても nil の map に書かない）。
-func (a *App) removeOBSInputUUIDs(id string, uuids []string) {
+// そのカメラの集まりから外す。gen はこの処理が印を写した世代で、App.mu の中で今の世代と照合する（処理の間に保存が
+// 印を新しくしていたら、新しい世代の UUID と送った履歴は古い処理の判断で消さない）。そのカメラの印が今なければ
+// 何もしない（印の消去と重なっても nil の map に書かない）。
+func (a *App) removeOBSInputUUIDs(id string, uuids []string, gen uint64) {
 	if len(uuids) == 0 {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.obsInputGen != gen {
+		return
+	}
 	if _, ok := a.obsInputURLs[id]; !ok {
 		return
 	}
@@ -520,7 +540,7 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 			a.mu.Lock()
 			snap := a.snapshotOBSInputsLocked()
 			a.mu.Unlock()
-			a.attemptOBSInputs(g.obs, ctl, cfg.OBS.SceneCollection, snap, nil)
+			a.attemptOBSInputs(g.obs, ctl, attemptScope{g: g, target: cfg.OBS.SceneCollection, own: saved}, snap, nil)
 			a.obsInputRunMu.Unlock()
 		}
 	}

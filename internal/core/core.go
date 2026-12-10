@@ -528,6 +528,7 @@ func (c *Core) prepareMap(ev switcher.Event) (switcher.Event, bool) {
 		c.connected = true
 		c.legacy = e.Legacy
 		c.mapCopy = cloneMap(e.Map)
+		c.mapRev++
 		c.rememberNames(e.Map)
 		clear(c.unknown)
 	case switcher.OBSDisconnected:
@@ -535,6 +536,7 @@ func (c *Core) prepareMap(ev switcher.Event) (switcher.Event, bool) {
 		c.connected = false
 		c.legacy = false
 		c.mapCopy = nil
+		c.mapRev++
 		clear(c.unknown)
 	case switcher.SceneMapChanged:
 		if !c.connected || e.Map == nil {
@@ -543,6 +545,7 @@ func (c *Core) prepareMap(ev switcher.Event) (switcher.Event, bool) {
 		m := cloneMap(e.Map)
 		overlayEnabled(m, c.mapCopy, c.unknown)
 		c.mapCopy = cloneMap(m)
+		c.mapRev++
 		c.rememberNames(m)
 		clear(c.unknown)
 		e.Map = m
@@ -551,7 +554,9 @@ func (c *Core) prepareMap(ev switcher.Event) (switcher.Event, bool) {
 		if !c.connected {
 			return ev, false
 		}
-		if !setEnabled(c.mapCopy, e.SceneUUID, e.ItemID, e.Enabled) {
+		if setEnabled(c.mapCopy, e.SceneUUID, e.ItemID, e.Enabled) {
+			c.mapRev++ // 写しの項目が変わった。制御情報の地図も出し直す
+		} else {
 			c.unknown[itemKey{ContainerUUID: e.SceneUUID, ItemID: e.ItemID}] = e.Enabled
 		}
 	}

@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -325,45 +327,34 @@ func TestOGQ10StopWhileClosedKeepsRecords(t *testing.T) {
 }
 
 // OG-Q11 HiddenOtherZone: 別のコレクションの記録は、今のコレクションが一致でも戻さない。
-// C2 の地図は同じシーン・項目 ID を持たない（C1 の記録と同じ項目を C2 の自分の項目と取り違えないため）。
+// C2 の地図は C1 の記録と同じシーンの UUID・項目 ID を持つ（区切りの判定が壊れても項目が見つからず戻さない、
+// という偶然で通らないように）。C2 への戻しは0件で、C1 の記録は全項目がそのまま残る。
 func TestOGQ11OtherZoneRecordsNotRestored(t *testing.T) {
 	h, path := hideHarness(t)
 	h.hideSub(path)
+	before, ok := readFile(t, path)
+	if !ok || len(before) != 1 || before[0].Collection != testCollection || before[0].Item != 2 {
+		t.Fatalf("前提: C1 の記録 = %+v", before)
+	}
 	// 対象を C2 に替え、OBS も C2 にする（C1 の記録は別の区切りに残る）
 	h.saveTarget(otherCollection)
-	h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMapNewIDs()})
+	h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMap()})
 	h.waitSnap("C2 に一致", func(s Snapshot) bool { return s.OBS.CollectionState == "match" })
 	n := len(h.obs.Calls())
-	if err, _ := h.command(switcher.CmdShowAllCameras); err != nil {
-		t.Fatalf("ShowAll: %v", err)
-	}
 	h.core.Stopping(context.Background())
 	for _, c := range callsSince(h.obs, n) {
-		if c == "item:Camera:2:true" {
+		if strings.HasSuffix(c, ":true") {
 			t.Errorf("C1 の記録を C2 で戻した: %v", callsSince(h.obs, n))
 		}
 	}
-	if es, _ := readFile(t, path); len(es) != 1 || es[0].Collection != testCollection || es[0].Item != 2 {
-		t.Errorf("hidden.json = %+v, want C1 の記録が1件そのまま", es)
+	if after, _ := readFile(t, path); !reflect.DeepEqual(before, after) {
+		t.Errorf("hidden.json = %+v, want C1 の記録が全項目そのまま %+v", after, before)
 	}
 }
 
 func otherHideMap() *scenemap.Map {
 	m := hideMap()
 	m.Collection = otherCollection
-	return m
-}
-
-// otherHideMapNewIDs は、C1 の記録の項目（Camera の項目 2）と同じ ID の項目を持たない C2 の地図。
-func otherHideMapNewIDs() *scenemap.Map {
-	m := otherHideMap()
-	c := m.Scenes[camera]
-	for i := range c.Items {
-		if c.Items[i].ID == 2 {
-			c.Items[i].ID = 7
-		}
-	}
-	m.Scenes[camera] = c
 	return m
 }
 

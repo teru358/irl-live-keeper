@@ -20,7 +20,7 @@ type ownedWriter struct {
 	lose bool
 }
 
-func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func()) (bool, bool, error) {
+func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func() error) (bool, bool, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -36,7 +36,9 @@ func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, pa
 		return false, false, nil
 	}
 	if before != nil {
-		before()
+		if err := before(); err != nil {
+			return true, false, err
+		}
 	}
 	f.calls = append(f.calls, [2]string{uuid, newURL})
 	f.inputs[uuid] = newURL
@@ -66,7 +68,8 @@ func TestOBSInputRemoveAfterMarkerClearedDoesNotPanic(t *testing.T) {
 	}
 }
 
-// 古い処理が外すのは、自分の処理で分かった UUID だけ。新しい印の集まりに足された別の UUID は外さない。
+// 古い処理（世代が古い）は、新しい印の集まりを外さない。引き継がれた x も、足された z も残る
+// （古い試行の「集まりの入力ではない」は、新しい世代のものではない）。
 func TestOBSInputRemoveOnlyOwnUUIDs(t *testing.T) {
 	a0, b0, c0 := markerConfig("a"), markerConfig("b"), markerConfig("c")
 	a := &App{}
@@ -81,7 +84,7 @@ func TestOBSInputRemoveOnlyOwnUUIDs(t *testing.T) {
 		a.mu.Unlock()
 	}
 	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "z": {}}}})
-	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"z"}) {
+	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"x", "z"}) {
 		t.Fatalf("set = %v", a.obsInputUUIDs)
 	}
 }

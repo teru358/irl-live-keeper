@@ -348,6 +348,17 @@ func serveScenes(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.La
 			return
 		}
 	}
+	// 門が断った（SI-6）。閉じている間は SI-7 の入口の断りと同じ形（409 collection.locked）、停止中は Command の
+	// 受け付けない理由と同じ形（409 api.invalid、reason api.reason_stopping）。「未接続」の 503 にしない
+	var invalid switcher.ErrInvalidState
+	if errors.As(err, &invalid) {
+		if invalid.Reason == switcher.ReasonCollectionLocked {
+			writeCollectionLocked(w, lang)
+			return
+		}
+		writeError(w, http.StatusConflict, lang, invalid.Message())
+		return
+	}
 	code, msg := 503, "api.disconnected"
 	switch {
 	case errors.Is(err, obs.ErrAuxRejected):
