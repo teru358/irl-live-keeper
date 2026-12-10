@@ -133,3 +133,19 @@ camera-fold.js（DOM を持たない。html は渡す）が、共通の設定・
 standby-control.js（DOM 非依存）が、操作の節の1つのボタン（`#manual-button`。持ち主が manual なら「復帰」＝`standby/off`、none / auto なら「待機へ切替」＝`standby/on`）の名前・押せるか・理由・説明の行と、シーンのタブの帯（状態と戻り先の名前の字だけ。ボタンはない）を決める。
 OBS 未接続・配信していないときは持ち主を問わず押せず、none では今のシーンが監視対象（`obs.scene_class` が monitored）のときだけ押せる。押せない理由は `#manual-reason`（`aria-describedby`）。
 断りの理由は API の `reason`（`api.invalid` の中の `api.reason_*`）で見分け、切替の途中（`api.reason_switch_in_process`）は専用の文を出す。
+
+## シーンコレクションの門
+
+OBS のシーンコレクションが未指定（unset）か設定と違う（mismatch）あいだは、カメラ・シーン切替・ソースの3ページを開けない（`status.obs.collection_state`。未接続・古い OBS・一致、状態を送らない古い本体は開ける）。
+判断は DOM を持たない `collection-gate.js` に集める。
+
+- `collection-gate.js`: 状態の判定、ナビの理由、`gateReaction`（開いているページを閉じるか）、`createGate`（`keeper-status` と `keeper-collection-locked` を受け、「状態」へ尋ねずに移し、`keeper-collection-closed {from, notice}` を出す）。
+  ページは `from` が自分なら下書きを捨てる（settings.js は読み直し、sources.js は `leaveEditor`）。「状態」のページは `notice` が真なら知らせを1回出す（ベルには入れない）。`#cameras` を直接開いて最初の status で閉じるときは、知らせなし。
+  `collection_setting` が変わったら、開いているカメラ・シーン切替のページも同じに閉じる。
+- ナビは灰色（`aria-disabled`、理由の文）。移動は `before` が断る。閉じるときだけ `router.go('status',{force:true})` で `keeper-before-page` を飛ばす。
+- サーバーが `collection.locked`（409）を返したら、api.js が `keeper-collection-locked` を出す。エラーの欄には書かない（`setNotice`、設定・ソースの失敗の処理が無視する）。
+- 「状態」のページは、待機・復帰、シーンのカード、「すべて戻す」を押せなくして理由を出す。配信の開始・停止は押せる。
+- `collection-guide.js`: 「状態」のページの上の案内。未指定は強い色の注意（OBS につなぐ、またはコレクションを選ぶ）、不一致は文と2つのボタン（OBS を戻す、設定を変える。それぞれ確かめの窓）。
+  同じ文を「注意」の一覧から外す（`visibleWarnings`。ja・en の文は messages の表と同じ文で、試験で比べる）。
+- `collection-actions.js`: ボタンの動き。「OBS を戻す」は `POST /api/obs/collection`、設定を変える・初回の案内の選びは「設定」のページの保存の道（`GET /api/settings` で hash を読み、`PUT /api/settings`）。
+- `collection-field.js`: 「設定」のページのコレクションの欄（つながっていれば OBS の一覧から選び、そうでなければ名前を打つ）と、対象を変える保存の確かめの窓の文。

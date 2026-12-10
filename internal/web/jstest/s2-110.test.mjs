@@ -26,8 +26,12 @@ test('the guide is shown only when OBS is not connected and no password is set (
 });
 test('the guide is drawn on top of the status page (outside the tabs of a narrow screen), with the button that opens the OBS settings',()=>{
  assert.match(shell,/<div id="obs-guide" \?hidden=\$\{s\.page!=="status"\}><\/div><div id="status" /);
- assert.match(main,/\['obs-guide',s=>obsGuideVisible\(s\.status\)\?html`<div class="obs-guide" role="status"><p>\$\{t\('obs_guide'\)\}<\/p><button type="button" class="btn" @click=\$\{openObsSettings\}>\$\{t\('scenes_open_settings'\)\}<\/button><\/div>`:html``\],\['status',statusView\]/);
- assert.ok(!/data-tab/.test(main.match(/class="obs-guide"[^`]*/)[0]),'no data-tab: the tabs of a narrow screen do not hide it');
+ // SI-8: the guide is drawn by collection-guide.js (the old form of the password stays: a paragraph and the button, without the notice of the collection)
+ assert.match(main,/\['obs-guide',s=>guideRoot\(s\)\],\['status',statusView\]/);
+ const guide=read('app/collection-guide.js');
+ assert.match(guide,/<button type="button" class="btn" @click=\$\{h\.onSettings\}>\$\{model\.settingsLabel\}<\/button>/);
+ assert.match(guide,/model\.text=t\('obs_guide'\);model\.settingsButton=true;model\.settingsLabel=t\('scenes_open_settings'\)/);
+ assert.ok(!/data-tab/.test(guide),'no data-tab: the tabs of a narrow screen do not hide it');
  assert.match(rule('.obs-guide'),/display: flex/);
 });
 test('the words of the guide: ja and en, with the names of the menu of OBS in ja; the password is not named by a value',()=>{

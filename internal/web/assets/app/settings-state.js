@@ -65,6 +65,7 @@ export function settingText(t,path,key,suffix=''){
 }
 import {cameraHeading} from './camera-name.js';
 import {confirmSpec} from './confirm-dialog.js';
+import {collectionLines} from './collection-field.js';
 // The order of the switch fields, in the common settings and in the switch of a card (S2-103b): the auto switch (the common settings only), the threshold of LOW,
 // the seconds before LOW, the seconds before DOWN, the recovery threshold, the recovery duration. The focus of a wrong field follows it too.
 export const SWITCH_KEYS=['auto_enabled','fail_kbps','low_sec','down_sec','recover_kbps','recover_sec'];
@@ -139,6 +140,7 @@ export function confirmationLines(action,payload,preview,streaming,t,saved={},us
   if(camera&&['added','removed'].includes(f.kind)&&f.path===match[0])lines.push(t('settings_'+f.kind+'_camera').replace('{camera}',()=>cameraHeading(camera,t)));
   else lines.push((camera?cameraHeading(camera,t)+' — ':'')+(f.kind?t('settings_'+f.kind):settingText(t,f.path,key)));
  }
+ lines.push(...collectionLines(preview,payload,t));
  lines.push(...cameraUsageLines(removedCameraIDs(preview),usage,t,saved));
  if(preview.admin_lan_will_close)lines.push(t('settings_lan_close'));
  return lines;

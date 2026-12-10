@@ -1,3 +1,4 @@
+import {collectionLocked,opsReason} from './collection-gate.js';
 // The one button of the manual standby (spec v0.39, chapter 14) and the banner of the scene tab. No DOM.
 // 「待機へ切替」 (POST /api/standby/on) while the owner is none or auto, 「復帰」 (POST /api/standby/off) while it is manual.
 // It cannot be pressed when OBS is not connected or the stream is off (the button is grey, and no reason is written: the page already says it), and, for the owner none,
@@ -7,7 +8,9 @@
 export function standbyControl(status,t){
  const o=status?.obs||{},v=o.standby||{},owner=v.owner||'none',manual=owner==='manual',scene=v.return_scene||'';
  let reason='',blocked=!o.connected||!o.streaming;
- if(!blocked&&owner==='none'&&o.scene_class!=='monitored'){blocked=true;reason=t('standby_need_monitored');}
+ // The gate of the scene collection is shut (未指定, 不一致): the reason is written.
+ if(collectionLocked(status)){blocked=true;reason=opsReason(status,t);}
+ else if(!blocked&&owner==='none'&&o.scene_class!=='monitored'){blocked=true;reason=t('standby_need_monitored');}
  return {
   owner,
   path:manual?'standby/off':'standby/on',

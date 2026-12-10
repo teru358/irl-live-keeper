@@ -1,9 +1,11 @@
+import {isLockedError} from './collection-gate.js';
 // DOM-free helpers for the connection, the notices and the reads that follow a restart (spec v0.32, chapter 5).
 // A notice carries noticeNetwork when it came from a failed request, so that coming back online can remove it.
 export const isOnline=s=>!s.disconnected&&!s.restarting;
 // True when the state moved from unreachable (stopped or restarting) to reachable.
 export const reconnected=(before,after)=>!isOnline(before)&&isOnline(after);
-export function setNotice(s,e){s.notice=e.message;s.noticeNetwork=!!e.network;}
+// The refusal of a shut gate (collection.locked) is not an error to show: the page that is open is closed instead (collection-gate.js).
+export function setNotice(s,e){if(isLockedError(e))return;s.notice=e.message;s.noticeNetwork=!!e.network;}
 export function clearNotice(s){s.notice='';s.noticeNetwork=false;}
 export function clearNetworkNotice(s){if(s.noticeNetwork)clearNotice(s);}
 export const applyKey=status=>JSON.stringify([status.generation,status.apply]);

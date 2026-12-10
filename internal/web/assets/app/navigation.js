@@ -8,6 +8,7 @@ export const panelSelector={status:'#status',cameras:'#cameras-panel',switching:
 export const pageFromHash=hash=>{const name=String(hash||'').replace(/^#/,'');return pages.includes(name)?name:'status';};
 export const hashOf=page=>'#'+page;
 
+// force: the move is made without asking before() (a page that is closed by the gate of the collection drops its draft and does not ask).
 // before(page) asks whether the page may be left (false: a page keeps a draft and asks first; it asks again by itself with keeper-navigate).
 // show(page) puts the page on the screen. current() is the page on the screen.
 // A move made by the person writes a new history entry (pushState fires no event). Back, forward and an edited hash arrive as popstate / hashchange:
@@ -15,9 +16,9 @@ export const hashOf=page=>'#'+page;
 // that was moved to is left behind us, so the next Back is again a move to another page and asks again (writing the URL over that entry made two entries of the
 // same page, and the next Back did nothing).
 export function createRouter({win,current,before,show}){
- function go(page,{fromHistory=false}={}){
+ function go(page,{fromHistory=false,force=false}={}){
   if(!pages.includes(page))return false;
-  if(!before(page)){
+  if(!force&&!before(page)){
    if(fromHistory)win.history.pushState(null,'',hashOf(current()));
    return false;
   }

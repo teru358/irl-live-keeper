@@ -15,9 +15,10 @@ test('the button that opens the OBS settings is not drawn in the scenes section 
  assert.match(main,/\$\{!o\.connected\?html`<p>\$\{t\('scenes_disconnected'\)\}<\/p>\$\{obsGuideVisible\(s\.status\)\?'':html`<button type="button" class="btn" @click=\$\{openObsSettings\}>\$\{t\('scenes_open_settings'\)\}<\/button>`\}`:s\.scenes\.map/);
 });
 test('the guide keeps its own button, and the words of the section stay',()=>{
- const guide=main.match(/\['obs-guide',s=>[^\n]*?\['status',statusView\]/)[0];
+ // SI-8: the guide is drawn by collection-guide.js; its one button is the label of the model
+ const guide=readFileSync(new URL('../assets/app/collection-guide.js',import.meta.url),'utf8');
  assert.equal((guide.match(/scenes_open_settings/g)||[]).length,1,'one button in the guide');
- assert.equal((main.match(/scenes_open_settings/g)||[]).length,2,'the guide and the section (shown only when there is no guide)');
+ assert.equal((main.match(/scenes_open_settings/g)||[]).length,1,'the section (shown only when there is no guide)');
  assert.equal(ui.ja.scenes_disconnected,'OBS につながると、シーンがここに並びます。');
  assert.ok(ui.en.scenes_disconnected);
 });

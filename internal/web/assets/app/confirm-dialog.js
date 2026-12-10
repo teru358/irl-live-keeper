@@ -50,7 +50,7 @@ export function createAsk({document:doc,html,render,defer}){
    dialog.className='confirm-dialog';
    dialog.setAttribute('aria-labelledby',prefix+'-title');
    const finish=value=>{answer=value;dialog.close();};
-   render(confirmContent(html,spec,{ids:confirmIds(prefix),onYes:()=>finish(true),onNo:()=>finish(false)}),dialog);
+   render(confirmContent(html,spec,{ids:confirmIds(prefix),onYes:()=>finish(true),onNo:()=>finish(false),linesClass:spec.linesClass||''}),dialog);
    dialog.addEventListener('close',()=>{dialog.remove();resolve(answer);});
    doc.body.append(dialog);
    showConfirm(dialog,spec,opener,{doc,defer});
