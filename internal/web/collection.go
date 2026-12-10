@@ -29,14 +29,20 @@ func writeCollectionLocked(w http.ResponseWriter, lang i18n.Lang) {
 	writeError(w, http.StatusConflict, lang, i18n.New("collection.locked"))
 }
 
-// refusedWhileCollectionLocked は、path の API を（どのメソッドでも）断る対象かどうか。
+// refusedWhileCollectionLocked は、method の path の API を断る対象かどうか。
+// ソースの API は、書き込み（GET・HEAD 以外のメソッド）だけ断る。読み取りの GET は通す
+// （spec 第4.5節は「ソースの作成・削除・改名・保存」を断り、通す API は「書き込まないもの」）。
+// /api/sources/test-obs は PUT・DELETE だけを受け付け、GET は 405 で OBS に何も書かないので、書き込みと同じ規則でよい。
 // 設定の API（/api/settings 系）は、ページや対象を見て決めるので、ここでは扱わない。
-func refusedWhileCollectionLocked(path string) bool {
+func refusedWhileCollectionLocked(method, path string) bool {
 	switch path {
 	case "/api/obs/scene", "/api/standby/on", "/api/standby/off", "/api/cameras/show-all":
 		return true
 	case "/api/sources/preview", "/api/sources/frame", "/api/sources/test-obs/alive":
 		return false // 書き込まないもの。未指定・不一致の間にも使う
+	}
+	if method == http.MethodGet || method == http.MethodHead {
+		return false
 	}
 	return isSourcesPath(path) || isSourceFilesAPI(path) || path == "/api/source-values"
 }
