@@ -159,6 +159,13 @@ type generation struct {
 	wg       sync.WaitGroup
 	serveErr chan error
 	app      *App
+	// ---- メディア URL の書き換えの門（SI-6。outer_gate.go）。target と retryPending は App.mu で守る ----
+	// target はこの世代の明示した対象のコレクション（世代の cfg.OBS.SceneCollection。反映のたびに liveConfig と同時に替える）。
+	target string
+	// retryPending は、反映中に消費した起床を、反映の完了で1回起こし直すための印。
+	retryPending bool
+	// inputWake は書き換えの worker への再確認の起床（容量1）。
+	inputWake chan struct{}
 }
 
 type App struct {
@@ -175,6 +182,7 @@ type App struct {
 	obsInputGen            uint64                         // 印の世代（印を置き換えるたびに増える）。古い書き換えの処理の完了が、新しい印を消さないため
 	obsInputUUIDs          map[string][]string            // 保存前の地図で対応した入力 UUID。カメラ ID 変更用
 	obsInputWarning        msgBox                         // core の中核ループが読むので App.mu ではなく専用の lock で守る
+	obsInputRunMu          sync.Mutex                     // URL の書き換えの試行を直列にする（hook・開門の通知・applyLive の3入口）。App.mu を持ったまま待たない
 	windowLang             i18n.Lang
 	windowClose, windowLog string
 	windowGenerated        bool
@@ -564,7 +572,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	stage("process.configure")
 	a.configureProcess(cfg)
 	stage("parts.create")
-	g := &generation{logger: logger, app: a, lang: lang}
+	g := &generation{logger: logger, app: a, lang: lang, target: cfg.OBS.SceneCollection, inputWake: make(chan struct{}, 1)}
 	runCtx, cancel := partsContext(ctx)
 	g.ctx, g.cancel = runCtx, cancel
 	wg := &g.wg
@@ -660,16 +668,8 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	wg.Go(func() { sup.Run(runCtx) })
 	wg.Go(func() { poller.Run(runCtx, pollInterval, samples) })
 	wg.Go(func() { obsClient.Run(runCtx) })
-	wg.Go(func() {
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case e := <-connectedUpdates:
-				a.updateOBSInputs(obsClient, e)
-			}
-		}
-	})
+	ctl, _ := c.(outerControl)
+	wg.Go(func() { a.runOBSInputWorker(runCtx, g, obsClient, ctl, connectedUpdates) })
 	wg.Go(func() { c.Run(runCtx) })
 	wg.Go(func() { <-runCtx.Done(); mediaWatch.Close() }) // 見張りの goroutine を残さない
 
@@ -709,6 +709,8 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 		state = ApplyReverted
 	}
 	a.setApply(Apply{State: state, Kind: kind})
+	// 新しい世代の書き換えの worker が、commit と反映の完了の間に断られていても取りこぼさない
+	g.wakeInputs()
 
 	return g, nil
 }

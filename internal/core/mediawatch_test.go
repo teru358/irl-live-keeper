@@ -25,17 +25,28 @@ type fakeWatcher struct {
 
 	mu   sync.Mutex
 	warn []string
+	log  []string // Watch と CancelAll の呼ばれた順（"watch:<camera>" と "cancel"）
 }
 
 func newFakeWatcher() *fakeWatcher { return &fakeWatcher{watches: make(chan watchCall, 100)} }
 
 func (f *fakeWatcher) Watch(camera string, sources []obs.MediaSource) {
+	f.note("watch:" + camera)
+	if camera == fenceCamera {
+		return
+	}
 	if f.block != nil {
 		<-f.block
 	}
 	f.watches <- watchCall{camera, sources}
 }
-func (f *fakeWatcher) CancelAll() { f.cancels.Add(1) }
+func (f *fakeWatcher) CancelAll() { f.note("cancel"); f.cancels.Add(1) }
+
+func (f *fakeWatcher) note(s string) {
+	f.mu.Lock()
+	f.log = append(f.log, s)
+	f.mu.Unlock()
+}
 func (f *fakeWatcher) Warnings() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

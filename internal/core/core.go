@@ -142,6 +142,9 @@ type Core struct {
 
 	snap     atomic.Pointer[Snapshot]
 	settings atomic.Pointer[Settings]
+	// ctl と gateOpened は app の URL 書き換えへ公開する制御情報と開門の通知（SI-6。outer.go）。
+	ctl        atomic.Pointer[OBSControlView]
+	gateOpened chan struct{} // 容量1
 
 	// ここから下は中核ループの goroutine だけが触る。
 	queue      []*switcher.Batch // 実行待ちのバッチ
@@ -157,6 +160,11 @@ type Core struct {
 	legacy            bool                    // 今の接続が古い OBS か（OBSConnected.Legacy から。切断で false）
 	collectionSetting string                  // 今反映している対象のコレクション（空は未指定）
 	gateSent          switcher.CollectionGate // Machine に最後に渡した none でない門。初期値は Machine と同じ open
+	// ---- Machine の外の門（SI-6。outer.go） ----
+	outerState string // 外の遷移の控え（最後に処理した表示状態）。gateSent とは別に持つ
+	notifyOpen bool   // 公開のあとに開門の通知を出す
+	mapRev     uint64 // 地図の写しを替えるたびに増やす（制御情報の作り直しの判定）
+	ctlKey     ctlKey
 	// knownNames はシーンの UUID → 最後に分かっていた名前。切断しても消さない（切れている間の status とログに名前を出すため）。
 	knownNames map[string]string
 	unknown    map[itemKey]bool // 写しにない項目の ItemEnabledChanged の最後の値
@@ -202,6 +210,7 @@ type approveReq struct {
 // cmdReq は Command の要求。reply は容量1。
 type cmdReq struct {
 	intent *switcher.HumanSceneSelected
+	sel    sceneAccess // 人のシーン選択を許したとき、専用の goroutine が使う補助接続
 	kind   switcher.CommandKind
 	reply  chan error
 }
@@ -232,6 +241,7 @@ func New(d Deps) *Core {
 		stopped:    make(chan struct{}),
 		stopCh:     make(chan stopReq),
 		settingsCh: make(chan settingsReq),
+		gateOpened: make(chan struct{}, 1),
 		unknown:    map[itemKey]bool{},
 
 		collectionSetting: d.SceneCollection, gateSent: switcher.GateOpen, observe: d.observe, observeBatches: d.observeBatches,
@@ -281,6 +291,7 @@ func New(d Deps) *Core {
 		c.pers = newPersister(c.store, d.HiddenRetry)
 	}
 	c.settings.Store(c.currentSettings(d.AutoEnabled, start))
+	c.outerState = c.collectionView().State
 	c.publish()
 	return c
 }
@@ -372,7 +383,7 @@ func (c *Core) loop(ctx context.Context, tick <-chan time.Time) {
 		case req := <-c.cmds:
 			// reply は容量1なので止まらない。
 			if req.intent != nil {
-				req.reply <- c.selectScene(*req.intent)
+				c.selectScene(req)
 			} else {
 				req.reply <- c.handle(switcher.Command{At: c.now(), Kind: req.kind})
 			}
@@ -463,28 +474,27 @@ func cameraState(l ingest.LinkState) scenemap.CameraState {
 // 地図に関わる Event（OBSConnected、OBSDisconnected、SceneMapChanged、ItemEnabledChanged）は、
 // Machine に渡す前に prepareMap が写しと突き合わせる。切断中の地図と項目の Event はここで捨てる。
 func (c *Core) handle(ev switcher.Event) error {
+	// 外の道の遷移の比べ元は、入力を処理する前の表示状態（prepareMap が接続・地図を替える前）
+	prev := c.outerState
 	ev, pass := c.prepareMap(ev)
 	if !pass {
 		return nil
 	}
 	ev = c.attachGate(ev)
-	switch ev.(type) {
-	case switcher.OBSConnected:
-		for _, cam := range c.cams {
-			if cam.sample.Online {
-				c.requestWatch(cam)
-			}
-		}
-	case switcher.OBSDisconnected:
-		if c.media != nil {
-			c.media.cancelAll()
-		}
-	}
 	if d, ok := ev.(switcher.ItemRequestDone); ok {
 		ev = c.fixItemResult(d)
 	}
 	bs, cmdErr := c.m.Handle(ev)
 	c.noteGate(ev)
+	// 見張りの取り消しと頼み直し。Machine の適用のあと、Snapshot と制御情報の公開より前（公開のあとに開門の通知を出す）
+	switch ev.(type) {
+	case switcher.OBSConnected:
+		c.outerTransition(prev, true) // 新しい接続は、同じ状態でも頼み直す
+	case switcher.SceneMapChanged:
+		c.outerTransition(prev, false)
+	case switcher.OBSDisconnected:
+		c.outerTransition(prev, false)
+	}
 	if c.observeBatches != nil {
 		c.observeBatches(ev, bs)
 	}

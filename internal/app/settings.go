@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"github.com/teru358/irl-live-keeper/internal/obs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,30 +30,18 @@ import (
 // (b) the inputs of OBS now that the settings before the save (credentials, app, rtsp_port, id) recognised as
 // the source of the camera (MatchCamera, is_local_file false, ffmpeg_source). An input that does not match the
 // settings before the save is never touched. A retry searches again, so an input already rewritten falls out.
-func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
-	a.mu.Lock()
-	gen := a.obsInputGen
-	targets := make(map[string]string, len(a.obsInputURLs))
-	for id, url := range a.obsInputURLs {
-		targets[id] = url
-	}
-	olds := make(map[string]obsOldMatch, len(a.obsInputOld))
-	for id, m := range a.obsInputOld {
-		olds[id] = m
-	}
-	pinned := make(map[string][]string, len(a.obsInputUUIDs))
-	for id, uuids := range a.obsInputUUIDs {
-		pinned[id] = append([]string(nil), uuids...)
-	}
-	sent := make(map[string]map[string][]string, len(a.obsInputSent))
-	for id, m := range a.obsInputSent {
-		sent[id] = make(map[string][]string, len(m))
-		for uuid, urls := range m {
-			sent[id][uuid] = slices.Clone(urls)
-		}
-	}
-	a.mu.Unlock()
+//
+// SI-6（表 outer-gate-table OG-U01・U13）: 呼び出し側は obsInputRunMu を持って呼ぶ。targetCollection は明示した対象、
+// in は同じ App.mu の区間で写した印。通常の OBS は、地図の Collection が対象と一致しなければ何もせず印を残す
+// （古い OBS はコレクションの比較だけをしない）。recheck は各カメラの前と、書き込み・印の消去・UUID の整理・注意の更新の
+// 直前に呼ぶ再検査で、false なら処理全体をやめて未完了の印を残す（nil は検査しない。試験用）。
+// 補助要求が送る前に失敗した（ErrAuxNotSent、ErrAuxUnavailable）ときは、残りのカメラへ進まない。
+func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected, targetCollection string, in obsInputSnapshot, recheck func() bool) {
+	targets, olds, pinned, sent, gen := in.targets, in.olds, in.pinned, in.sent, in.gen
 	if len(targets) == 0 || connected.Map == nil {
+		return
+	}
+	if !connected.Legacy && (targetCollection == "" || connected.Map.Collection != targetCollection) {
 		return
 	}
 	provider, ok := client.(interface{ SetMediaInputURL(string, string) error })
@@ -70,8 +59,13 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	ok2 := func() bool { return recheck == nil || recheck() }
 	missing, failed := false, false
+cameras:
 	for _, id := range ids {
+		if !ok2() {
+			return
+		}
 		// 集まり（そのカメラのものと分かった入力）のうち、OBS に残っているもの。消えたものは集まりから外す
 		var uuids, gone []string
 		for _, uuid := range pinned[id] {
@@ -81,11 +75,19 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 				gone = append(gone, uuid)
 			}
 		}
-		a.removeOBSInputUUIDs(id, gone)
+		if len(gone) > 0 {
+			if !ok2() {
+				return
+			}
+			a.removeOBSInputUUIDs(id, gone)
+		}
 		sort.Strings(uuids)
 		updated, inputFailed := 0, false
 		var notOwned []string
 		for _, uuid := range uuids {
+			if !ok2() {
+				return
+			}
 			if old, ok := olds[id]; ok && canOwn {
 				// 集まりの入力の用途が変わっていないときだけ書き換える（本体が送った URL か、保存の前の条件に合う）。
 				// 今の書き換え先と同じなら、書き換え済み
@@ -94,6 +96,10 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 				if err != nil {
 					a.windowLogMessage("obs media input update failed", "camera", id)
 					inputFailed = true
+					if notSent(err) {
+						failed = true
+						break cameras
+					}
 					continue
 				}
 				if !owned {
@@ -106,19 +112,38 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 				if err := provider.SetMediaInputURL(uuid, targets[id]); err != nil {
 					a.windowLogMessage("obs media input update failed", "camera", id)
 					inputFailed = true
+					if notSent(err) {
+						failed = true
+						break cameras
+					}
 					continue
 				}
 			}
 			updated++
 		}
-		a.removeOBSInputUUIDs(id, notOwned)
+		if len(notOwned) > 0 {
+			if !ok2() {
+				return
+			}
+			a.removeOBSInputUUIDs(id, notOwned)
+		}
 		if old, ok := olds[id]; ok && canMatch {
+			if !ok2() {
+				return
+			}
 			written, err := byMatch.SetMediaInputURLByOldMatch(id, []scenemap.CameraPath{{ID: id, Path: old.Path}}, old.Port, old.Cred, targets[id], func(uuid string) { a.noteOBSInputSent(id, targets[id], uuid) })
 			updated += len(written)
 			if err != nil {
 				a.windowLogMessage("obs media input update failed", "camera", id)
 				inputFailed = true
+				if notSent(err) {
+					failed = true
+					break cameras
+				}
 			}
+		}
+		if !ok2() {
+			return
 		}
 		switch {
 		case inputFailed:
@@ -131,6 +156,9 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 			missing = true
 			a.dropOBSInputMarker(id, gen)
 		}
+	}
+	if !ok2() {
+		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -145,6 +173,11 @@ func (a *App) updateOBSInputs(client any, connected switcher.OBSConnected) {
 	default:
 		a.obsInputWarning.Store(i18n.Msg{})
 	}
+}
+
+// notSent は、補助要求が OBS へ送る前に失敗したか（残りのカメラへ進まない判定）。
+func notSent(err error) bool {
+	return errors.Is(err, obs.ErrAuxNotSent) || errors.Is(err, obs.ErrAuxUnavailable)
 }
 
 // dropOBSInputMarker は、書き換えを済ませた（探しても無かった）カメラの印を消す。世代が違えば（処理の間に
@@ -231,6 +264,16 @@ func (a *App) captureOBSInputUUIDs(g *generation, saved *savedSettings) {
 	}
 	m, connected := oldMapProvider.ConnectedMap()
 	if !connected || m == nil {
+		return
+	}
+	// 通常の OBS で表示状態が match のときだけ控える（SI-6）。保存の前後の対象、core の対象、今の地図の Collection が
+	// すべて同じでなければ、既存の控えを保ち、新しく足さない（違うコレクションの入力を控えない）
+	ctl, ok := g.core.(outerControl)
+	if !ok {
+		return
+	}
+	if v := ctl.OBSControlView(); v.State != core.CollectionMatch || v.Stopping || v.Legacy ||
+		v.Setting == "" || v.Setting != saved.Old.OBS.SceneCollection || v.Setting != saved.Next.OBS.SceneCollection || m.Collection != v.Setting {
 		return
 	}
 	nextIDs := make(map[string]bool)
@@ -471,17 +514,30 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 	if err == nil {
 		// OBS への問い合わせ（補助の接続、最大2秒）は App.mu の外で。持ったままだと窓と管理ページの状態の読み取りが止まる
 		g.obs.UpdateScenes(obsConfig(cfg).Scenes)
-		if current, ok := g.obs.(interface{ ConnectedMap() (*scenemap.Map, bool) }); ok {
-			if m, connected := current.ConnectedMap(); connected {
-				a.updateOBSInputs(g.obs, switcher.OBSConnected{Map: m})
-			}
+		if ctl, ok := g.core.(outerControl); ok {
+			// URL の書き換え。直列にして、対象は旧 liveConfig ではなく保存した新しい設定のものを、印と同じ区間で写す
+			a.obsInputRunMu.Lock()
+			a.mu.Lock()
+			snap := a.snapshotOBSInputsLocked()
+			a.mu.Unlock()
+			a.attemptOBSInputs(g.obs, ctl, cfg.OBS.SceneCollection, snap, nil)
+			a.obsInputRunMu.Unlock()
 		}
 	}
+	if a.finishApplyLive(g, cfg, err) {
+		g.wakeInputs() // 反映中に消費した通知や hook を、完了のあとに1回再確認する
+	}
+}
+
+// finishApplyLive は反映の結果を App.mu の1つの区間で確定する。liveConfig と世代ごとの対象は同時に替える。
+// 反映中に worker が消費した起床が残っていれば true（呼び出し側が App.mu を放してから起こす）。
+func (a *App) finishApplyLive(g *generation, cfg *config.Config, err error) (wake bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	wake, g.retryPending = g.retryPending, false
 	if err != nil {
 		a.apply = Apply{State: ApplyFailed, Kind: ApplyKind("live"), Reason: i18n.Render(a.windowLang, i18n.New("app.settings_apply_failed"))}
-		return
+		return wake
 	}
 	a.rememberSecrets(cfg.Admin.Password)
 	g.logger.AddSecrets(cfg.Admin.Password)
@@ -499,8 +555,10 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 		a.hash = sha256.Sum256(raw)
 	}
 	a.liveConfig = cfg
+	g.target = cfg.OBS.SceneCollection
 	kind := a.apply.Kind
 	a.apply = Apply{State: ApplyApplied, Kind: kind}
+	return wake
 }
 
 // configureProcess は世代の作る順5。保存した Cookie の識別子はここまで保持する。

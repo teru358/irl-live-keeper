@@ -226,6 +226,8 @@ func (c *Core) publish() {
 	}
 	s.recordSince(c.snap.Load(), c.now())
 	c.snap.Store(&s)
+	// 公開の順は Machine への適用、外の遷移、Snapshot、制御情報、通知（通知を先に読んで未確定の値を使う窓を作らない）
+	c.publishControl()
 	c.notifySnapshot()
 }
 
