@@ -56,3 +56,11 @@ func (w *WS) SelectScene(uuid string) error {
 	})
 	return err
 }
+
+// CollectionList は OBS のシーンコレクションの一覧と今の名前を、補助の接続で読む（管理ページ用）。
+func (w *WS) CollectionList() (CollectionList, error) { return w.aux.CollectionList() }
+
+// SwitchCollection は OBS のシーンコレクションを切り替える。結果の分け方は Aux.SwitchCollection のとおり。
+func (w *WS) SwitchCollection(name string) (CollectionSwitchResult, error) {
+	return w.aux.SwitchCollection(name)
+}

@@ -82,6 +82,12 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 			return
 		}
 
+		// 未指定・不一致の間は、3ページに関わる API を断る（第4.5節。設定の API は serveSettings の中で決める）。
+		if refusedWhileCollectionLocked(r.URL.Path) && collectionLockedState(b.Snapshot().OBS.CollectionState) {
+			writeCollectionLocked(w, lang)
+			return
+		}
+
 		if isSourcesPath(r.URL.Path) {
 			if r.URL.Path == "/api/source-values" {
 				serveSourceValues(w, r, b, events, lang)
@@ -105,6 +111,14 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 
 		if r.URL.Path == "/api/obs/scenes" || r.URL.Path == "/api/obs/scene" {
 			serveScenes(w, r, b, lang)
+			return
+		}
+		if r.URL.Path == "/api/obs/collections" {
+			serveCollections(w, b, lang)
+			return
+		}
+		if r.URL.Path == "/api/obs/collection" {
+			serveCollectionSwitch(w, r, b, lang)
 			return
 		}
 		if r.URL.Path == "/api/obs/inputs" {
@@ -196,9 +210,9 @@ func route(path string) (switcher.CommandKind, string, bool) {
 		return 0, http.MethodPost, true
 	case "/api/settings/regenerate":
 		return 0, http.MethodPost, true
-	case "/api/sender", "/api/obs/scenes", "/api/obs/inputs", "/api/events", "/api/status":
+	case "/api/sender", "/api/obs/scenes", "/api/obs/inputs", "/api/obs/collections", "/api/events", "/api/status":
 		return 0, http.MethodGet, true
-	case "/api/obs/scene":
+	case "/api/obs/scene", "/api/obs/collection":
 		return 0, http.MethodPost, true
 	case "/api/restart":
 		return 0, http.MethodPost, true

@@ -4,6 +4,7 @@
 .DESCRIPTION
   パスワードは -Password で渡すか、省略すれば同じフォルダの config.yaml の admin.password を読む（表示しない）。
   受け付けなければ 409（理由は応答の本文と status の last_error）。OBS につながっていなければ 503。
+  シーンコレクションが未指定か OBS と違うときは、409 で code が collection.locked（待機の操作は止まっている）。
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\standby.ps1 on
 #>
@@ -41,5 +42,9 @@ try {
   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
   $body = ""
   if ($_.ErrorDetails) { $body = $_.ErrorDetails.Message }
-  "{0} standby {1}: 失敗 {2} {3} {4}" -f $now, $Action, $code, $_.Exception.Message, $body
+  if ($body -match '"code"\s*:\s*"collection\.locked"') {
+    "{0} standby {1}: 断られました（collection.locked）。シーンコレクションが未指定か OBS と違うため、待機の操作は止まっています。管理ページの「状態」で確かめてください。" -f $now, $Action
+  } else {
+    "{0} standby {1}: 失敗 {2} {3} {4}" -f $now, $Action, $code, $_.Exception.Message, $body
+  }
 }

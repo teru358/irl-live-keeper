@@ -475,3 +475,22 @@ func TestOBSConnectedLegacyFlag(t *testing.T) {
 		})
 	}
 }
+
+// SI-7: 管理ページが使う WS の窓口（core の collectionAccess）が、補助の接続の一覧と切替に届く。
+func TestWSCollectionListAndSwitchReachAux(t *testing.T) {
+	s, f := collFixture(t)
+	h := startWSHarness(t, s, f, nil)
+	h.awaitConnected(1)
+	list, err := h.w.CollectionList()
+	if err != nil || len(list.Names) == 0 || list.Current == "" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	res, err := h.w.SwitchCollection("練習")
+	if res != CollectionSwitchAccepted || err != nil {
+		t.Fatalf("%v %v", res, err)
+	}
+	// 切替のあとのつなぎ直しが終わるまで待つ（途中で止めると goobs の終了が競る）。
+	h.await("切替のあとの OBSConnected", func(evs []switcher.Event) bool {
+		return countOf[switcher.OBSConnected](evs) >= 2
+	})
+}

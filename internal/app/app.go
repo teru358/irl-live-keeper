@@ -894,6 +894,25 @@ func (b *pageBackend) Scenes() ([]obs.Scene, error) {
 func (b *pageBackend) Inputs() ([]obs.Input, error) {
 	return b.Backend.(interface{ Inputs() ([]obs.Input, error) }).Inputs()
 }
+
+// CollectionList と SwitchCollection は、管理ページの /api/obs/collections と /api/obs/collection のために、
+// core を通して OBS の層（補助の接続）へ渡す。core でない Backend（試験）は「補助の接続がない」。
+func (b *pageBackend) CollectionList() (obs.CollectionList, error) {
+	if a, ok := b.Backend.(interface {
+		CollectionList() (obs.CollectionList, error)
+	}); ok {
+		return a.CollectionList()
+	}
+	return obs.CollectionList{}, obs.ErrAuxUnavailable
+}
+func (b *pageBackend) SwitchCollection(name string) (obs.CollectionSwitchResult, error) {
+	if a, ok := b.Backend.(interface {
+		SwitchCollection(string) (obs.CollectionSwitchResult, error)
+	}); ok {
+		return a.SwitchCollection(name)
+	}
+	return obs.CollectionSwitchNotSent, errors.Join(obs.ErrAuxNotSent, obs.ErrAuxUnavailable)
+}
 func (b *pageBackend) SelectScene(ctx context.Context, uuid string) error {
 	return b.Backend.(interface {
 		SelectScene(context.Context, string) error
