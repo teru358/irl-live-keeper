@@ -294,28 +294,44 @@ func TestOGQ04SelectCallerContext(t *testing.T) {
 }
 
 // OG-Q10 StopAndHidden: 閉じたまま終了しても、隠した項目の記録を保ち、true を送らない。
+// 閉じ方は2通り。OBS は C1 のまま対象だけを替える（C1 の記録は今の区切りのまま。門が開いていれば戻す）と、
+// OBS が別のコレクションに替わる。
 func TestOGQ10StopWhileClosedKeepsRecords(t *testing.T) {
-	h, path := hideHarness(t)
-	h.hideSub(path)
-	h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMap()})
-	h.waitSnap("閉じた", func(s Snapshot) bool { return s.OBS.CollectionState == "mismatch" })
-	n := len(h.obs.Calls())
-	h.core.Stopping(context.Background())
-	if got := callsSince(h.obs, n); len(got) != 0 {
-		t.Errorf("閉中の終了で OBS を操作した: %v", got)
-	}
-	if es, ok := readFile(t, path); !ok || len(es) != 1 || es[0].State != "hidden" {
-		t.Errorf("hidden.json = %+v, ok=%v, want 隠した記録が1件残る", es, ok)
+	for _, tc := range []struct {
+		name string
+		do   func(h *harness)
+	}{
+		{"対象だけ替える", func(h *harness) { h.saveTarget(otherCollection) }},
+		{"対象を空にする", func(h *harness) { h.saveTarget("") }},
+		{"OBS が別のコレクションに", func(h *harness) {
+			h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMap()})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, path := hideHarness(t)
+			h.hideSub(path)
+			tc.do(h)
+			h.waitSnap("閉じた", func(s Snapshot) bool { return s.OBS.CollectionState == "mismatch" || s.OBS.CollectionState == "unset" })
+			n := len(h.obs.Calls())
+			h.core.Stopping(context.Background())
+			if got := callsSince(h.obs, n); len(got) != 0 {
+				t.Errorf("閉中の終了で OBS を操作した: %v", got)
+			}
+			if es, ok := readFile(t, path); !ok || len(es) != 1 || es[0].State != "hidden" || es[0].Collection != testCollection {
+				t.Errorf("hidden.json = %+v, ok=%v, want C1 の隠した記録が1件残る", es, ok)
+			}
+		})
 	}
 }
 
 // OG-Q11 HiddenOtherZone: 別のコレクションの記録は、今のコレクションが一致でも戻さない。
+// C2 の地図は同じシーン・項目 ID を持たない（C1 の記録と同じ項目を C2 の自分の項目と取り違えないため）。
 func TestOGQ11OtherZoneRecordsNotRestored(t *testing.T) {
 	h, path := hideHarness(t)
 	h.hideSub(path)
 	// 対象を C2 に替え、OBS も C2 にする（C1 の記録は別の区切りに残る）
 	h.saveTarget(otherCollection)
-	h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMap()})
+	h.obsEvent(switcher.SceneMapChanged{At: h.clk.Now(), Map: otherHideMapNewIDs()})
 	h.waitSnap("C2 に一致", func(s Snapshot) bool { return s.OBS.CollectionState == "match" })
 	n := len(h.obs.Calls())
 	if err, _ := h.command(switcher.CmdShowAllCameras); err != nil {
@@ -327,7 +343,7 @@ func TestOGQ11OtherZoneRecordsNotRestored(t *testing.T) {
 			t.Errorf("C1 の記録を C2 で戻した: %v", callsSince(h.obs, n))
 		}
 	}
-	if es, _ := readFile(t, path); len(es) != 1 || es[0].Collection != testCollection {
+	if es, _ := readFile(t, path); len(es) != 1 || es[0].Collection != testCollection || es[0].Item != 2 {
 		t.Errorf("hidden.json = %+v, want C1 の記録が1件そのまま", es)
 	}
 }
@@ -335,6 +351,19 @@ func TestOGQ11OtherZoneRecordsNotRestored(t *testing.T) {
 func otherHideMap() *scenemap.Map {
 	m := hideMap()
 	m.Collection = otherCollection
+	return m
+}
+
+// otherHideMapNewIDs は、C1 の記録の項目（Camera の項目 2）と同じ ID の項目を持たない C2 の地図。
+func otherHideMapNewIDs() *scenemap.Map {
+	m := otherHideMap()
+	c := m.Scenes[camera]
+	for i := range c.Items {
+		if c.Items[i].ID == 2 {
+			c.Items[i].ID = 7
+		}
+	}
+	m.Scenes[camera] = c
 	return m
 }
 

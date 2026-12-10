@@ -1,8 +1,11 @@
 package core
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/teru358/irl-live-keeper/internal/switcher"
 )
 
 // SI-6: 制御情報（OBSControlView）と開門の通知（CollectionGateOpened）。表の OG-U02・U03 と OG-Q08。
@@ -151,6 +154,23 @@ func TestOBSControlViewStopping(t *testing.T) {
 	h.settle()
 	if v := h.core.OBSControlView(); !v.Stopping {
 		t.Fatalf("Stopping が立っていない: %+v", v)
+	}
+}
+
+// 停止が始まったあとの SelectScene は、一致のままでも受けず、ReasonStopping で断る（OBS へは送らない）。
+func TestSelectSceneAfterStopping(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	h.connect(false, standby)
+	h.waitSnap("接続", func(s Snapshot) bool { return s.OBS.Connected })
+	h.core.Stopping(h.ctx)
+	err := h.core.SelectScene(h.ctx, talk)
+	var inv switcher.ErrInvalidState
+	if !errors.As(err, &inv) || inv.Reason != switcher.ReasonStopping {
+		t.Fatalf("停止後の SelectScene = %v, want ErrInvalidState{ReasonStopping}", err)
+	}
+	if got := h.obs.Selected(); len(got) != 0 {
+		t.Fatalf("停止後に送った: %v", got)
 	}
 }
 
