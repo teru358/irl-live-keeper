@@ -48,7 +48,7 @@ var applyModes = map[string]ApplyMode{
 	"mediamtx.binary": ApplyRestart, "mediamtx.rtmp_port": ApplyRestart, "mediamtx.srt_port": ApplyRestart, "mediamtx.rtsp_port": ApplyRestart, "mediamtx.api_port": ApplyRestart, "mediamtx.rtmp_enabled": ApplyRestart, "mediamtx.srt_enabled": ApplyRestart,
 	"stream.app": ApplyRestart, "stream.read_user": ApplyRestart, "stream.read_pass": ApplyRestart, "stream.obs_read_host": ApplyImmediate, "stream.publish_rtmp_port": ApplyImmediate, "stream.publish_srt_port": ApplyImmediate, "stream.publish_host": ApplyImmediate,
 	"cameras[].publish_pass": ApplyRestart, "cameras[].id": ApplyRestart, "cameras[].name": ApplyImmediate, "cameras[].on_bad": ApplyImmediate, "cameras[].switch.fail_kbps": ApplyImmediate, "cameras[].switch.low_sec": ApplyImmediate, "cameras[].switch.recover_kbps": ApplyImmediate, "cameras[].switch.recover_sec": ApplyImmediate, "cameras[].switch.down_sec": ApplyImmediate,
-	"obs.host": ApplyRestart, "obs.port": ApplyRestart, "obs.password": ApplyRestart, "obs.standby_scene": ApplyImmediate, "obs.scene_fallbacks[].scene": ApplyImmediate, "obs.scene_fallbacks[].fallback": ApplyImmediate, "obs.studio_mode_hide": ApplyImmediate,
+	"obs.host": ApplyRestart, "obs.port": ApplyRestart, "obs.password": ApplyRestart, "obs.scene_collection": ApplyImmediate, "obs.standby_scene": ApplyImmediate, "obs.scene_fallbacks[].scene": ApplyImmediate, "obs.scene_fallbacks[].fallback": ApplyImmediate, "obs.studio_mode_hide": ApplyImmediate,
 	"on_stream_start.enabled": ApplyImmediate, "on_stream_start.scene": ApplyImmediate,
 	"switch.auto_enabled": ApplyImmediate, "switch.fail_kbps": ApplyImmediate, "switch.low_sec": ApplyImmediate, "switch.recover_kbps": ApplyImmediate, "switch.recover_sec": ApplyImmediate, "switch.down_sec": ApplyImmediate, "switch.average_sec": ApplyImmediate,
 	"log.dir": ApplyRestart, "log.keep_days": ApplyImmediate, "gui.close_action": ApplyImmediate,
@@ -56,8 +56,26 @@ var applyModes = map[string]ApplyMode{
 
 var arrayIndex = regexp.MustCompile(`\[(?:\d+|cam[1-8])\]`)
 
+// ChangeOption は ClassifyChanges に足す情報。
+type ChangeOption func(*changeOptions)
+
+type changeOptions struct {
+	obsCollection      string
+	obsCollectionKnown bool
+}
+
+// WithOBSCollection は、OBS の今のシーンコレクションの名前を渡す。known が false は、分からない（未接続、古い OBS）。
+// 渡さないときも「分からない」と同じ。
+func WithOBSCollection(name string, known bool) ChangeOption {
+	return func(o *changeOptions) { o.obsCollection, o.obsCollectionKnown = name, known }
+}
+
 // ClassifyChanges は設定差分と要求元 locality を評価する純粋関数。
-func ClassifyChanges(old, next *config.Config, local bool) ChangeSummary {
+func ClassifyChanges(old, next *config.Config, local bool, opts ...ChangeOption) ChangeSummary {
+	var o changeOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	paths := make(map[string]struct{})
 	collectDiff(reflect.ValueOf(old), reflect.ValueOf(next), "", paths)
 	ordered := make([]string, 0, len(paths))
@@ -116,7 +134,34 @@ func ClassifyChanges(old, next *config.Config, local bool) ChangeSummary {
 	if out.AdminLANWillClose {
 		out.Warnings = append(out.Warnings, i18n.New("settings.admin_lan_close"))
 	}
+	if _, changed := paths["obs.scene_collection"]; changed {
+		if w, ok := collectionWarning(old, next, o); ok {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
 	return out
+}
+
+// collectionWarning は、対象のシーンコレクションを変えたときの文。名前は OBS が返す名前と完全一致で比べる。
+func collectionWarning(old, next *config.Config, o changeOptions) (i18n.Msg, bool) {
+	var before, after string
+	if old != nil {
+		before = old.OBS.SceneCollection
+	}
+	if next != nil {
+		after = next.OBS.SceneCollection
+	}
+	switch {
+	case after == "":
+		return i18n.New("settings.collection_stops"), true
+	case !o.obsCollectionKnown:
+		return i18n.Msg{}, false
+	case after != o.obsCollection:
+		return i18n.New("settings.collection_stops"), true
+	case before != o.obsCollection:
+		return i18n.New("settings.collection_starts"), true
+	}
+	return i18n.Msg{}, false
 }
 
 func modeForPath(p string) ApplyMode {
