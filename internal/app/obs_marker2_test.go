@@ -20,7 +20,7 @@ type ownedWriter struct {
 	lose bool
 }
 
-func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func()) (bool, bool, error) {
+func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func() error) (bool, bool, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -36,7 +36,9 @@ func (f *ownedWriter) SetMediaInputURLIfOwned(id, uuid string, sent []string, pa
 		return false, false, nil
 	}
 	if before != nil {
-		before()
+		if err := before(); err != nil {
+			return true, false, err
+		}
 	}
 	f.calls = append(f.calls, [2]string{uuid, newURL})
 	f.inputs[uuid] = newURL
@@ -60,13 +62,14 @@ func TestOBSInputRemoveAfterMarkerClearedDoesNotPanic(t *testing.T) {
 		be.ApplySaved(b0, c0, settings.ChangeSummary{}, false) // 印を消す（obsInputUUIDs が nil になる）
 		a.mu.Unlock()
 	}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}}) // x は「集まりの入力ではない」と分かる
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}}) // x は「集まりの入力ではない」と分かる
 	if a.obsInputUUIDs != nil || len(a.obsInputURLs) != 0 {
 		t.Fatalf("marker = %v %v", a.obsInputURLs, a.obsInputUUIDs)
 	}
 }
 
-// 古い処理が外すのは、自分の処理で分かった UUID だけ。新しい印の集まりに足された別の UUID は外さない。
+// 古い処理（世代が古い）は、新しい印の集まりを外さない。引き継がれた x も、足された z も残る
+// （古い試行の「集まりの入力ではない」は、新しい世代のものではない）。
 func TestOBSInputRemoveOnlyOwnUUIDs(t *testing.T) {
 	a0, b0, c0 := markerConfig("a"), markerConfig("b"), markerConfig("c")
 	a := &App{}
@@ -80,8 +83,8 @@ func TestOBSInputRemoveOnlyOwnUUIDs(t *testing.T) {
 		a.obsInputUUIDs["cam1"] = append(a.obsInputUUIDs["cam1"], "z")
 		a.mu.Unlock()
 	}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "z": {}}}})
-	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"z"}) {
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "z": {}}}})
+	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"x", "z"}) {
 		t.Fatalf("set = %v", a.obsInputUUIDs)
 	}
 }
@@ -97,7 +100,7 @@ func TestOBSInputRepurposedInputIsNotRewritten(t *testing.T) {
 	}}}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "y": {}}}
 	a.obsInputUUIDs = map[string][]string{"cam1": {"x", "y"}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m}) // x と y が B になる
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m}) // x と y が B になる
 	bURL := f.inputs["x"]
 	if bURL == "" || f.inputs["y"] != bURL {
 		t.Fatalf("inputs=%v", f.inputs)
@@ -106,7 +109,7 @@ func TestOBSInputRepurposedInputIsNotRewritten(t *testing.T) {
 	cURL := a.obsInputURLs["cam1"]
 	f.inputs["y"] = "rtsp://other-camera:8554/somewhere" // 利用者が別の用途に変えた
 	f.calls = nil
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if f.inputs["x"] != cURL || f.inputs["y"] != "rtsp://other-camera:8554/somewhere" {
 		t.Fatalf("inputs=%v", f.inputs)
 	}
@@ -123,13 +126,13 @@ func TestOBSInputCaptureOnlyForMarkedCameras(t *testing.T) {
 	next.Cameras = old.Cameras
 	a := &App{obsInputURLs: map[string]string{"cam1": "rtsp://x/b/cam1"}, updateOBSInput: true, obsInputGen: 1}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"one": {CameraID: "cam1"}, "two": {CameraID: "cam2"}}}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
+	a.captureMatched(m, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
 	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"one"}) || len(a.obsInputUUIDs) != 1 {
 		t.Fatalf("set = %v", a.obsInputUUIDs)
 	}
 	// 印がまったくないとき（URL を変えない保存）は、何も控えない
 	a = &App{}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
+	a.captureMatched(m, &savedSettings{Old: old, Next: next, MarkerGen: a.obsInputGen})
 	if len(a.obsInputUUIDs) != 0 {
 		t.Fatalf("set without a marker = %v", a.obsInputUUIDs)
 	}
@@ -147,7 +150,7 @@ func TestOBSInputLostResponseDoesNotStrandInput(t *testing.T) {
 		m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}
 		a.obsInputUUIDs = map[string][]string{"cam1": {"x"}}
 		f.lose = true
-		a.updateOBSInputs(f, switcher.OBSConnected{Map: m}) // x は B になるが応答が失われる
+		a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m}) // x は B になるが応答が失われる
 		bURL := a.obsInputURLs["cam1"]
 		if f.inputs["x"] != bURL || len(a.obsInputURLs) != 1 || a.obsInputWarning.Load().Code != "app.obs_url_pending" {
 			t.Fatalf("nextSave=%v inputs=%v", nextSave, f.inputs)
@@ -158,7 +161,7 @@ func TestOBSInputLostResponseDoesNotStrandInput(t *testing.T) {
 			be.ApplySaved(b0, c0, settings.ChangeSummary{}, true)
 			want = a.obsInputURLs["cam1"]
 		}
-		a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+		a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 		if f.inputs["x"] != want || len(a.obsInputURLs) != 0 || a.obsInputWarning.Load().Code != "" {
 			t.Fatalf("nextSave=%v: x=%q want %q warning=%v", nextSave, f.inputs["x"], want, a.obsInputWarning.Load())
 		}
@@ -179,7 +182,7 @@ func TestOBSInputCaptureOnlyForTheSaveThatMadeTheMarker(t *testing.T) {
 	if a.pendingSettings.MarkerGen != 0 {
 		t.Fatalf("MarkerGen = %d", a.pendingSettings.MarkerGen)
 	}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, a.pendingSettings)
+	a.captureMatched(m, a.pendingSettings)
 	if len(a.obsInputUUIDs) != 0 {
 		t.Fatalf("a save that did not make the marker captured: %v", a.obsInputUUIDs)
 	}
@@ -187,14 +190,14 @@ func TestOBSInputCaptureOnlyForTheSaveThatMadeTheMarker(t *testing.T) {
 	if first.MarkerGen == 0 || first.MarkerGen != a.obsInputGen {
 		t.Fatalf("first.MarkerGen=%d gen=%d", first.MarkerGen, a.obsInputGen)
 	}
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, first)
+	a.captureMatched(m, first)
 	if !slices.Equal(a.obsInputUUIDs["cam1"], []string{"one"}) {
 		t.Fatalf("set = %v", a.obsInputUUIDs)
 	}
 	// 世代が進んだあと（別の保存が印を置き換えた）は控えない
 	a.obsInputUUIDs = nil
 	be.ApplySaved(next, markerConfig("c"), settings.ChangeSummary{}, true)
-	a.captureOBSInputUUIDs(&generation{obs: &cameraMapOBS{m: m}}, first)
+	a.captureMatched(m, first)
 	if len(a.obsInputUUIDs) != 0 {
 		t.Fatalf("an old save captured: %v", a.obsInputUUIDs)
 	}

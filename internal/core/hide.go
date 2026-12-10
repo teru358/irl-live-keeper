@@ -320,6 +320,11 @@ func (c *Core) beginStop(req stopReq) {
 	}
 	c.stop.started = true
 	c.handle(switcher.Stopping{At: c.now()})
+	// 停止が始まったら、見張りを取り消し、新しく頼まない（制御情報の Stopping で app の書き換えも止める）
+	if c.media != nil {
+		c.media.cancelAll()
+	}
+	c.outerState = c.collectionView().State
 	for _, q := range c.queue {
 		if q.Purpose == switcher.PurposeRestoreAll && q.RestoreScope == switcher.RestoreTrackedItems {
 			c.stop.waiting, c.stop.batchID = true, q.BatchID

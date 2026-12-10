@@ -10,9 +10,10 @@ import (
 )
 
 // requestWatch は cam のメディアソースの見張りを頼む（中核ループから。止まらない）。
-// OBS につながっていない（地図の写しがない）とき、メディアソースがないときは頼まない。
+// OBS につながっていない（地図の写しがない）とき、表示状態が match でも legacy でもないとき（外の門が閉じている）、
+// 停止が始まったあとは頼まない。
 func (c *Core) requestWatch(cam *camState) {
-	if c.media == nil || !c.connected || c.mapCopy == nil {
+	if c.media == nil || !c.connected || c.mapCopy == nil || !c.outerAllowed() {
 		return
 	}
 	c.media.request(cam.cfg.ID, mediaSources(c.mapCopy, cam.cfg.ID))

@@ -2,6 +2,7 @@ package obs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"log/slog"
@@ -168,7 +169,12 @@ func (w *WS) SetMediaInputURL(uuid, url string) error {
 // (paths, port, credentials) recognised as the source of cameraID. An input with the same path but other
 // credentials is not touched. It returns the UUIDs written successfully (also when it stops at an error), so
 // the caller can keep them as inputs of the camera. URL values never enter errors or logs.
-func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string, before func(inputUUID string)) (written []string, err error) {
+//
+// before is called right before every write (after the reads, once per input). When it returns an error, that
+// write and the later ones are not sent: the call returns the writes done so far and an error that is
+// ErrAuxNotSent (and wraps before's error). It is how the caller stops the writes when the connection changed
+// in the middle of this call (the reads and the writes of one call are not one connection).
+func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string, before func(inputUUID string) error) (written []string, err error) {
 	list, err := w.aux.GetInputList(ffmpegSource)
 	if err != nil {
 		return nil, err
@@ -182,7 +188,11 @@ func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.Camera
 			continue
 		}
 		if before != nil {
-			before(input.InputUuid) // 送る前に記録する（応答が失われても、送った URL を覚えているため）
+			// 送る前に呼ぶ。応答が失われても送った URL を覚えるための記録と、接続が替わっていないかの再確認。
+			// 誤りなら、この書き込みも後の書き込みも送らない
+			if e = before(input.InputUuid); e != nil {
+				return written, abortedBeforeWrite(e)
+			}
 		}
 		if _, e = w.aux.SetInputSettings(input.InputUuid, map[string]any{"input": newURL}, true); e != nil {
 			return written, e
@@ -196,8 +206,9 @@ func (w *WS) SetMediaInputURLByOldMatch(cameraID string, paths []scenemap.Camera
 // camera's: its URL is one this program sent (sent), or the settings before the save (paths, port, credentials)
 // recognise it as the camera's source. An input whose URL is already newURL is done (alreadyDone, nothing is
 // written). A local file or another URL (the user pointed the input somewhere else) is not touched: owned is
-// false. before is called just before the write. URL values never enter errors or logs.
-func (w *WS) SetMediaInputURLIfOwned(cameraID, inputUUID string, sent []string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string, before func()) (owned, alreadyDone bool, err error) {
+// false. before is called just before the write; when it returns an error nothing is written and the call
+// returns owned true and an ErrAuxNotSent error (see SetMediaInputURLByOldMatch). URL values never enter errors or logs.
+func (w *WS) SetMediaInputURLIfOwned(cameraID, inputUUID string, sent []string, paths []scenemap.CameraPath, rtspPort int, cred scenemap.Credentials, newURL string, before func() error) (owned, alreadyDone bool, err error) {
 	st, err := w.aux.GetInputSettings(inputUUID)
 	if err != nil {
 		return false, false, err
@@ -213,12 +224,23 @@ func (w *WS) SetMediaInputURLIfOwned(cameraID, inputUUID string, sent []string, 
 		return false, false, nil
 	}
 	if before != nil {
-		before()
+		if e := before(); e != nil {
+			return true, false, abortedBeforeWrite(e)
+		}
 	}
 	if _, err = w.aux.SetInputSettings(inputUUID, map[string]any{"input": newURL}, true); err != nil {
 		return true, false, err
 	}
 	return true, false, nil
+}
+
+// abortedBeforeWrite は、書き込みの前の確認（before）が中止したときの誤り。送る前の失敗（ErrAuxNotSent）で、
+// 呼び出し側の誤りも含む。
+func abortedBeforeWrite(cause error) error {
+	if errors.Is(cause, ErrAuxNotSent) {
+		return cause
+	}
+	return fmt.Errorf("%w: %w", ErrAuxNotSent, cause)
 }
 
 // ConnectedMap returns the last map only while the main connection is open.

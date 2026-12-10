@@ -32,7 +32,7 @@ func TestOBSInputURLRewriteRetriesAfterPartialSuccess(t *testing.T) {
 		"foreign": "rtsp://reader:readpass1@h:8554/next/cam1",
 	}}, failUUID: "b"}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if f.inputs["a"] != target || f.inputs["b"] == target || f.inputs["foreign"] == target {
 		t.Fatalf("inputs = %v", f.inputs)
 	}
@@ -41,7 +41,7 @@ func TestOBSInputURLRewriteRetriesAfterPartialSuccess(t *testing.T) {
 	}
 	f.failUUID = ""
 	f.calls = nil
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if len(f.calls) != 1 || f.calls[0][0] != "b" || f.inputs["b"] != target || f.inputs["foreign"] == target {
 		t.Fatalf("retry calls = %v inputs = %v", f.calls, f.inputs)
 	}
@@ -55,7 +55,7 @@ type failOnceWriter struct {
 	failUUID string
 }
 
-func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	var written []string
 	local := false
 	uuids := make([]string, 0, len(f.inputs))
@@ -69,7 +69,9 @@ func (f *failOnceWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.
 				return written, os.ErrDeadlineExceeded
 			}
 			if before != nil {
-				before(uuid)
+				if err := before(uuid); err != nil {
+					return written, err
+				}
 			}
 			f.calls = append(f.calls, [2]string{uuid, newURL})
 			f.inputs[uuid] = newURL
@@ -92,7 +94,7 @@ func TestOBSInputMarkerGenerationProtectsNewMarker(t *testing.T) {
 		b.ApplySaved(next, third, settings.ChangeSummary{}, true) // 処理の途中の新しい保存
 		a.mu.Unlock()
 	}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
 	if len(a.obsInputURLs) != 1 || !a.updateOBSInput || a.obsInputWarning.Load().Code != "app.obs_url_pending" {
 		t.Fatalf("the new marker was cleared: %v %v", a.obsInputURLs, a.obsInputWarning.Load())
 	}
@@ -107,7 +109,7 @@ type hookWriter struct {
 	hook func()
 }
 
-func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *hookWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	if f.hook != nil {
 		h := f.hook
 		f.hook = nil
@@ -127,7 +129,7 @@ func TestOBSInputMarkerKeepsFirstUnrewrittenConditionAcrossSaves(t *testing.T) {
 		t.Fatalf("marker: %v %v", a.obsInputOld, a.obsInputURLs)
 	}
 	f := &fakeOldMatchWriter{inputs: map[string]string{"in": "rtsp://reader:readpass1@h:8554/a/cam1", "other": "rtsp://reader:readpass1@h:8554/b/cam1"}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
 	if len(f.calls) != 1 || f.calls[0][0] != "in" || f.inputs["other"] != "rtsp://reader:readpass1@h:8554/b/cam1" {
 		t.Fatalf("calls = %v", f.calls)
 	}
@@ -198,7 +200,7 @@ func TestOBSInputRewrittenInputFollowsNextSave(t *testing.T) {
 		"x": "rtsp://reader:readpass1@h:8554/a/cam1", "y": "rtsp://reader:readpass1@h:8554/a/cam1",
 	}}, failUUID: "y"}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "y": {}}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m}) // x は B、y は失敗
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m}) // x は B、y は失敗
 	bURL := a.obsInputURLs["cam1"]
 	if f.inputs["x"] != bURL || f.inputs["y"] == bURL || len(a.obsInputURLs) != 1 {
 		t.Fatalf("inputs=%v", f.inputs)
@@ -209,7 +211,7 @@ func TestOBSInputRewrittenInputFollowsNextSave(t *testing.T) {
 		t.Fatalf("marker: %v", a.obsInputOld)
 	}
 	f.failUUID = ""
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if f.inputs["x"] != cURL || f.inputs["y"] != cURL || len(a.obsInputURLs) != 0 {
 		t.Fatalf("x must follow C: %v", f.inputs)
 	}
@@ -228,12 +230,12 @@ func TestOBSInputSuccessDuringNextSaveJoinsNewMarker(t *testing.T) {
 		a.mu.Unlock()
 	}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if len(a.obsInputURLs) != 1 || len(a.obsInputUUIDs["cam1"]) != 1 || a.obsInputUUIDs["cam1"][0] != "x" {
 		t.Fatalf("x must be in the new marker: %v %v", a.obsInputURLs, a.obsInputUUIDs)
 	}
 	cURL := a.obsInputURLs["cam1"]
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if f.inputs["x"] != cURL || len(a.obsInputURLs) != 0 {
 		t.Fatalf("x = %v", f.inputs["x"])
 	}
@@ -244,7 +246,7 @@ type afterWriter struct {
 	after func()
 }
 
-func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string)) ([]string, error) {
+func (f *afterWriter) SetMediaInputURLByOldMatch(id string, paths []scenemap.CameraPath, port int, cred scenemap.Credentials, newURL string, before func(string) error) ([]string, error) {
 	w, err := f.fakeOldMatchWriter.SetMediaInputURLByOldMatch(id, paths, port, cred, newURL, before)
 	if f.after != nil {
 		h := f.after
@@ -265,16 +267,16 @@ func TestOBSInputFixedByHandIsNotAFailure(t *testing.T) {
 		"x": "rtsp://reader:readpass1@h:8554/a/cam1", "y": "rtsp://reader:readpass1@h:8554/a/cam1",
 	}}, failUUID: "y"}
 	m := &scenemap.Map{Inputs: map[string]scenemap.Input{"x": {}, "y": {}}}
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	f.inputs["y"] = "rtsp://reader:readpass1@h:8554/b/cam1" // 手で直した
 	f.failUUID = ""
-	a.updateOBSInputs(f, switcher.OBSConnected{Map: m})
+	a.updateOBSInputsLegacy(f, switcher.OBSConnected{Map: m})
 	if len(a.obsInputURLs) != 0 || a.obsInputWarning.Load().Code != "" {
 		t.Fatalf("warning=%v", a.obsInputWarning.Load())
 	}
 	// 集まりも空で条件に合う入力も無い
 	be.ApplySaved(b0, markerConfig("c"), settings.ChangeSummary{}, true)
-	a.updateOBSInputs(&fakeOldMatchWriter{inputs: map[string]string{}}, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
+	a.updateOBSInputsLegacy(&fakeOldMatchWriter{inputs: map[string]string{}}, switcher.OBSConnected{Map: &scenemap.Map{Inputs: map[string]scenemap.Input{}}})
 	if a.obsInputWarning.Load().Code != "app.obs_url_missing" {
 		t.Fatalf("warning=%v", a.obsInputWarning.Load())
 	}

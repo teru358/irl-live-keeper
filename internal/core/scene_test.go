@@ -42,9 +42,15 @@ func TestHumanSceneSelectionRemains(t *testing.T) {
 
 // 補助の要求は応答を返し、イベントを中核へ送る経路とは分離する。
 func (f *fakeOBS) Scenes() ([]obs.Scene, error) {
+	if f.onScenes != nil {
+		f.onScenes()
+	}
 	return []obs.Scene{{UUID: talk, Name: talk}, {UUID: standby, Name: standby}}, nil
 }
 func (f *fakeOBS) SelectScene(uuid string) error {
+	f.mu.Lock()
+	f.selected = append(f.selected, uuid)
+	f.mu.Unlock()
 	if f.onSelect != nil {
 		return f.onSelect(uuid)
 	}

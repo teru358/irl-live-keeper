@@ -37,7 +37,7 @@ func TestSetMediaInputURLIfOwned(t *testing.T) {
 		{"file", nil, false, false},
 	} {
 		called := false
-		owned, done, err := h.w.SetMediaInputURLIfOwned("cam1", tt.uuid, tt.sent, paths, 8554, cred, newURL, func() { called = true })
+		owned, done, err := h.w.SetMediaInputURLIfOwned("cam1", tt.uuid, tt.sent, paths, 8554, cred, newURL, func() error { called = true; return nil })
 		if err != nil || owned != tt.owned || done != tt.done || called != (tt.owned && !tt.done) {
 			t.Fatalf("%s: owned=%v done=%v called=%v err=%v", tt.uuid, owned, done, called, err)
 		}

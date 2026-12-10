@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/obs"
+	"github.com/teru358/irl-live-keeper/internal/switcher"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -38,6 +40,39 @@ func TestSceneAPI(t *testing.T) {
 			apiHandler(b, nil).ServeHTTP(w, r)
 			if w.Code != tc.want {
 				t.Fatal(w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+// SI-6: シーンの選択を門が断ったとき（閉じている、停止中）は、503 の「未接続」ではなく 409 で返す。
+// 門が閉じているのは SI-7 の入口の断りと同じ形（code collection.locked）。停止中は Command の受け付けない理由と同じ
+// 形（code api.invalid、reason api.reason_stopping）。ラップされていても同じ。
+func TestSceneAPIRefusedByGate(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		err        error
+		wantCode   string
+		wantReason string
+	}{
+		{"門が閉じている", switcher.ErrInvalidState{Reason: switcher.ReasonCollectionLocked}, "collection.locked", ""},
+		{"ラップされた閉門", fmt.Errorf("選択: %w", switcher.ErrInvalidState{Reason: switcher.ReasonCollectionLocked}), "collection.locked", ""},
+		{"停止中", switcher.ErrInvalidState{Reason: switcher.ReasonStopping}, "api.invalid", "api.reason_stopping"},
+		{"ラップされた停止中", fmt.Errorf("選択: %w", switcher.ErrInvalidState{Reason: switcher.ReasonStopping}), "api.invalid", "api.reason_stopping"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &sceneBackend{sceneErr: tc.err}
+			r := httptest.NewRequest("POST", "/api/obs/scene", strings.NewReader(`{"scene_uuid":"u"}`))
+			r.Header.Set(headerName, "1")
+			w := httptest.NewRecorder()
+			apiHandler(b, nil).ServeHTTP(w, r)
+			if w.Code != 409 || errorCode(t, w) != tc.wantCode {
+				t.Fatalf("%d %s", w.Code, w.Body.String())
+			}
+			var body map[string]string
+			_ = json.Unmarshal(w.Body.Bytes(), &body)
+			if body["reason"] != tc.wantReason {
+				t.Fatalf("reason = %q, want %q (%s)", body["reason"], tc.wantReason, w.Body.String())
 			}
 		})
 	}

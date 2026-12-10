@@ -81,6 +81,8 @@ type fakeOBS struct {
 
 	onScene    func(name string) error
 	onSelect   func(uuid string) error // 補助の接続のシーンの切り替え（nil なら成功）
+	onScenes   func()                  // 補助の接続のシーン一覧の取得の最初に呼ぶ（nil なら何もしない）
+	selected   []string                // SelectScene に渡った UUID（呼ばれた順。calls とは別）
 	onRestart  func(input string) error
 	onStart    func() error
 	onStop     func() error
@@ -127,6 +129,13 @@ func (f *fakeOBS) record(c string) func() {
 	f.mu.Unlock()
 	f.entered <- c
 	return func() { f.inflight.Add(-1) }
+}
+
+// Selected は補助の接続のシーンの切り替えに渡った UUID（呼ばれた順）。
+func (f *fakeOBS) Selected() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.selected...)
 }
 
 func (f *fakeOBS) Calls() []string {

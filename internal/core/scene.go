@@ -52,7 +52,9 @@ func (c *Core) Scenes() ([]obs.Scene, error) {
 var sceneIntentID atomic.Uint64
 var errSceneAlreadyCurrent = errors.New("今のシーン")
 
-// SelectScene は意図を先に中核へ登録し、補助接続の要求は呼び出し側で待つ。
+// SelectScene は管理ページのシーン選択。一覧の読み取りは呼び出し側で行い（門の例外）、そのあとの
+// 最終判定（停止・接続・表示状態）と意図の登録と補助接続への引き渡しは中核ループの1つの入力で行う。
+// ループは OBS の応答を待たず、許した要求は専用の goroutine が補助接続へ送る。呼び出し側はその結果を待つ。
 func (c *Core) SelectScene(ctx context.Context, uuid string) error {
 	a, ok := c.obs.(sceneAccess)
 	if !ok || !c.Snapshot().OBS.Connected {
@@ -73,25 +75,7 @@ func (c *Core) SelectScene(ctx context.Context, uuid string) error {
 	}
 
 	intent := switcher.HumanSceneSelected{ID: sceneIntentID.Add(1), SceneUUID: uuid}
-	if err := c.sendSceneIntent(ctx, intent); err != nil {
-		if errors.Is(err, errSceneAlreadyCurrent) {
-			return nil
-		}
-		return err
-	}
-	err = a.SelectScene(uuid)
-	// 送る前の失敗（ErrAuxNotSent）は、ErrAuxUncertain も持っていても適用されていないので取り消す。
-	// 送ったあとの不確か（ErrAuxUncertain だけ）は、適用されたかもしれないので意図を残す。
-	if err != nil && (errors.Is(err, obs.ErrAuxNotSent) || (!errors.Is(err, obs.ErrAuxUncertain) && (errors.Is(err, obs.ErrAuxRejected) || errors.Is(err, obs.ErrAuxUnavailable)))) {
-		intent.Cancel = true
-		// 登録済みの意図の後始末は、呼び出し元の期限に左右されない。
-		_ = c.sendSceneIntent(context.Background(), intent)
-	}
-	return err
-}
-
-func (c *Core) sendSceneIntent(ctx context.Context, intent switcher.HumanSceneSelected) error {
-	req := cmdReq{intent: &intent, reply: make(chan error, 1)}
+	req := cmdReq{intent: &intent, sel: a, reply: make(chan error, 1)}
 	select {
 	case c.cmds <- req:
 	case <-c.stopped:
@@ -99,25 +83,82 @@ func (c *Core) sendSceneIntent(ctx context.Context, intent switcher.HumanSceneSe
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	// 受理された入力の結果まで確認してから OBS に送る。
 	select {
 	case err := <-req.reply:
 		return err
 	case <-c.stopped:
 		return ErrStopped
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
-func (c *Core) selectScene(intent switcher.HumanSceneSelected) error {
-	if !intent.Cancel && !c.m.Snapshot().Connected {
-		return obs.ErrAuxUnavailable
+// selectScene は中核ループが人のシーン選択の要求を受けたときの処理。
+// Cancel は接続・表示状態の検査を通さず Machine へ渡す（送信はしない）。通常の要求は、停止・接続・表示状態を
+// 見直し、断るなら意図を登録せずに結果を返す。許すなら意図を登録し、同じシーンなら送らず、
+// それ以外は直ちに専用の goroutine へ渡す（登録と引き渡しの間に別の入力を挟まない）。
+func (c *Core) selectScene(req cmdReq) {
+	intent := *req.intent
+	if intent.Cancel {
+		intent.At = c.now()
+		c.handle(intent)
+		req.reply <- nil
+		return
+	}
+	if err := c.outerSelectGate(); err != nil {
+		req.reply <- err
+		return
 	}
 	intent.At = c.now()
 	intent.Deadline = intent.At.Add(7 * time.Second) // 補助接続の2秒 + 余裕5秒
-	same := !intent.Cancel && c.m.Snapshot().Scene == intent.SceneUUID
-	err := c.handle(intent)
-	if err == nil && same {
-		return errSceneAlreadyCurrent
+	same := c.m.Snapshot().Scene == intent.SceneUUID
+	if err := c.handle(intent); err != nil {
+		req.reply <- err
+		return
 	}
-	return err
+	if same {
+		req.reply <- nil // 同じシーン。意図の処理は済ませ、OBS へは送らない
+		return
+	}
+	go c.sendSelect(req.sel, intent, req.reply)
+}
+
+// outerSelectGate は、シーン選択を受けてよいかの最終判定（中核ループの中で）。
+func (c *Core) outerSelectGate() error {
+	switch {
+	case c.stop.started:
+		return switcher.ErrInvalidState{Reason: switcher.ReasonStopping}
+	case !c.connected:
+		return obs.ErrAuxUnavailable
+	case !outerOpen(c.collectionView().State):
+		return switcher.ErrInvalidState{Reason: switcher.ReasonCollectionLocked}
+	}
+	return nil
+}
+
+// sendSelect は引き渡された要求を補助接続へ送り、結果を返す（専用の goroutine。ループは待たない）。
+func (c *Core) sendSelect(a sceneAccess, intent switcher.HumanSceneSelected, reply chan<- error) {
+	err := a.SelectScene(intent.SceneUUID)
+	// 送る前の失敗（ErrAuxNotSent）は、ErrAuxUncertain も持っていても適用されていないので取り消す。
+	// 送ったあとの不確か（ErrAuxUncertain だけ）は、適用されたかもしれないので意図を残す。
+	if err != nil && (errors.Is(err, obs.ErrAuxNotSent) || (!errors.Is(err, obs.ErrAuxUncertain) && (errors.Is(err, obs.ErrAuxRejected) || errors.Is(err, obs.ErrAuxUnavailable)))) {
+		intent.Cancel = true
+		// 登録済みの意図の後始末は、呼び出し元の期限に左右されない。閉門・切断・停止のときも Machine が受理する。
+		c.cancelIntent(intent)
+	}
+	reply <- err // 容量1。呼び出し元が去っていても止まらない
+}
+
+// cancelIntent は取り消しを中核ループへ渡し、受理を待つ。ループが止まれば諦める。
+func (c *Core) cancelIntent(intent switcher.HumanSceneSelected) {
+	req := cmdReq{intent: &intent, reply: make(chan error, 1)}
+	select {
+	case c.cmds <- req:
+	case <-c.stopped:
+		return
+	}
+	select {
+	case <-req.reply:
+	case <-c.stopped:
+	}
 }

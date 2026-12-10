@@ -111,6 +111,8 @@ func (c *Core) currentSettings(auto bool, start *string) *Settings {
 	return s
 }
 func (c *Core) applySettings(v SettingsChange) {
+	// 外の道の遷移の比べ元は、対象を更新する前の表示状態（更新後だけを見ると、開門を見逃す）
+	prevState := c.outerState
 	previous := c.Settings()
 	scenes := previous.Scenes
 	if v.Scenes != nil {
@@ -147,6 +149,7 @@ func (c *Core) applySettings(v SettingsChange) {
 		}
 		c.handle(switcher.ScenesConfigured{At: c.now(), Standby: scenes.Standby, SceneFallbacks: slices.Clone(scenes.SceneFallbacks), Cameras: cfgs, AutoEnabled: scenes.AutoEnabled, StartScene: scenes.StartScene, StudioModeHide: scenes.StudioModeHide, CollectionGate: view.Gate})
 	}
+	c.outerTransition(prevState, false)
 	c.settings.Store(c.currentSettings(scenes.AutoEnabled, scenes.StartScene))
 	if c.m.Snapshot().Streaming {
 		c.publishEvent(SettingsAppliedEvent{At: c.now(), Settings: c.Settings()})
