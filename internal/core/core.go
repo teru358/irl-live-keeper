@@ -84,6 +84,8 @@ type Deps struct {
 
 	// observe は試験用（Core.observe と同じ）。New の最初の入力から見るために、Deps から渡せる。
 	observe func(any)
+	// observeBatches は試験用。中核ループの Machine.Handle が返したバッチ（空も）を、入力ごとに渡す。
+	observeBatches func(ev switcher.Event, bs []switcher.Batch)
 }
 
 // MediaWatcher はメディアソースの見張り（obs.MediaWatch）。Core は止まらないように、自分の別の
@@ -179,6 +181,8 @@ type Core struct {
 
 	// observe はテスト用。中核ループが処理した Event と承認（approval）ごとに、中核ループの goroutine で呼ぶ。
 	observe func(any)
+	// observeBatches はテスト用。Machine.Handle が返したバッチを入力ごとに渡す（中核ループの goroutine で呼ぶ）。
+	observeBatches func(ev switcher.Event, bs []switcher.Batch)
 }
 
 // approveReq は実行役からの承認要求。reply は容量1。
@@ -230,7 +234,7 @@ func New(d Deps) *Core {
 		settingsCh: make(chan settingsReq),
 		unknown:    map[itemKey]bool{},
 
-		collectionSetting: d.SceneCollection, gateSent: switcher.GateOpen, observe: d.observe,
+		collectionSetting: d.SceneCollection, gateSent: switcher.GateOpen, observe: d.observe, observeBatches: d.observeBatches,
 
 		studioHide: d.StudioModeHide, stopTimeout: d.StopTimeout, loadMessage: d.HiddenLoadMessage,
 		itemSeq: map[uint64]uint64{}, itemLogs: map[int]*itemLog{}, sourceNames: map[string][]string{},
@@ -481,6 +485,9 @@ func (c *Core) handle(ev switcher.Event) error {
 	}
 	bs, cmdErr := c.m.Handle(ev)
 	c.noteGate(ev)
+	if c.observeBatches != nil {
+		c.observeBatches(ev, bs)
+	}
 	for i := range bs {
 		c.enqueue(&bs[i])
 	}

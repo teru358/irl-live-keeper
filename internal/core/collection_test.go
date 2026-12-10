@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/teru358/irl-live-keeper/internal/i18n"
@@ -881,4 +882,122 @@ func TestCCSQ20InitialGate(t *testing.T) {
 	if h.core.gateSent != switcher.GateClosed {
 		t.Errorf("none で控えが変わった: %v", h.core.gateSent)
 	}
+}
+
+// ---- CC-SQ03 の補強: 門が閉じる入力は、Machine.Handle が空のバッチを返す ----
+
+// batchLog は、Machine.Handle が返したバッチの数を、門を運ぶ3つの入力（C / M / S）ごとに記録する。
+// 実行役の承認・完了を待つ観測は、列で待っているバッチを見逃すため、Handle の戻り値を直接見る。
+type batchLog struct {
+	mu   sync.Mutex
+	recs []batchRec
+}
+
+type batchRec struct {
+	kind string // 「C:closed」「M:open」「S:closed」の形
+	n    int
+}
+
+func (b *batchLog) add(ev switcher.Event, bs []switcher.Batch) {
+	kind := ""
+	switch e := ev.(type) {
+	case switcher.OBSConnected:
+		kind = "C:" + e.CollectionGate.String()
+	case switcher.SceneMapChanged:
+		kind = "M:" + e.CollectionGate.String()
+	case switcher.ScenesConfigured:
+		kind = "S:" + e.CollectionGate.String()
+	default:
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.recs = append(b.recs, batchRec{kind, len(bs)})
+}
+
+// take は記録を返して空にする（呼ぶ前に settle で処理の終わりを待つこと）。
+func (b *batchLog) take() []batchRec {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.recs
+	b.recs = nil
+	return out
+}
+
+func withBatchLog(b *batchLog) option {
+	return func(_ *switcher.Config, d *Deps) { d.observeBatches = b.add }
+}
+
+func wantBatches(t *testing.T, what string, got []batchRec, want ...batchRec) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: Handle が返したバッチ = %v, want %v", what, got, want)
+	}
+}
+
+// 受信が止まった（DOWN）まま、配信中の Camera へつなぐ。門が開いていれば待機への切替バッチが出る状況。
+func (h *harness) downThenConnect(name string) {
+	h.t.Helper()
+	h.samplesN(5, goodKbps)
+	h.waitSnap("OK", linkIs("OK"))
+	h.samplesN(5, 0)
+	h.waitSnap("DOWN", linkIs("DOWN"))
+	h.settle()
+	h.obsEvent(switcher.OBSConnected{At: h.clk.Now(), Streaming: true, Scene: camera, SceneUUID: camera, Map: mapIn(name)})
+	h.settle()
+}
+
+func TestCCSQ03NoBatchWhileClosed(t *testing.T) {
+	// 初回の接続: 不一致は空。同じ状況で一致なら、バッチが出る（観測が効いている確かめ）
+	t.Run("OBSConnected", func(t *testing.T) {
+		var bl batchLog
+		h := newHarness(t, withBatchLog(&bl))
+		bl.take() // New の最初の ScenesConfigured は除く
+		h.start()
+		h.downThenConnect(otherCollection)
+		wantBatches(t, "不一致の初回接続", bl.take(), batchRec{"C:closed", 0})
+
+		var ctl batchLog
+		h2 := newHarness(t, withBatchLog(&ctl))
+		ctl.take()
+		h2.start()
+		h2.downThenConnect(testCollection)
+		if got := ctl.take(); len(got) != 1 || got[0].kind != "C:open" || got[0].n == 0 {
+			t.Errorf("対照（一致）でバッチが出ない: %v", got)
+		}
+	})
+	// 30秒の読み直しで不一致になる地図: 空。同じ状況で一致に戻る地図なら、バッチが出る
+	t.Run("SceneMapChanged", func(t *testing.T) {
+		var bl batchLog
+		h := newHarness(t, withBatchLog(&bl))
+		bl.take() // New の最初の ScenesConfigured は除く
+		h.start()
+		h.downThenConnect(otherCollection)
+		bl.take()
+		h.mapIn("other2")
+		h.settle()
+		wantBatches(t, "不一致の読み直し", bl.take(), batchRec{"M:closed", 0})
+		h.mapIn(testCollection)
+		h.settle()
+		if got := bl.take(); len(got) != 1 || got[0].kind != "M:open" || got[0].n == 0 {
+			t.Errorf("対照（一致に戻る）でバッチが出ない: %v", got)
+		}
+	})
+	// 保存で対象を変えて閉じる ScenesConfigured: 空。シーン設定も同時に変える
+	t.Run("ScenesConfigured", func(t *testing.T) {
+		var bl batchLog
+		h := newHarness(t, withBatchLog(&bl))
+		bl.take() // New の最初の ScenesConfigured は除く
+		h.start()
+		h.settle()
+		h.autoStandby(camera) // 受信 DOWN、自動の待機
+		h.settle()
+		bl.take()
+		scenes := h.core.Settings().Scenes
+		scenes.Standby = camera2
+		target := otherCollection
+		h.save(SettingsChange{Scenes: &scenes, SceneCollection: &target})
+		h.settle()
+		wantBatches(t, "対象を変えて閉じる保存", bl.take(), batchRec{"S:closed", 0})
+	})
 }
