@@ -184,6 +184,7 @@
     "console.config_invalid": "Invalid configuration:\n  - {details}",
     "console.config_line": "{field}: {message}",
     "console.rollback": "Restore with irl-live-keeper --cli restore-backup (also accepts --dir).",
+    "console.scene_ids_remove": "Could not delete the scene record (state/scene-ids.json): {error}. Delete it by hand.",
     "service.usage": "Specify service install or service uninstall.",
     "service.linux_only": "service is available on Linux only.",
     "service.need_value": "{flag} needs a value.",

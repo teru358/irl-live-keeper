@@ -116,9 +116,13 @@ func (a *App) RestoreBackup() error {
 	path := filepath.Join(a.opts.BaseDir, configName)
 	backupRaw, _ := os.ReadFile(settings.BackupPath(path))
 	backupConfig, _ := config.Parse(backupRaw)
-	cfg, regenerated, err := settings.RestoreBackup(path)
+	cfg, regenerated, scenesWarn, err := settings.RestoreBackup(path)
 	if err != nil {
 		return err
+	}
+	if scenesWarn != nil {
+		// 戻すことは成功。シーンの記録を消せなかったことは、ログに残す。
+		a.windowLogMessageLocked("restore: scene record not removed", "error", scenesWarn.Error())
 	}
 	a.rememberSecrets(cfg.Secrets()...)
 	// 元に戻したら、前の保存の書き換えの印（書き換え先と保存の前の条件）は消す。世代の作成に失敗した保存の
@@ -161,6 +165,11 @@ func (a *App) RestoreBackup() error {
 func (a *App) windowLogMessage(message string, args ...any) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.windowLogMessageLocked(message, args...)
+}
+
+// windowLogMessageLocked は a.mu を持っている呼び出し元から使う windowLogMessage。
+func (a *App) windowLogMessageLocked(message string, args ...any) {
 	if a.current != nil {
 		a.current.logger.Slog().Info(message, args...)
 	} else if a.deps.openLogger != nil {

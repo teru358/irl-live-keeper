@@ -540,13 +540,7 @@ func (c *Config) validate(old *Config) error {
 
 	// シーン名
 	// obs.standby_scene は空を許す（選んでいない。OBS に待機シーンがないときと同じに扱う。core の spec v2.19）
-	if c.OnStreamStart.Enabled {
-		if c.OnStreamStart.Scene == "" {
-			add("on_stream_start.scene", i18n.New("config.validation_13"))
-		} else if c.OnStreamStart.Scene == c.OBS.StandbyScene {
-			add("on_stream_start.scene", i18n.New("config.validation_14"))
-		}
-	}
+	validateStartScene(c.OBS.StandbyScene, c.OnStreamStart.Enabled, c.OnStreamStart.Scene, add)
 
 	if n := utf8.RuneCountInString(c.OBS.SceneCollection); n > maxSceneCollectionLen {
 		add("obs.scene_collection", i18n.New("config.validation_38", "a", fmt.Sprintf("%d", maxSceneCollectionLen), "b", fmt.Sprintf("%d", n)))

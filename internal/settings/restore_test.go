@@ -32,7 +32,7 @@ func TestRestoreBackupCredentials(t *testing.T) {
 			if err = os.WriteFile(path, raw, 0600); err != nil {
 				t.Fatal(err)
 			}
-			next, reset, err := RestoreBackup(path)
+			next, reset, _, err := RestoreBackup(path)
 			if err != nil {
 				t.Fatal(err)
 			}

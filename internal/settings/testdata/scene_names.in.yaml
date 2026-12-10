@@ -1,0 +1,28 @@
+admin:
+  password: abcdefgh
+stream:
+  read_pass: abcdefgh
+cameras:
+  - id: cam1
+    publish_pass: publishpass
+    name: メイン
+    on_bad: standby
+
+# OBS の設定
+obs:
+  host: 127.0.0.1   # 本体と同じ PC
+  standby_scene: "⚠回線待機中"  # 待機
+  scene_fallbacks:
+    # ゲームの逃がし先
+    - scene: G1
+      fallback: "⚠回線待機中"   # 共通の待機と同じ名前
+    - scene: G2
+      fallback: G3   # 入れ替えのとき別の行に引きずられない
+
+    - scene: G4
+      fallback: G5
+  port: 4455
+
+on_stream_start:
+  enabled: false  # まだ使わない
+  scene: オープニング
