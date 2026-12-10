@@ -206,6 +206,7 @@ func testMap() *scenemap.Map {
 		return scenemap.Container{Name: name, Items: []scenemap.Item{{ID: 1, SourceUUID: "IRL", SourceKind: scenemap.InputSource, Enabled: true}}}
 	}
 	return &scenemap.Map{
+		Collection: testCollection,
 		Scenes: map[string]scenemap.Container{
 			standby: {Name: standby}, camera: cam(camera), camera2: cam(camera2), talk: {Name: talk}, opening: {Name: opening},
 		},
@@ -284,7 +285,9 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		StandbyScene: standby,
 		Cameras:      []Camera{testCamera(mainCam, "メイン", scenemap.MotionStandby)},
 		AutoEnabled:  true,
-		Samples:      h.samples,
+		// 対象と地図の Collection をそろえる（未指定・不一致を試す試験だけ withCollection で変える）
+		SceneCollection: testCollection,
+		Samples:         h.samples,
 		MediaMTX: func() supervisor.Status {
 			h.mtxMu.Lock()
 			defer h.mtxMu.Unlock()

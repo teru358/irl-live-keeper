@@ -610,6 +610,7 @@ const specStatusJSON = `{
               "scene_cameras": ["cam1"], "scene_health": "DOWN", "studio_mode": false,
               "standby": {"owner": "none", "return_scene": null, "stack": []},
               "auto_enabled": true,
+              "collection_state": "match", "collection": "col", "collection_setting": "col",
               "warnings": []},
   "mediamtx": "running",
   "urls":    [
@@ -652,6 +653,10 @@ func TestSnapshotJSONShape(t *testing.T) {
 	}
 	if obsPart["scene_class"] != "unknown" || obsPart["auto_enabled"] != true || obsPart["connected"] != false {
 		t.Errorf("obs = %#v", obsPart)
+	}
+	// 起動前は未接続（対象あり）。現在名は空、対象は反映済みの値
+	if obsPart["collection_state"] != "offline" || obsPart["collection"] != "" || obsPart["collection_setting"] != testCollection {
+		t.Errorf("collection: %#v", obsPart)
 	}
 	if initial["last_error"] != nil {
 		t.Errorf("last_error = %#v", initial["last_error"])

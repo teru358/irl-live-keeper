@@ -176,6 +176,22 @@ func Build(s app.WindowState, dark bool) Model {
 		}
 		m.Notice = strings.Join(unique, "\n")
 	}
+	// コレクションの文（未指定・不一致・名前不明）は、反映中・失敗の上書きと重なりの除去のあとで、いちばん上に1回だけ置く。
+	// 管理ページの「状態」の文と同じ Msg を窓の言語で直す（スキームつきの名前は safe で伏せる）。
+	if s.Snapshot != nil {
+		for _, warning := range s.Snapshot.OBS.Warnings {
+			if warning.Code != "obs.collection_unset" && warning.Code != "obs.collection_mismatch" && warning.Code != "obs.collection_unknown" {
+				continue
+			}
+			line := safe(i18n.Render(s.Language, warning))
+			if m.Notice == "" {
+				m.Notice = line
+			} else {
+				m.Notice = line + "\n" + m.Notice
+			}
+			break // core は先頭に1件だけ置く
+		}
+	}
 	if s.CredentialReset {
 		m.Notice += "\n" + t("credentials_reset")
 	}

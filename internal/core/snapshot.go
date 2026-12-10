@@ -73,6 +73,12 @@ type OBSStatus struct {
 	Standby     StandbyStatus `json:"standby"`
 	AutoEnabled bool          `json:"auto_enabled"`
 	Warnings    []i18n.Msg    `json:"warnings"` // 空でも [] にする
+	// CollectionState は legacy / unset / offline / match / mismatch のどれか。
+	CollectionState string `json:"collection_state"`
+	// Collection は今の接続で確かめた OBS のコレクションの名前。分からなければ空文字。
+	Collection string `json:"collection"`
+	// CollectionSetting は今反映している対象のコレクション。空は未指定。
+	CollectionSetting string `json:"collection_setting"`
 }
 
 // StandbyStatus は待機の持ち主と戻り先（シーンの名前）。戻り先がなければ ReturnScene は null。
@@ -201,6 +207,10 @@ func (c *Core) publish() {
 	if c.store != nil && c.store.failing.Load() {
 		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("hidden.write"))
 	}
+	// コレクションの状態と注意（SI-5）。シーン名とソースの注意は、門が閉じている間は外す
+	view := c.collectionView()
+	s.OBS.CollectionState, s.OBS.Collection, s.OBS.CollectionSetting = view.State, view.Name, view.Setting
+	s.OBS.Warnings = c.applyCollectionWarnings(s.OBS.Warnings, view)
 	if c.mediamtx != nil {
 		st := c.mediamtx()
 		s.MediaMTX = st.State

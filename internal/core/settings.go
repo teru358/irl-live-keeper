@@ -17,6 +17,9 @@ type SettingsChange struct {
 	Scenes  *SceneSettings
 	Cameras []CameraSettings // nil は変更なし。name/on_bad と実効閾値をまとめて渡す。
 	URLs    []CameraURLs
+	// SceneCollection は対象の OBS のシーンコレクション。nil は変更なし、空への変更は空文字を指すポインタ。
+	// trim も大小の変換もしない。
+	SceneCollection *string
 }
 
 // SceneSettings は名前で指定するシーンの設定。
@@ -40,6 +43,8 @@ type CameraSettings struct {
 type Settings struct {
 	Scenes  SceneSettings
 	Cameras []CameraSettings
+	// SceneCollection は今反映している対象のシーンコレクション（空は未指定）。
+	SceneCollection string
 }
 
 type settingsReq struct {
@@ -84,6 +89,10 @@ func cloneChange(v SettingsChange) SettingsChange {
 	}
 	v.Cameras = slices.Clone(v.Cameras)
 	v.URLs = slices.Clone(v.URLs)
+	if v.SceneCollection != nil {
+		s := *v.SceneCollection
+		v.SceneCollection = &s
+	}
 	return v
 }
 
@@ -95,7 +104,7 @@ func (c *Core) Settings() Settings {
 	return s
 }
 func (c *Core) currentSettings(auto bool, start *string) *Settings {
-	s := &Settings{Scenes: cloneScenes(SceneSettings{Standby: c.standbyName, SceneFallbacks: c.fallbackRows, AutoEnabled: auto, StartScene: start, StudioModeHide: c.studioHide})}
+	s := &Settings{Scenes: cloneScenes(SceneSettings{Standby: c.standbyName, SceneFallbacks: c.fallbackRows, AutoEnabled: auto, StartScene: start, StudioModeHide: c.studioHide}), SceneCollection: c.collectionSetting}
 	for _, cam := range c.cams {
 		s.Cameras = append(s.Cameras, CameraSettings{cam.cfg.ID, cam.cfg.Name, cam.cfg.OnBad, cam.cfg.Thresholds})
 	}
@@ -122,14 +131,21 @@ func (c *Core) applySettings(v SettingsChange) {
 		}
 	}
 	c.standbyName, c.fallbackRows, c.studioHide = scenes.Standby, slices.Clone(scenes.SceneFallbacks), scenes.StudioModeHide
-	if v.Scenes != nil || v.Cameras != nil {
+	if v.SceneCollection != nil {
+		c.collectionSetting = *v.SceneCollection
+	}
+	// 判定結果は1回だけ作り、ScenesConfigured に門と一緒に渡す（表 §2。新しい設定と新しい門を同時に、1入力で1回）。
+	// 送るのは、シーン・カメラの入力があるか、none でない門が控えと違うときだけ（none は変更に数えない）。
+	view := c.collectionView()
+	gateChanges := view.Gate != switcher.GateNone && view.Gate != c.gateSent
+	if v.Scenes != nil || v.Cameras != nil || gateChanges {
 		cfgs := make([]switcher.CameraConfig, 0, len(c.cams))
 		c.anyHide = false
 		for _, cam := range c.cams {
 			cfgs = append(cfgs, switcher.CameraConfig{ID: cam.cfg.ID, OnBad: cam.cfg.OnBad})
 			c.anyHide = c.anyHide || cam.cfg.OnBad == scenemap.MotionHide
 		}
-		c.handle(switcher.ScenesConfigured{At: c.now(), Standby: scenes.Standby, SceneFallbacks: slices.Clone(scenes.SceneFallbacks), Cameras: cfgs, AutoEnabled: scenes.AutoEnabled, StartScene: scenes.StartScene, StudioModeHide: scenes.StudioModeHide})
+		c.handle(switcher.ScenesConfigured{At: c.now(), Standby: scenes.Standby, SceneFallbacks: slices.Clone(scenes.SceneFallbacks), Cameras: cfgs, AutoEnabled: scenes.AutoEnabled, StartScene: scenes.StartScene, StudioModeHide: scenes.StudioModeHide, CollectionGate: view.Gate})
 	}
 	c.settings.Store(c.currentSettings(scenes.AutoEnabled, scenes.StartScene))
 	if c.m.Snapshot().Streaming {

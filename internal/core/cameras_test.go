@@ -208,6 +208,7 @@ func TestExecutorUsesUUIDsAndNames(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	m := &scenemap.Map{
+		Collection: testCollection,
 		Scenes: map[string]scenemap.Container{
 			"u-standby": {Name: standby},
 			"u-camera": {Name: camera, Items: []scenemap.Item{

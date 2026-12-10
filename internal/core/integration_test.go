@@ -89,7 +89,7 @@ func (r *runner) startGen(autoOn bool, studioHide string) {
 	entries, warn := LoadHiddenMessage(r.path)
 	g := &gen{samples: make(chan ingest.SampleSet), ticks: make(chan time.Time), done: make(chan struct{})}
 	deps := Deps{
-		OBS: &genClient{w: w, gen: gnum}, StandbyScene: standby, Cameras: w.deviceCameras(), AutoEnabled: autoOn,
+		OBS: &genClient{w: w, gen: gnum}, StandbyScene: standby, SceneCollection: testCollection, Cameras: w.deviceCameras(), AutoEnabled: autoOn,
 		StudioModeHide: studioHide, HiddenPath: r.path, HiddenRestored: entries, HiddenLoadMessage: warn,
 		HiddenWrite: r.hw.wrap(w.pokeAfterWrite(w.gateWrite(gnum, nil))), HiddenRetry: 5 * time.Millisecond, StopTimeout: 300 * time.Millisecond,
 		Samples: g.samples, Tick: g.ticks, Now: r.clk.Now,
