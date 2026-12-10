@@ -466,18 +466,62 @@ func TestResolve_検証に通らない候補は当てない(t *testing.T) {
 			t.Errorf("理由 = %+v", r.Reasons)
 		}
 	})
-	t.Run("もとから通らない誤りだけなら止めない", func(t *testing.T) {
+	t.Run("もとからある誤りも、全部当てた名前の誤りに入る（差し引かない）", func(t *testing.T) {
 		validateNames = func(string, bool, string, []config.SceneFallback) []config.FieldError {
 			return []config.FieldError{{Field: "x", Reason: "もとから"}}
 		}
-		runResolve(t, rc{
+		r := runResolve(t, rc{
 			names: names("A", ""), m: mp("u1", "B"), entries: []Entry{sb("A", "u1")},
 			wantEntries: []Entry{sb("A", "u1")},
 			wantBind:    map[string]string{"A": "u1"},
 			wantCands:   []Change{cStandby("A", "B", "u1")},
 			wantAfter:   &settings.SceneNames{Standby: "B", Fallbacks: []settings.SceneNameRow{}},
-			wantReq:     true,
+			wantBlocked: true,
+			wantNotes:   []string{"blocked:A>B"},
 		})
+		if r.Reasons[0].Kind != BlockInvalid {
+			t.Errorf("理由 = %+v", r.Reasons)
+		}
+	})
+}
+
+// 実際の config.ValidateSceneNames を使う（差し替えない）。
+func TestResolve_名前だけの検証に通らない候補は当てない_実際の検証(t *testing.T) {
+	t.Run("改名で新しく輪（P→Q2→P）ができる", func(t *testing.T) {
+		// 行1の fallback Q1 と行2の scene Q2 は、同じシーン uQ（記録の名前だけが違う）。Q1→Q2 に改名すると輪ができる。
+		// 同じ UUID なので、名前の重なりでは止まらない。
+		n := names("", "", [2]string{"P", "Q1"}, [2]string{"Q2", "P"})
+		r := runResolve(t, rc{
+			names: n, m: mp("uP", "P", "uQ", "Q2"),
+			entries:     []Entry{fs("P", "uP"), ff("P", "Q1", "uQ"), fs("Q2", "uQ"), ff("Q2", "P", "uP")},
+			wantEntries: []Entry{fs("P", "uP"), ff("P", "Q1", "uQ"), fs("Q2", "uQ"), ff("Q2", "P", "uP")},
+			wantBind:    map[string]string{"P": "uP", "Q2": "uQ", "Q1": "uQ"},
+			wantCands:   []Change{cFallback("P", "P", "Q1", "Q2", "uQ")},
+			wantAfter:   &settings.SceneNames{Fallbacks: []settings.SceneNameRow{{Scene: "P", Fallback: "Q2"}, {Scene: "Q2", Fallback: "P"}}},
+			wantBlocked: true,
+			wantNotes:   []string{"blocked:Q1>Q2"},
+		})
+		if len(r.Reasons) != 1 || r.Reasons[0].Kind != BlockInvalid || len(r.Reasons[0].Errors) == 0 {
+			t.Fatalf("理由 = %+v", r.Reasons)
+		}
+		if f := r.Reasons[0].Errors[0].Field; f != "obs.scene_fallbacks[0].fallback" {
+			t.Errorf("誤りの項目 = %q", f)
+		}
+	})
+	t.Run("有効な開始時のシーンが空なら、独立した待機の改名も当てない", func(t *testing.T) {
+		r := runResolve(t, rc{
+			names: names("A", ""), startOn: true, m: mp("u1", "B"),
+			entries:     []Entry{sb("A", "u1")},
+			wantEntries: []Entry{sb("A", "u1")},
+			wantBind:    map[string]string{"A": "u1"},
+			wantCands:   []Change{cStandby("A", "B", "u1")},
+			wantAfter:   &settings.SceneNames{Standby: "B", Fallbacks: []settings.SceneNameRow{}},
+			wantBlocked: true,
+			wantNotes:   []string{"blocked:A>B"},
+		})
+		if len(r.Reasons) != 1 || r.Reasons[0].Kind != BlockInvalid || r.Reasons[0].Errors[0].Field != "on_stream_start.scene" {
+			t.Errorf("理由 = %+v", r.Reasons)
+		}
 	})
 }
 

@@ -57,7 +57,15 @@ type Entry struct {
 }
 
 // Key はこの記録の鍵。
-func (e Entry) Key() Key { return Key{e.Item, e.Row} }
+func (e Entry) Key() Key { return mkKey(e.Item, e.Row) }
+
+// mkKey は鍵を作る。standby・start の鍵は Item だけなので、Row は空にそろえる。
+func mkKey(item Item, row string) Key {
+	if item == ItemStandby || item == ItemStart {
+		row = ""
+	}
+	return Key{item, row}
+}
 
 // Change は控えの項目ごとの置き換え。改名の候補にも同じ型を使う。
 // Row・RowAfter は書く前と書いたあとの行の鍵（行の scene の名前。待機・開始時のシーンでは空）。
@@ -157,6 +165,7 @@ func normalize(in []Entry) []Entry {
 		if !e.Item.known() || e.UUID == "" || count[e.Key()] > 1 {
 			continue
 		}
+		e.Row = e.Key().Row // standby・start は Row を空にそろえる
 		out = append(out, e)
 	}
 	return out
@@ -166,8 +175,8 @@ func normalize(in []Entry) []Entry {
 func touchedKeys(w Writing) map[Key]bool {
 	touched := map[Key]bool{}
 	for _, c := range w.Changes {
-		touched[Key{c.Item, c.Row}] = true
-		touched[Key{c.Item, c.rowAfter()}] = true
+		touched[mkKey(c.Item, c.Row)] = true
+		touched[mkKey(c.Item, c.rowAfter())] = true
 	}
 	return touched
 }
@@ -184,7 +193,7 @@ func ApplyWriting(entries []Entry, w Writing) []Entry {
 		}
 	}
 	for _, c := range w.Changes {
-		out = append(out, Entry{Item: c.Item, Row: c.rowAfter(), Name: c.To, UUID: c.UUID})
+		out = append(out, Entry{Item: c.Item, Row: mkKey(c.Item, c.rowAfter()).Row, Name: c.To, UUID: c.UUID})
 	}
 	return normalize(out)
 }

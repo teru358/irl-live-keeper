@@ -156,6 +156,16 @@ func TestParse_entries(t *testing.T) {
 		got := parse(`{"item":"standby","name":"A","uuid":"u1"},{"item":"standby","name":"B","uuid":"u2"},{"item":"start","name":"S","uuid":"u3"}`)
 		eqEntries(t, got, []Entry{{ItemStart, "", "S", "u3"}})
 	})
+	t.Run("standby・start の鍵は item だけ: row が違う重複も両方捨てる", func(t *testing.T) {
+		got := parse(`{"item":"standby","name":"A","uuid":"u1"},{"item":"standby","row":"X","name":"A","uuid":"u2"},` +
+			`{"item":"start","row":"Y","name":"S","uuid":"u3"},{"item":"start","name":"S","uuid":"u4"},` +
+			`{"item":"fallback.scene","row":"G","name":"G","uuid":"u5"}`)
+		eqEntries(t, got, []Entry{{ItemFallbackScene, "G", "G", "u5"}})
+	})
+	t.Run("standby の記録の row は空にそろえる", func(t *testing.T) {
+		got := parse(`{"item":"standby","row":"X","name":"A","uuid":"u1"}`)
+		eqEntries(t, got, []Entry{{ItemStandby, "", "A", "u1"}})
+	})
 	t.Run("同じ鍵の記録が重なる 待機先は (item,row) の鍵だけ捨てる", func(t *testing.T) {
 		got := parse(`{"item":"fallback.scene","row":"G","name":"G","uuid":"u1"},` +
 			`{"item":"fallback.scene","row":"G","name":"G","uuid":"u2"},` +

@@ -422,7 +422,8 @@ func checkCandidates(in Input, items []*item, after settings.SceneNames) []Block
 		return candIndex(items, reasons[i].Candidate) < candIndex(items, reasons[j].Candidate)
 	})
 
-	// 名前だけの検証。もとからある誤りは数えず、新しく出た誤りだけで止める。
+	// 名前だけの検証。候補を全部当てた名前の誤り全体で止める（spec 第5.3節の手順 4）。
+	// 通らなかった候補の特定だけは、もとからある誤りを除いて、1つずつ当てて新しく出る誤りで決める。
 	base := map[string]bool{}
 	for _, e := range validate(in.Names, in.StartEnabled) {
 		base[errKey(e)] = true
@@ -436,7 +437,7 @@ func checkCandidates(in Input, items []*item, after settings.SceneNames) []Block
 		}
 		return out
 	}
-	if errs := fresh(after); len(errs) > 0 {
+	if errs := validate(after, in.StartEnabled); len(errs) > 0 {
 		// 1つだけ当てて新しい誤りが出る候補を、通らなかった候補とする。どれも単独では出なければ（組み合わせで
 		// 出る）全部を挙げる。重なりで挙げた候補は、重ねて挙げない。
 		var blamed []*item
