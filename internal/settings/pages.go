@@ -63,6 +63,7 @@ var fieldLocations = map[string]FieldLocation{
 	"obs.host":                       {"settings", "obs"},
 	"obs.port":                       {"settings", "obs"},
 	"obs.password":                   {"settings", "obs"},
+	"obs.scene_collection":           {"settings", "obs"},
 	"obs.standby_scene":              {"switching", "switching"},
 	"obs.scene_fallbacks[].scene":    {"switching", "switching"},
 	"obs.scene_fallbacks[].fallback": {"switching", "switching"},
@@ -89,13 +90,33 @@ func ConfigFieldLocations() map[string]FieldLocation {
 	return out
 }
 
+// hashExtras は、ほかのページの項目で、そのページの hash にも入れるもの。fieldLocations は1つのページしか持てない。
+// 別のタブで対象のシーンコレクションを変えたあと、前の対象で作った古い下書きの保存を hash_conflict で止める（spec 第4.5節）。
+// 下書きの項目（PageOwnsValues）にはならない。
+var hashExtras = map[string][]string{
+	"cameras":   {"obs.scene_collection"},
+	"switching": {"obs.scene_collection"},
+}
+
+func hashesPath(page, path string) bool {
+	if fieldLocations[path].Page == page {
+		return true
+	}
+	for _, p := range hashExtras[page] {
+		if p == path {
+			return true
+		}
+	}
+	return false
+}
+
 // PageHash hashes typed, defaulted Config values. YAML spelling and comments do
 // not participate. Camera membership and values are ordered by immutable ID.
 func PageHash(cfg *config.Config, page string) string {
 	paths := ConfigFieldPaths()
 	rows := make([]any, 0)
 	for _, p := range paths {
-		if fieldLocations[p].Page == page {
+		if hashesPath(page, p) {
 			rows = append(rows, []any{p, pageValue(reflect.ValueOf(cfg), strings.Split(p, "."))})
 		}
 	}

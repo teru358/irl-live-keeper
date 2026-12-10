@@ -144,6 +144,11 @@ func TestValidate(t *testing.T) {
 		{"admin.password 空 通る", func(c *Config) { c.Admin.Password = "" }, ""},
 		{"admin.password 短い", func(c *Config) { c.Admin.Password = "short" }, "admin.password"},
 		{"obs.password 空 通る", func(c *Config) { c.OBS.Password = "" }, ""},
+		{"scene_collection 空 通る", func(c *Config) { c.OBS.SceneCollection = "" }, ""},
+		{"scene_collection ふつうの名前 通る", func(c *Config) { c.OBS.SceneCollection = "IRL 配信" }, ""},
+		{"scene_collection 前後の空白は断らない", func(c *Config) { c.OBS.SceneCollection = "  IRL  " }, ""},
+		{"scene_collection 256 文字ちょうど 通る", func(c *Config) { c.OBS.SceneCollection = strings.Repeat("あ", 256) }, ""},
+		{"scene_collection 257 文字 落ちる", func(c *Config) { c.OBS.SceneCollection = strings.Repeat("あ", 257) }, "obs.scene_collection"},
 
 		{"log.dir 空 落ちる", func(c *Config) { c.Log.Dir = "" }, "log.dir"},
 		{"log.dir 指定 通る", func(c *Config) { c.Log.Dir = "logs/irl" }, ""},
@@ -300,6 +305,7 @@ func TestGenerateとLoad(t *testing.T) {
 		"publish_srt_port: 0",
 		"scene_fallbacks: []",
 		"standby_scene: \"\"",
+		"scene_collection: \"\"",
 		"on_stream_start:\n  enabled: false\n  scene: \"\"",
 	} {
 		if !strings.Contains(string(raw), want) {
@@ -601,3 +607,33 @@ func TestAverageSecは書かなければ3で上書きできる(t *testing.T) {
 		t.Fatalf("average_sec = %d", c.Switch.AverageSec)
 	}
 }
+
+// 前後の空白は削らずに残す（OBS の名前と完全一致で比べるため。spec 第3節）。
+func TestSceneCollectionKeepsSpaces(t *testing.T) {
+	cfg, err := Parse([]byte(validYAMLForSceneCollection + "obs:\n  scene_collection: \"  IRL  \"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.OBS.SceneCollection; got != "  IRL  " {
+		t.Fatalf("空白が削られた: %q", got)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 項目のない古い設定は、空（未指定）として読める。
+func TestSceneCollectionAbsentReadsAsEmpty(t *testing.T) {
+	cfg, err := Parse([]byte(validYAMLForSceneCollection + "obs:\n  standby_scene: 待機\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OBS.SceneCollection != "" {
+		t.Fatalf("空でない: %q", cfg.OBS.SceneCollection)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const validYAMLForSceneCollection = "admin:\n  password: adminpass\nstream:\n  read_pass: readpass1\ncameras:\n  - id: cam1\n    publish_pass: publishpass\n    name: メイン\n    on_bad: standby\n"

@@ -141,6 +141,8 @@ type OBS struct {
 	Host     string `yaml:"host"`
 	Port     int    `yaml:"port"`
 	Password string `yaml:"password"`
+	// SceneCollection は対象の OBS のシーンコレクションの名前。空は未指定。OBS が返す名前と完全一致で比べるため、前後の空白も削らない。
+	SceneCollection string `yaml:"scene_collection"`
 	// StandbyScene は回線が悪い間に出す待機シーン名（1つ）。
 	StandbyScene string `yaml:"standby_scene"`
 	// SceneFallbacks はシーンごとの逃がし先。書かないシーンは StandbyScene（共通の逃がし先）へ逃がす。
@@ -292,6 +294,7 @@ obs:
   host: 127.0.0.1
   port: 4455
   password: ""
+  scene_collection: ""
   standby_scene: ""
   scene_fallbacks: []
   studio_mode_hide: standby
@@ -545,6 +548,10 @@ func (c *Config) validate(old *Config) error {
 		}
 	}
 
+	if n := utf8.RuneCountInString(c.OBS.SceneCollection); n > maxSceneCollectionLen {
+		add("obs.scene_collection", i18n.New("config.validation_38", "a", fmt.Sprintf("%d", maxSceneCollectionLen), "b", fmt.Sprintf("%d", n)))
+	}
+
 	c.validateSceneFallbacks(add)
 
 	if c.Admin.Password != "" && utf8.RuneCountInString(c.Admin.Password) < 8 {
@@ -705,6 +712,8 @@ const (
 	minCameras = 1
 	maxCameras = 8
 	maxNameLen = 32
+	// maxSceneCollectionLen は obs.scene_collection の長さの上限（rune で数える）。
+	maxSceneCollectionLen = 256
 )
 
 func (c *Config) validateCameras(add func(field string, reason i18n.Msg), old *Config) {
