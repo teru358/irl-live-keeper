@@ -166,3 +166,18 @@ func missingMsgs(names ...string) []i18n.Msg {
 	}
 	return out
 }
+
+// BW-V02: 新しい層は、作る時点の設定の版を初期値にする。これ以下の版の古い更新は無視し、新しい版は受ける。
+func TestBWV02InitialVersion(t *testing.T) {
+	var buf strings.Builder
+	w := New(Config{Scenes: []string{"New"}, SceneVersion: 5}, newTestLogger(&buf))
+	w.UpdateScenes(5, []string{"Old"})
+	w.UpdateScenes(3, []string{"Older"})
+	if got := w.cfg.Scenes; len(got) != 1 || got[0] != "New" {
+		t.Errorf("古い・同じ版の更新が通った: %v", got)
+	}
+	w.UpdateScenes(6, []string{"Newer"})
+	if got := w.cfg.Scenes; len(got) != 1 || got[0] != "Newer" {
+		t.Errorf("新しい版の更新が通らない: %v", got)
+	}
+}

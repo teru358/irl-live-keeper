@@ -260,11 +260,13 @@ type finalReq struct {
 // noticesPersister は1世代ぶんの書き込みの管理。管理の goroutine（run）が書き込みを1つずつ worker に頼み、
 // run は最後の保存の完了か放棄で戻る。worker は戻らない書き込みに残りうる（既知の制約）。
 type noticesPersister struct {
-	store  *NoticesStore
-	path   string
-	g      genRev
-	log    *slog.Logger
-	timing noticesTiming
+	// existsDone は試験用。最終保存の存在確認の worker が終わったときに呼ぶ。
+	existsDone func()
+	store      *NoticesStore
+	path       string
+	g          genRev
+	log        *slog.Logger
+	timing     noticesTiming
 
 	mu      sync.Mutex
 	pending *pendingNotices
@@ -399,7 +401,12 @@ func (p *noticesPersister) final(f *noticesFile, rev uint64) bool {
 	}
 	if !p.store.isDirty() {
 		need := make(chan bool, 1)
-		go func() { need <- p.store.fileMissing(p.path) }()
+		go func() {
+			need <- p.store.fileMissing(p.path)
+			if p.existsDone != nil {
+				p.existsDone() // 試験用: 存在確認の worker 全体が終わった
+			}
+		}()
 		select {
 		case missing := <-need:
 			if !missing {

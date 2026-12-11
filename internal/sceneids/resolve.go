@@ -155,6 +155,51 @@ func buildItems(n settings.SceneNames) []*item {
 	return items
 }
 
+// markLive は手順 0・1。設定の項目ごとに、鍵が同じで名前が記録の名前と同じ記録を「生きている記録」にする。
+// Resolve と Tidy が同じ決め方を使う。
+func markLive(items []*item, entries []Entry) {
+	recByKey := map[Key]*Entry{}
+	for i := range entries {
+		recByKey[entries[i].Key()] = &entries[i]
+	}
+	for _, it := range items {
+		if e := recByKey[it.key]; e != nil && e.Name == it.name {
+			it.rec = e
+		}
+	}
+}
+
+// Tidy は地図を使わない手順 0・1（spec 第5.5節）。設定にない項目の記録と、値が記録の名前と違う項目の記録を捨てる。
+// 並びは記録の元のまま。純粋で、Resolve と同じ生きている記録の決め方（markLive）を使う。
+func Tidy(n settings.SceneNames, entries []Entry) []Entry {
+	entries = normalize(entries)
+	items := buildItems(n)
+	markLive(items, entries)
+	live := map[Key]bool{}
+	for _, it := range items {
+		if it.rec != nil {
+			live[it.key] = true
+		}
+	}
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if live[e.Key()] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Slots は設定の名前の項目を、設定の順（待機、開始時のシーン、待機先の行ごとに scene、fallback）に返す。
+func Slots(n settings.SceneNames) []Slot {
+	items := buildItems(n)
+	out := make([]Slot, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.slot())
+	}
+	return out
+}
+
 // withNames は n の写しに、items のうち pick が真の候補の新しい名前を当てた要約を返す。
 func withNames(n settings.SceneNames, items []*item, pick func(*item) bool) settings.SceneNames {
 	out := n
@@ -213,15 +258,7 @@ func Resolve(in Input) Result {
 	unres := map[string]bool{} // 引けない名前
 
 	// 手順 0・1: 設定にない項目の記録を捨て（items に鍵がないもの）、値が記録の名前と同じ項目だけ「生きている」。
-	recByKey := map[Key]*Entry{}
-	for i := range entries {
-		recByKey[entries[i].Key()] = &entries[i]
-	}
-	for _, it := range items {
-		if e := recByKey[it.key]; e != nil && e.Name == it.name {
-			it.rec = e
-		}
-	}
+	markLive(items, entries)
 	// ほかの項目の生きている記録の UUID（改名の候補の UUID を含む）か。名前の違う項目だけを数える。
 	takenByOther := func(u, name string) bool {
 		for _, o := range items {

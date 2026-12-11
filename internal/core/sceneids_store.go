@@ -107,6 +107,29 @@ func (s *SceneIDsStore) register(f sceneids.File, rev uint64, dirty bool) genRev
 	return genRev{gen: s.gen, rev: rev}
 }
 
+// Discard は控えから戻したとき（spec 第5.2節）に、記録を全部捨てる。未保存の全量を捨て、世代を進めて、
+// 旧世代の遅れた保存の権限を無効にする（旧世代の commit は、置き換える直前の確かめで捨てられる）。
+// ファイルを消すのは呼び出し側（settings.RestoreBackup）。nil なら何もしない。
+// 注意: すでに置き換えの中（Rename の中）で止まっている旧保存は、戻ったあとに置き換えを終えうる。
+func (s *SceneIDsStore) Discard() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.gen++
+	s.committedRev, s.latestRev = 0, 0
+	s.latest, s.hasLatest, s.dirty = sceneids.File{}, false, false
+	s.mu.Unlock()
+	s.failing.Store(false)
+}
+
+// Generation は最後に受け付けた世代の番号（Discard でも進む）。app の試験が、記録を捨てたことを確かめるために読む。
+func (s *SceneIDsStore) Generation() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
 // submit は今の世代の最新の全量を渡す。古い世代の要求は無視する。
 func (s *SceneIDsStore) submit(g genRev, f sceneids.File) {
 	s.mu.Lock()

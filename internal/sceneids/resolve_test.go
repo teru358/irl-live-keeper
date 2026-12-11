@@ -791,3 +791,23 @@ func TestResolve_同じ名前の項目が2つ_次の回で残りも改名でき�
 		t.Errorf("Bindings = %v", r3.Bindings)
 	}
 }
+
+func TestTidy(t *testing.T) {
+	n := settings.SceneNames{Standby: "S", Start: "T", Fallbacks: []settings.SceneNameRow{{Scene: "A", Fallback: "B"}}}
+	in := []Entry{
+		{Item: ItemStandby, Name: "S", UUID: "u1"},
+		{Item: ItemStart, Name: "old", UUID: "u2"},                 // 値違い
+		{Item: ItemFallbackScene, Row: "A", Name: "A", UUID: "u3"}, // 生きている
+		{Item: ItemFallbackFallback, Row: "A", Name: "B", UUID: "u4"},
+		{Item: ItemFallbackScene, Row: "Z", Name: "Z", UUID: "u5"},     // 設定にない行
+		{Item: ItemFallbackFallback, Row: "A", Name: "B", UUID: "dup"}, // 同じ鍵が2つ: 全部捨てる
+	}
+	got := Tidy(n, in)
+	want := []Entry{{Item: ItemStandby, Name: "S", UUID: "u1"}, {Item: ItemFallbackScene, Row: "A", Name: "A", UUID: "u3"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("Tidy = %v, want %v", got, want)
+	}
+	if s := Slots(n); len(s) != 4 || s[0].Item != ItemStandby || s[3].Item != ItemFallbackFallback {
+		t.Errorf("Slots = %v", s)
+	}
+}

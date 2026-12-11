@@ -49,6 +49,8 @@ type Config struct {
 	Password string // 空なら認証なしで接続する
 	// Scenes は config で割り当てたシーン名（待機シーンと開始時のシーン）。接続時に存在を確かめる。
 	Scenes []string
+	// SceneVersion は、この層を作る時点の設定の版（app の版）。UpdateScenes はこれ以下の版を無視する（BW-V02）。
+	SceneVersion uint64
 	// Cameras は地図で、メディアソースの URL を照合するカメラ（設定の順）。
 	Cameras []CameraConfig
 	// RTSPPort は MediaMTX の RTSP のポート。メディアソースの URL のポートと照合する。
@@ -151,7 +153,8 @@ func New(cfg Config, log *slog.Logger) *WS {
 		log = slog.Default()
 	}
 	return &WS{
-		cfg: cfg, log: log, events: make(chan switcher.Event, eventBuffer), timeout: responseTimeout,
+		scenesVer: cfg.SceneVersion,
+		cfg:       cfg, log: log, events: make(chan switcher.Event, eventBuffer), timeout: responseTimeout,
 		clock: realClock{}, quiet: quietAfterRemoved, switchMax: switchMax,
 		backoffMin: backoffMin, backoffMax: backoffMax, eventQueueMax: eventQueueMax,
 		aux: NewAux(cfg, log),

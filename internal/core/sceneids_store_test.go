@@ -396,3 +396,156 @@ func TestBWT14RestartKeepsRecords(t *testing.T) {
 		t.Errorf("遅い旧世代の保存が新世代を巻き戻した: %+v", e)
 	}
 }
+
+// 控えから戻したとき: 未保存の全量と旧世代の保存の権限を捨てる。次の世代は空から引き直し、旧い記録を使わない。
+func TestBWT14DiscardOnRestore(t *testing.T) {
+	env := newIdsEnv(t, false)
+	gate, entered := make(chan struct{}), make(chan struct{}, 1)
+	env.fs.beforeTemp = func(string, string) { // 旧世代の保存は、一時ファイルを作る前で遅れている
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		<-gate
+	}
+	h := newHarness(t, env.opt(t))
+	h.start()
+	h.settle()
+	h.connectIn(testCollection)
+	<-entered
+	// 未保存の記録が入れ物にある。ここで控えから戻した（ファイルは settings.RestoreBackup が消す）
+	if _, dirty := env.store.take(); !dirty {
+		t.Fatalf("前提: 未保存の全量が入れ物にない")
+	}
+	env.store.Discard()
+	_ = os.Remove(env.path)
+	close(gate) // 旧世代の遅れた保存が、いま動き出す
+	h.cancel()
+	<-h.runDone
+	if _, err := os.Stat(env.path); err == nil {
+		t.Errorf("旧世代の保存がファイルを作り直した")
+	}
+	ld := LoadSceneIDs(env.store, env.path, testQuietLog())
+	if !zeroFile(ld.File) || ld.InheritedDirty {
+		t.Fatalf("次の世代が旧い記録を引き継いだ: %+v", ld)
+	}
+	// 次の世代は空から引き直す（同じ設定の名前でも、旧い UUID を使わない）
+	m := mapIn(testCollection)
+	c := m.Scenes[standby]
+	delete(m.Scenes, standby)
+	m.Scenes["fresh"] = c
+	h2 := newHarness(t, env.opt(t))
+	h2.start()
+	h2.settle()
+	h2.connectWith(m)
+	seen := h2.settle()
+	wantBindings(t, "復元後の引き直し", lastTable(t, seen), map[string]string{standby: "fresh"})
+	env.fs.waitRename(t)
+	if e, _ := entryOf(readIDs(t, env.path), sceneids.ItemStandby); e.UUID != "fresh" {
+		t.Errorf("復元後の記録: %+v", e)
+	}
+}
+
+// 表 v0.3: 旧世代の Rename が止まったままでも、新世代の loop・設定・地図・停止は待たされない（保存の完了だけは待ちうる）。
+func TestBWT14StuckOldRenameDoesNotBlockNewGeneration(t *testing.T) {
+	t.Run("記録", func(t *testing.T) {
+		env := newIdsEnv(t, true)
+		gate, entered := make(chan struct{}), make(chan struct{}, 1)
+		env.fs.beforeRename = func(from, to string) {
+			if strings.Contains(from, "-g1-") {
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				<-gate
+			}
+		}
+		lb := &logBuf{}
+		h1 := newHarness(t, env.opt(t))
+		h1.start()
+		h1.settle()
+		h1.connectIn(testCollection)
+		<-entered // 旧世代の置き換えが止まった（commitMu を持ったまま）
+		h2 := newHarness(t, env.opt(t), withLogWriter(lb), withStopTimeout(time.Minute))
+		h2.start()
+		h2.settle()
+		h2.connectIn(testCollection)
+		h2.settle()
+		// 新世代の core は、設定も地図も処理し続ける
+		sc := h2.core.Settings().Scenes
+		sc.AutoEnabled = !sc.AutoEnabled
+		h2.save(SettingsChange{Scenes: &sc})
+		h2.sendMap(renamedMap(talk, "Talk2"))
+		h2.settle()
+		if d := h2.core.Snapshot().SceneDetails[talk]; d.Name != "Talk2" {
+			t.Errorf("新世代の core が地図を処理しない: %+v", d)
+		}
+		// 新世代の停止は、共有の2秒の時計で戻る（保存は旧の置き換え待ちで終われない）
+		stopped := make(chan struct{})
+		go func() { h2.core.Stopping(context.Background()); close(stopped) }()
+		env.ft.nextOf(t, 2*time.Second, nil).fire()
+		select {
+		case <-stopped:
+		case <-time.After(wait):
+			t.Fatalf("新世代の停止が上限で戻らない")
+		}
+		if n := strings.Count(lb.String(), "level=ERROR"); n != 1 {
+			t.Errorf("Error ログ = %d行, want 1:\n%s", n, lb.String())
+		}
+		close(gate)
+		h2.cancel()
+		<-h2.runDone
+		h1.cancel()
+		<-h1.runDone
+	})
+	t.Run("お知らせ", func(t *testing.T) {
+		fs, ft := newFSProbe(), newFakeTimers()
+		path := noticesFileIn(t)
+		store := newNoticesStore(fs.noticesFS)
+		gate, entered := make(chan struct{}), make(chan struct{}, 1)
+		fs.beforeRename = func(from, to string) {
+			if strings.Contains(from, "-g1-") && !strings.HasSuffix(to, ".broken") {
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				<-gate
+			}
+		}
+		timing := withNoticesTiming(time.Second, 5*time.Second, 2*time.Second, ft.timer)
+		h1 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing)
+		h1.start()
+		h1.settle()
+		h1.core.addEventViaLoop(t, h1)
+		<-entered
+		lb := &logBuf{}
+		h2 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing, withLogWriter(lb), withStopTimeout(time.Minute))
+		h2.start()
+		h2.settle()
+		h2.core.addEventViaLoop(t, h2) // 新世代の保存も、旧の置き換え待ちで終われない
+		h2.connectIn(testCollection)
+		h2.settle()
+		sc := h2.core.Settings().Scenes
+		sc.AutoEnabled = !sc.AutoEnabled
+		h2.save(SettingsChange{Scenes: &sc})
+		h2.sendMap(renamedMap(talk, "Talk2"))
+		h2.settle()
+		if d := h2.core.Snapshot().SceneDetails[talk]; d.Name != "Talk2" {
+			t.Errorf("新世代の core が地図を処理しない: %+v", d)
+		}
+		// お知らせの最後の保存は Run の終わりで行う。新世代の終了も、2秒の上限で戻る
+		h2.cancel()
+		go func() { ft.nextOf(t, 2*time.Second, nil).fire() }()
+		select {
+		case <-h2.runDone:
+		case <-time.After(wait):
+			t.Fatalf("新世代の終了が上限で戻らない")
+		}
+		if n := strings.Count(lb.String(), "level=ERROR"); n != 1 {
+			t.Errorf("Error ログ = %d行, want 1:\n%s", n, lb.String())
+		}
+		close(gate)
+		h1.cancel()
+		<-h1.runDone
+	})
+}

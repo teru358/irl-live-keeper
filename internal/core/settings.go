@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/teru358/irl-live-keeper/internal/ingest"
+	"github.com/teru358/irl-live-keeper/internal/sceneids"
 	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/settings"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
@@ -253,7 +254,7 @@ func (c *Core) applySettings(v SettingsChange) {
 	}
 	// 設定の入力のたびに、状態に依らず、地図なしの手順0・1（設定にない行・値違いの記録の破棄）を行う（spec 第5.3節）
 	if !c.stop.started {
-		c.setEntries(tidyEntries(c.sceneNames(), c.ids.file.Entries))
+		c.setEntries(sceneids.Tidy(c.sceneNames(), c.ids.file.Entries))
 	}
 	// 判定結果は1回だけ作り、ScenesConfigured に門と結び付きを一緒に渡す（表 §2。新しい設定と新しい門と表を同時に、1入力で1回）。
 	// 送るのは、シーン・カメラの入力があるか、none でない門が控えと違うか、結び付きが変わったときだけ（none は変更に数えない）。

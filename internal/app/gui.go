@@ -116,6 +116,9 @@ func (a *App) RestoreBackup() error {
 	path := filepath.Join(a.opts.BaseDir, configName)
 	backupRaw, _ := os.ReadFile(settings.BackupPath(path))
 	backupConfig, _ := config.Parse(backupRaw)
+	// 控えから戻すと、シーンの UUID の記録は全部捨てる（spec 第5.2節）。入れ物の未保存の全量と、旧世代の遅れた保存の権限も無効にする。
+	// notices.json の入れ物は捨てない（お知らせは控えの対象ではない）。
+	a.sceneIDsStore.Discard()
 	cfg, regenerated, scenesWarn, err := settings.RestoreBackup(path)
 	if err != nil {
 		return err

@@ -462,6 +462,11 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	// 設定。なければ生成する
 	// 前の版が config.yaml の隣に作った控えは、state/ へ移す（state/ にすでにあるときは残して、ログに1行）。
 	_, backupKept, _ := settings.MigrateBackup(filepath.Join(base, configName))
+	// 設定の版（BW-V02）。設定ファイルを読む前に控える。読んだ設定は、この版以上の内容なので、新しい OBS の層は
+	// この版を初期値にして、これ以下の版の古い更新（前の世代の遅れた反映）を無視する。app 内の再起動でも版は巻き戻らない。
+	a.mu.Lock()
+	sceneVersion := a.settingsVersion
+	a.mu.Unlock()
 	cfg, generated, raw, err := a.deps.loadConfig(base)
 	if err != nil {
 		message := i18n.New("console.config_load")
@@ -602,7 +607,9 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	masker.Add(apiPass)
 	poller := a.deps.newPoller(fmt.Sprintf("http://127.0.0.1:%d", cfg.MediaMTX.APIPort), apiUser, apiPass, cameraIDs(cfg), cameraPaths(cfg))
 	samples := make(chan ingest.SampleSet) // Poller → core。全カメラの Sample の1組
-	obsClient := a.deps.newOBS(obsConfig(cfg), log)
+	obsCfg := obsConfig(cfg)
+	obsCfg.SceneVersion = sceneVersion
+	obsClient := a.deps.newOBS(obsCfg, log)
 	connectedUpdates := make(chan switcher.OBSConnected, 1)
 	if hook, ok := obsClient.(interface {
 		SetConnectedHook(func(switcher.OBSConnected))

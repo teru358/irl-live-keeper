@@ -372,14 +372,14 @@ func TestNT17StaleExistenceCheck(t *testing.T) {
 			fs, ft, lb := newFSProbe(), newFakeTimers(), &logBuf{}
 			inStat, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
-			returned := make(chan struct{})
+			workerDone := make(chan struct{})
 			fs.noticesFS.Exists = func(string) (bool, error) {
 				once.Do(func() { close(inStat) })
 				<-release
-				defer close(returned) // 戻った（この関数を出る）ことを知らせる
 				return tc.exists, nil
 			}
 			store, p, path := persisterFor(t, fs, ft, lb)
+			p.existsDone = func() { close(workerDone) }
 			go p.run()
 			done := make(chan bool, 1)
 			go func() { done <- p.final(markFile(0), 0) }()
@@ -391,7 +391,7 @@ func TestNT17StaleExistenceCheck(t *testing.T) {
 			}
 			g2 := store.register(markFile(10), 10, true)
 			close(release)
-			<-returned // 旧世代の存在確認が戻ったあとで確かめる
+			<-workerDone // 旧世代の存在確認の worker が全部終わってから確かめる
 			// 次の世代の全量・dirty・ファイルは、旧世代の処理で変わらない
 			store.mu.Lock()
 			latest, rev, dirty := store.latest, store.latestRev, store.dirty

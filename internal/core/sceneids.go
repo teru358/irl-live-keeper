@@ -109,70 +109,25 @@ func (c *Core) sceneNames() settings.SceneNames {
 
 // ---- 地図なしの整えと投影 ----
 
-// nameSlot は設定のシーンの名前の項目1つ（記録の鍵と、今の名前）。
-type nameSlot struct {
-	key  sceneids.Key
-	name string
-}
-
-// nameSlots は設定の名前の項目を、設定の順（待機、開始時のシーン、待機先の行ごとに scene、fallback）に並べる。
-// 名前が空の項目と、scene が空か先の行と重なる行は入れない（sceneids.Resolve の項目の数え方と同じ）。
-func nameSlots(n settings.SceneNames) []nameSlot {
-	var out []nameSlot
-	if n.Standby != "" {
-		out = append(out, nameSlot{sceneids.Key{Item: sceneids.ItemStandby}, n.Standby})
-	}
-	if n.Start != "" {
-		out = append(out, nameSlot{sceneids.Key{Item: sceneids.ItemStart}, n.Start})
-	}
-	seen := map[string]bool{}
-	for _, r := range n.Fallbacks {
-		if r.Scene == "" || seen[r.Scene] {
-			continue
-		}
-		seen[r.Scene] = true
-		out = append(out, nameSlot{sceneids.Key{Item: sceneids.ItemFallbackScene, Row: r.Scene}, r.Scene})
-		if r.Fallback != "" {
-			out = append(out, nameSlot{sceneids.Key{Item: sceneids.ItemFallbackFallback, Row: r.Scene}, r.Fallback})
-		}
-	}
-	return out
-}
-
-// tidyEntries は地図を使わない手順0・1（spec 第5.3節）。設定にない項目の記録と、値が記録の名前と違う項目の記録を捨てる。
-// 並びは元のまま。Resolve が生きていると見る記録（名前が同じ項目）と同じ決め方を共有する（試験で同じ結果を確かめる）。
-func tidyEntries(n settings.SceneNames, entries []sceneids.Entry) []sceneids.Entry {
-	want := map[sceneids.Key]string{}
-	for _, s := range nameSlots(n) {
-		want[s.key] = s.name
-	}
-	out := make([]sceneids.Entry, 0, len(entries))
-	for _, e := range entries {
-		if name, ok := want[e.Key()]; ok && name == e.Name && e.UUID != "" {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
 // projectBindings は記録から結び付きを作る（地図を見ない投影。表 BW-D07）。記録の名前が今の名前と同じで UUID が
 // 空でない項目だけを結ぶ。同じ名前に異なる UUID があれば、その名前は引けない名前にする。記録なし・値違いは何もしない。
 // 返す値は独立した写しで、いつも非 nil の辞書を持つ（全量。空でも「全部消す」と明示する）。
 func projectBindings(n settings.SceneNames, entries []sceneids.Entry) switcher.SceneBindings {
+	// 生きている記録（Resolve と同じ決め方）だけを、項目の名前ごとに集める
 	byKey := map[sceneids.Key]sceneids.Entry{}
-	for _, e := range entries {
+	for _, e := range sceneids.Tidy(n, entries) {
 		byKey[e.Key()] = e
 	}
 	uuids := map[string]map[string]bool{}
-	for _, s := range nameSlots(n) {
-		e, ok := byKey[s.key]
-		if !ok || e.Name != s.name || e.UUID == "" {
+	for _, s := range sceneids.Slots(n) {
+		e, ok := byKey[sceneids.Key{Item: s.Item, Row: s.Row}]
+		if !ok {
 			continue
 		}
-		if uuids[s.name] == nil {
-			uuids[s.name] = map[string]bool{}
+		if uuids[s.Name] == nil {
+			uuids[s.Name] = map[string]bool{}
 		}
-		uuids[s.name][e.UUID] = true
+		uuids[s.Name][e.UUID] = true
 	}
 	out := switcher.SceneBindings{Bindings: map[string]string{}, Unresolvable: map[string]struct{}{}}
 	for name, us := range uuids {

@@ -3,12 +3,16 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/teru358/irl-live-keeper/internal/config"
 	"github.com/teru358/irl-live-keeper/internal/core"
+	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"github.com/teru358/irl-live-keeper/internal/obs"
 	"github.com/teru358/irl-live-keeper/internal/settings"
 	"github.com/teru358/irl-live-keeper/internal/web"
 )
@@ -263,4 +267,45 @@ func (c *blockCore) ApplySettings(context.Context, core.SettingsChange) error {
 	close(c.entered)
 	<-c.release
 	return c.err
+}
+
+// BW-V02（app 側）: 新しい世代の OBS の層は、app の今の版を初期値にして作る（app 内の再起動で版を巻き戻さない）。
+func TestBWV02GenerationStartsAtCurrentVersion(t *testing.T) {
+	f := newFailureFixture(t)
+	f.a.settingsVersion = 7
+	var got []uint64
+	orig := f.a.deps.newOBS
+	f.a.deps.newOBS = func(c obs.Config, l *slog.Logger) obsRunner { got = append(got, c.SceneVersion); return orig(c, l) }
+	second := &failureHTTP{generationHTTP: generationHTTP{make(chan struct{}), make(chan struct{}), f.r}, serveError: http.ErrServerClosed}
+	n := 0
+	f.a.deps.newHTTP = func(coreRunner, string, i18n.Lang) servingHTTP {
+		n++
+		if n == 1 {
+			return f.h
+		}
+		return second
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan int, 1)
+	go func() { done <- f.a.run(ctx) }()
+	<-f.h.started
+	for _, p := range f.parts {
+		<-p.started
+	}
+	waitApplyState(t, f.a, ApplyApplied)
+	f.a.mu.Lock()
+	f.a.settingsVersion = 9 // 保存が進んだあとの再起動
+	f.a.mu.Unlock()
+	if err := f.a.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	<-second.started
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatal(code)
+	}
+	if len(got) != 2 || got[0] != 7 || got[1] != 9 {
+		t.Errorf("世代ごとの初期の版 = %v, want [7 9]", got)
+	}
 }

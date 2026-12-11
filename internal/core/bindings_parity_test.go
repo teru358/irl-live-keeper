@@ -49,7 +49,7 @@ func TestResolveNameParityWithSwitcher(t *testing.T) {
 	}
 }
 
-// 地図なしの整え（tidyEntries）は、引き直し（sceneids.Resolve）が「生きている記録」と見るものと同じ決め方。
+// 地図なしの整え（sceneids.Tidy）は、引き直し（sceneids.Resolve）が「生きている記録」と見るものと同じ決め方。
 // 設定のどの名前も地図にない（名前では何も引けない）ようにして、Resolve が残す項目の鍵と一致することを確かめる。
 func TestTidyEntriesParityWithResolve(t *testing.T) {
 	rng := rand.New(rand.NewSource(17))
@@ -70,21 +70,21 @@ func TestTidyEntriesParityWithResolve(t *testing.T) {
 			m.Scenes[u] = scenemap.Container{Name: "m" + string(rune('1'+i))}
 		}
 		var entries []sceneids.Entry
-		for _, s := range nameSlots(n) {
+		for _, s := range sceneids.Slots(n) {
 			if rng.Intn(3) == 0 {
 				continue // 記録なし
 			}
-			name := s.name
+			name := s.Name
 			if rng.Intn(3) == 0 {
 				name = "old-" + name // 値違い
 			}
-			entries = append(entries, sceneids.Entry{Item: s.key.Item, Row: s.key.Row, Name: name, UUID: []string{"u1", "u2", "u3", "u4"}[rng.Intn(4)]})
+			entries = append(entries, sceneids.Entry{Item: s.Item, Row: s.Row, Name: name, UUID: []string{"u1", "u2", "u3", "u4"}[rng.Intn(4)]})
 		}
 		// 設定にない行の記録
 		if rng.Intn(2) == 0 {
 			entries = append(entries, sceneids.Entry{Item: sceneids.ItemFallbackScene, Row: "Z", Name: "Z", UUID: "u1"})
 		}
-		tidy := tidyEntries(n, entries)
+		tidy := sceneids.Tidy(n, entries)
 		res := sceneids.Resolve(sceneids.Input{Map: m, Names: n, StartEnabled: true, Entries: entries})
 		var got, want []string
 		for _, e := range res.Entries {
