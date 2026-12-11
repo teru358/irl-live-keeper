@@ -57,6 +57,11 @@ func hiddenPath(base string) string {
 	return filepath.Join(base, stateDirName, "hidden.json")
 }
 
+// noticesPath はお知らせの記録 notices.json のパス（hidden.json と同じ state/ の下）。
+func noticesPath(base string) string {
+	return filepath.Join(base, stateDirName, "notices.json")
+}
+
 // generate は config.yaml がないときの生成。テストで差し替える。
 var generate = config.Generate
 
@@ -169,6 +174,9 @@ type generation struct {
 }
 
 type App struct {
+	// noticesStore はお知らせの保存の入れ物。App が1つ持ち、全世代の core に渡す。未保存の最新の全量を次の世代へ
+	// 引き継ぎ、古い世代の遅れた書き込みを捨てる（表 §1）。
+	noticesStore           *core.NoticesStore
 	sourcesStore           *sources.Store
 	filesStore             *sources.FilesStore
 	pendingSettings        *savedSettings
@@ -261,7 +269,7 @@ func newApp(opts Options, deps appDeps) *App {
 			return &http.Server{Handler: web.NewWithAuth(c, p, app.adminPort, auth, lang), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 		}
 	}
-	app = &App{auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1)}
+	app = &App{noticesStore: core.NewNoticesStore(), auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1)}
 	return app
 }
 
@@ -619,6 +627,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	deps := coreDeps(cfg, cameraURLs)
 	deps.HiddenPath, deps.HiddenRestored, deps.HiddenLoadWarning = hiddenPath(base), hidden, i18n.Render(lang, hiddenWarn)
 	deps.HiddenLoadMessage = hiddenWarn
+	deps.NoticesPath, deps.NoticesStore = noticesPath(base), a.noticesStore
 	deps.Machine = switcher.New(switcher.Config{
 		RestartWait: restartWait,
 		Endpoint:    switcher.Endpoint{Host: cfg.OBS.Host, Port: cfg.OBS.Port},
@@ -875,6 +884,17 @@ func (b *pageBackend) RestartHTTP() (int, error) {
 		return 503, err
 	}
 	return 202, nil
+}
+
+// SeenNotices は既読の番号を core へ渡す。埋め込みの web.Backend の静的な形にはないので、明示的に転送する。
+// core でない Backend（試験）は、受け付けない（停止中と同じ 503）。
+func (b *pageBackend) SeenNotices(ctx context.Context, upto uint64) error {
+	if c, ok := b.Backend.(interface {
+		SeenNotices(context.Context, uint64) error
+	}); ok {
+		return c.SeenNotices(ctx, upto)
+	}
+	return core.ErrStopped
 }
 
 func (b *pageBackend) SubscribeSnapshots() <-chan struct{} {

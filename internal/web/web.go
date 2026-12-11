@@ -125,6 +125,10 @@ func apiHandler(b Backend, events *Events, defaultLang ...i18n.Lang) http.Handle
 			serveInputs(w, b, lang)
 			return
 		}
+		if r.URL.Path == "/api/notices/seen" {
+			serveNoticesSeen(w, r, b, lang)
+			return
+		}
 		if r.URL.Path == "/api/sender" {
 			w.Header().Set("Cache-Control", "no-store")
 			if provider, ok := b.(interface{ Sender() SenderSettings }); ok {
@@ -214,7 +218,7 @@ func route(path string) (switcher.CommandKind, string, bool) {
 		return 0, http.MethodGet, true
 	case "/api/obs/scene", "/api/obs/collection":
 		return 0, http.MethodPost, true
-	case "/api/restart":
+	case "/api/restart", "/api/notices/seen":
 		return 0, http.MethodPost, true
 	case "/api/stream/start":
 		return switcher.CmdStreamStart, http.MethodPost, true

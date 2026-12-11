@@ -24,6 +24,8 @@ type Snapshot struct {
 	MediaMTX     string               `json:"mediamtx"`
 	URLs         []CameraURLs         `json:"urls"` // カメラごと。設定の順
 	LastError    *LastError           `json:"last_error"`
+	// Notices はベル（お知らせ）。Items は並べるものだけで、空でも [] にする（Render）。
+	Notices Notices `json:"notices"`
 }
 
 // CameraStatus はカメラ1台の設定と、受信状態と最後の Sample の値。
@@ -97,6 +99,9 @@ type LastError struct {
 	At      time.Time `json:"at"`
 	Source  string    `json:"source"`
 	Message i18n.Msg  `json:"message"`
+	// NoticeID はベルのできごとの番号（同じ文のエラーが続いたときは、まとめた行の新しい番号）。
+	// ベルで既読になっても last_error は消さない。
+	NoticeID uint64 `json:"notice_id"`
 }
 
 // last_error の出どころ。
@@ -207,6 +212,13 @@ func (c *Core) publish() {
 	if c.store != nil && c.store.failing.Load() {
 		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("hidden.write"))
 	}
+	// お知らせの記録。読めなかった警告と、書けない間の警告は、ベルには加えず status とログにだけ出す（NT-D10）
+	if c.noticeLoad.Code != "" {
+		s.OBS.Warnings = append(s.OBS.Warnings, c.noticeLoad)
+	}
+	if c.noticesStore != nil && c.noticesStore.failing.Load() {
+		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("notices.write"))
+	}
 	// コレクションの状態と注意（SI-5）。シーン名とソースの注意は、門が閉じている間は外す
 	view := c.collectionView()
 	s.OBS.CollectionState, s.OBS.Collection, s.OBS.CollectionSetting = view.State, view.Name, view.Setting
@@ -220,6 +232,10 @@ func (c *Core) publish() {
 		}
 	}
 	c.noteSwitcherError(ms.LastError)
+	// お知らせ。エラーの検出（上）のあとに条件を照合し、並べるものだけを公開する
+	c.reconcileNotices(fallbackNames(ms), view)
+	s.Notices = c.notices.project()
+	c.noticesPublished()
 	if c.lastErr != nil {
 		e := *c.lastErr
 		s.LastError = &e
@@ -280,9 +296,25 @@ func (c *Core) noteMediaMTXError(msg string, message i18n.Msg) {
 }
 
 func (c *Core) offerError(e LastError) {
+	// 新規の発生はまず履歴に残す。時刻が古く last_error に選ばれない発生も残す
+	id, replaced := c.recordErrorEvent(e)
+	// まとめて置き換えた行を、上書きされない last_error が指していたら、新しい番号にする
+	if replaced != 0 && c.lastErr != nil && c.lastErr.NoticeID == replaced {
+		c.lastErr.NoticeID = id
+	}
+	e.NoticeID = id
 	if c.lastErr == nil || !e.At.Before(c.lastErr.At) {
 		c.lastErr = &e
 	}
+}
+
+// fallbackNames は Machine の逃がし先の警告にある名前（地図で引けなかった名前）。
+func fallbackNames(ms switcher.Snapshot) []string {
+	names := make([]string, 0, len(ms.FallbackWarnings))
+	for _, w := range ms.FallbackWarnings {
+		names = append(names, w.Name)
+	}
+	return names
 }
 
 // logStateChanges は前回の状態と比べ、変わったものを1行ずつログに書く。最初の Snapshot では書かない。
@@ -365,15 +397,29 @@ func (s Snapshot) Render(lang i18n.Lang) any {
 		*LastError
 		Message string `json:"message"`
 	}
+	// notices は各文を要求の言語にした写し。元の Snapshot と Msg の値は変えない。items は空でも []。
+	type renderedNotice struct {
+		Notice
+		Message string `json:"message"`
+	}
+	type renderedNotices struct {
+		Notices
+		Items []renderedNotice `json:"items"`
+	}
+	rn := renderedNotices{Notices: s.Notices, Items: make([]renderedNotice, 0, len(s.Notices.Items))}
+	for _, it := range s.Notices.Items {
+		rn.Items = append(rn.Items, renderedNotice{Notice: it, Message: i18n.Render(lang, it.Message)})
+	}
 	var last *lastError
 	if s.LastError != nil {
 		last = &lastError{s.LastError, i18n.Render(lang, s.LastError.Message)}
 	}
 	return struct {
 		Snapshot
-		OBS       obsStatus  `json:"obs"`
-		LastError *lastError `json:"last_error"`
-	}{s, obsStatus{s.OBS, i18n.Strings(lang, s.OBS.Warnings)}, last}
+		OBS       obsStatus       `json:"obs"`
+		LastError *lastError      `json:"last_error"`
+		Notices   renderedNotices `json:"notices"`
+	}{s, obsStatus{s.OBS, i18n.Strings(lang, s.OBS.Warnings)}, last, rn}
 }
 
 // sceneDetails は公開用の種類と逃がし先の親を地図から作る。本体が隠した項目（hidden）は映ると数える（switcher の「映る」と同じ。S2-107）。
