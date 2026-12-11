@@ -85,7 +85,7 @@ type recOBS struct {
 	names  []string
 }
 
-func (r *recOBS) UpdateScenes(v []string) { r.names = v }
+func (r *recOBS) UpdateScenes(_ uint64, v []string) { r.names = v }
 
 func (r *recOBS) ConnectedMap() (*scenemap.Map, bool) {
 	r.mu.Lock()

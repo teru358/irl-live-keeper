@@ -90,3 +90,49 @@ func TestNT16App保存の入れ物を全世代へ渡す(t *testing.T) {
 		}
 	}
 }
+
+// BW-T14（app 側）: 再起動して反映をまたいで、記録の保存の入れ物と置き場所は同じ（記録が続く）。
+func TestBWT14App記録の入れ物を全世代へ渡す(t *testing.T) {
+	f := newFailureFixture(t)
+	var deps []core.Deps
+	orig := f.a.deps.newCore
+	f.a.deps.newCore = func(d core.Deps) coreRunner { deps = append(deps, d); return orig(d) }
+	second := &failureHTTP{generationHTTP: generationHTTP{make(chan struct{}), make(chan struct{}), f.r}, serveError: http.ErrServerClosed}
+	n := 0
+	f.a.deps.newHTTP = func(coreRunner, string, i18n.Lang) servingHTTP {
+		n++
+		if n == 1 {
+			return f.h
+		}
+		return second
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan int, 1)
+	go func() { done <- f.a.run(ctx) }()
+	<-f.h.started
+	for _, p := range f.parts {
+		<-p.started
+	}
+	waitApplyState(t, f.a, ApplyApplied)
+	if err := f.a.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	<-second.started
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatal(code)
+	}
+	if len(deps) != 2 {
+		t.Fatalf("世代 = %d, want 2", len(deps))
+	}
+	want := filepath.Join(f.a.opts.BaseDir, "state", "scene-ids.json")
+	for i, d := range deps {
+		if d.SceneIDsPath != want {
+			t.Errorf("世代%d の SceneIDsPath = %q, want %q", i, d.SceneIDsPath, want)
+		}
+		if d.SceneIDsStore == nil || d.SceneIDsStore != f.a.sceneIDsStore || d.SceneIDsStore != deps[0].SceneIDsStore {
+			t.Errorf("世代%d の記録の入れ物が、App が持つ1つではない", i)
+		}
+	}
+}

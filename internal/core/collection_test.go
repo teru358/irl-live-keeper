@@ -478,8 +478,8 @@ func TestCCSQ11OfflineRoundTrip(t *testing.T) {
 			h.settle()
 			h.disconnect()
 			wantLog(t, "切断", h.settle(), "D")
-			h.saveTarget("") // 未指定（none。Machine へ送らない）
-			wantLog(t, "空にする", h.settle())
+			h.saveTarget("") // 未指定（門は none。結び付きは対象の記録と一緒に捨てるので、空の表を ScenesConfigured で1回渡す。SI-16）
+			wantLog(t, "空にする", h.settle(), "S:none")
 			wantColl(t, "空にする", h.core.Snapshot(), "unset", "", "")
 			h.saveTarget(testCollection) // 元へ
 			wantLog(t, "元へ戻す", h.settle())
@@ -511,7 +511,8 @@ func TestCCSQ12OfflineKeepChanged(t *testing.T) {
 			h.disconnect()
 			h.settle()
 			h.saveTarget(tc.setting)
-			wantLog(t, "切断中の保存", h.settle())
+			// 対象が変わると記録と結び付きを捨てるので、空の表を ScenesConfigured で1回渡す（SI-16。門は none のまま）
+			wantLog(t, "切断中の保存", h.settle(), "S:none")
 			h.connectIn(testCollection)
 			wantLog(t, "接続", h.settle(), "C:closed")
 			s := h.core.Snapshot()
@@ -615,11 +616,13 @@ func TestCCSQ14WarningFilter(t *testing.T) {
 	h.start()
 	h.settle()
 
+	// 一致のとき、obs 由来の obs.scene_missing は外し、結び付きの評価結果を使う（SI-16）。この組の中の名前は評価の対象でない
 	all := func(s Snapshot, what string, present bool) {
 		t.Helper()
 		for _, c := range sceneCodes {
-			if got := hasCode(s, c); got != present {
-				t.Errorf("%s: %s の有無 = %v, want %v (codes=%v)", what, c, got, present, codes(s))
+			want := present && c != "obs.scene_missing"
+			if got := hasCode(s, c); got != want {
+				t.Errorf("%s: %s の有無 = %v, want %v (codes=%v)", what, c, got, want, codes(s))
 			}
 		}
 		for _, c := range keep {
@@ -660,16 +663,22 @@ func TestCCSQ14WarningFilter(t *testing.T) {
 	}
 }
 
-// 控えの門が開いた未接続では外さない（切断の前が一致なら、注意はそのまま）。
+// 控えの門が開いた未接続では外さない（切断の前が一致なら、注意はそのまま）。ただし obs 由来の obs.scene_missing は、
+// 直前が一致の切断中は戻さない（core が最後に評価した結果を使う。SI-16）。
 func TestCCSQ14OfflineOpenKeepsWarnings(t *testing.T) {
-	h := newHarness(t, withWarnings(func() []i18n.Msg { return []i18n.Msg{i18n.New("obs.scene_missing", "name", "X")} }))
+	h := newHarness(t, withWarnings(func() []i18n.Msg {
+		return []i18n.Msg{i18n.New("obs.scene_list", "error", "e"), i18n.New("obs.scene_missing", "name", "X")}
+	}))
 	h.start()
 	h.settle()
 	h.connectIn(testCollection)
 	h.disconnect()
 	h.settle()
-	if !hasCode(h.core.Snapshot(), "obs.scene_missing") {
+	if !hasCode(h.core.Snapshot(), "obs.scene_list") {
 		t.Errorf("控えが開いているのに外した: %v", codes(h.core.Snapshot()))
+	}
+	if hasCode(h.core.Snapshot(), "obs.scene_missing") {
+		t.Errorf("直前が一致の切断中に、obs 由来の古い obs.scene_missing が戻った: %v", codes(h.core.Snapshot()))
 	}
 }
 

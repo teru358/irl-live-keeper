@@ -30,7 +30,7 @@ func TestSceneDetails(t *testing.T) {
 		{"共通から個別を除く", []switcher.FallbackRow{{Scene: "Camera", Fallback: "Image"}}, "Wait", "standby", []string{"OtherCamera"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := sceneDetails(m, "Wait", tc.rows, nil)[tc.target]
+			got := sceneDetails(m, "Wait", tc.rows, nil, switcher.SceneBindings{})[tc.target]
 			if got.Kind != tc.kind || !reflect.DeepEqual(got.FallbackOf, tc.parents) {
 				t.Fatalf("%+v", got)
 			}
@@ -55,8 +55,8 @@ func TestSceneDetailsCountsToolHiddenAsShown(t *testing.T) {
 		}
 	}
 	entry := switcher.HiddenEntry{CameraID: "cam2", ContainerUUID: "u-cam2", ItemID: 8, SourceUUID: "input2", State: switcher.HiddenH}
-	before := sceneDetails(build(true), "Wait", nil, nil)
-	after := sceneDetails(build(false), "Wait", nil, []switcher.HiddenEntry{entry})
+	before := sceneDetails(build(true), "Wait", nil, nil, switcher.SceneBindings{})
+	after := sceneDetails(build(false), "Wait", nil, []switcher.HiddenEntry{entry}, switcher.SceneBindings{})
 	if got := after["u-cam2"]; got.Kind != "camera" || !reflect.DeepEqual(got.Cameras, []string{"cam2"}) {
 		t.Fatalf("本体が隠した項目が映ると数えられない: %+v", got)
 	}
@@ -69,7 +69,7 @@ func TestSceneDetailsCountsToolHiddenAsShown(t *testing.T) {
 		}
 	}
 	// 人が隠した項目（記録なし）は映らない。
-	if got := sceneDetails(build(false), "Wait", nil, nil)["u-cam2"]; got.Kind != "none" || len(got.Cameras) != 0 {
+	if got := sceneDetails(build(false), "Wait", nil, nil, switcher.SceneBindings{})["u-cam2"]; got.Kind != "none" || len(got.Cameras) != 0 {
 		t.Fatalf("人が隠した項目が映ると数えられた: %+v", got)
 	}
 	// 記録と合わない項目（入力が違う、カメラが違う）は、本体が隠したものと数えない。
@@ -78,7 +78,7 @@ func TestSceneDetailsCountsToolHiddenAsShown(t *testing.T) {
 	wrongCamera := entry
 	wrongCamera.CameraID = "cam1"
 	for name, e := range map[string]switcher.HiddenEntry{"入力が違う": other, "カメラが違う": wrongCamera} {
-		if got := sceneDetails(build(false), "Wait", nil, []switcher.HiddenEntry{e})["u-cam2"]; len(got.Cameras) != 0 {
+		if got := sceneDetails(build(false), "Wait", nil, []switcher.HiddenEntry{e}, switcher.SceneBindings{})["u-cam2"]; len(got.Cameras) != 0 {
 			t.Fatalf("%s: 合わない記録で映ると数えられた: %+v", name, got)
 		}
 	}
@@ -90,11 +90,11 @@ func TestSceneDetailsEmptyStandbyDoesNotMatchEmptyNamedScene(t *testing.T) {
 		"cam":   {Name: "Camera", Items: []scenemap.Item{{SourceUUID: "input", SourceKind: scenemap.InputSource, Enabled: true}}},
 		"empty": {Name: ""},
 	}, Inputs: map[string]scenemap.Input{"input": {CameraID: "cam1"}}}
-	got := sceneDetails(m, "", nil, nil)["empty"]
+	got := sceneDetails(m, "", nil, nil, switcher.SceneBindings{})["empty"]
 	if got.Kind != "none" || len(got.FallbackOf) != 0 {
 		t.Fatalf("空の名前のシーン: %+v", got)
 	}
-	got = sceneDetails(m, "", []switcher.FallbackRow{{Scene: "Camera", Fallback: "Camera2"}}, nil)["empty"]
+	got = sceneDetails(m, "", []switcher.FallbackRow{{Scene: "Camera", Fallback: "Camera2"}}, nil, switcher.SceneBindings{})["empty"]
 	if got.Kind != "none" || len(got.FallbackOf) != 0 {
 		t.Fatalf("行があっても: %+v", got)
 	}

@@ -285,9 +285,17 @@ func TestRestoreBackupSwapsFilesAndSchedulesRevert(t *testing.T) {
 	if err = putBackup(t, path, oldRaw); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{opts: Options{BaseDir: dir}, apply: Apply{State: ApplyFailed, Kind: ApplyRestart}, restarts: make(chan struct{}, 1)}
+	store, notices := core.NewSceneIDsStore(), core.NewNoticesStore()
+	genBefore := store.Generation()
+	a := &App{opts: Options{BaseDir: dir}, apply: Apply{State: ApplyFailed, Kind: ApplyRestart}, restarts: make(chan struct{}, 1), sceneIDsStore: store, noticesStore: notices}
 	if err = a.RestoreBackup(); err != nil {
 		t.Fatal(err)
+	}
+	if store.Generation() == genBefore {
+		t.Error("控えから戻しても、記録の入れ物を捨てていない")
+	}
+	if a.noticesStore != notices {
+		t.Error("お知らせの入れ物は捨てない")
 	}
 	got, _ := os.ReadFile(path)
 	rotated, _ := os.ReadFile(settings.BackupPath(path))
@@ -310,10 +318,14 @@ func (c *settingsCore) ApplySettings(_ context.Context, v core.SettingsChange) e
 
 type settingsOBS struct {
 	obsRunner
-	names []string
+	names   []string
+	version uint64
+	calls   int
 }
 
-func (o *settingsOBS) UpdateScenes(v []string) { o.names = v }
+func (o *settingsOBS) UpdateScenes(ver uint64, v []string) {
+	o.version, o.names, o.calls = ver, v, o.calls+1
+}
 
 type settingsLog struct {
 	logHandle

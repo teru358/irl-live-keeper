@@ -68,16 +68,24 @@ func fbCameraConfigs() []switcher.CameraConfig {
 
 func (r *runner) fbSnap() Snapshot { return r.cur.core.Snapshot() }
 
-// injectConfig は ScenesConfigured を本体へ流す（OBS のイベントの列を追い越して届く）。
+// injectConfig は設定の保存を本体へ流す（本体の本物の入口 ApplySettings を通す。SI-16 から、本体が自分の設定の名前と
+// 記録を持つので、Machine へ直接 ScenesConfigured を渡すと、本体の持つ名前と食い違う）。
 func (r *runner) injectConfig() {
 	w := r.w
+	// 遅れて届く予定の地図・シーンのイベントを先に流す。名前が改名の前の古い地図のまま設定に入ると、本体は改名を
+	// 「記録の結び付きの追従」として扱う（SI-16。本物の動き）。この世界の名前だけの期待と合わなくなるので、設定の前に流しきる。
+	w.deliverDue(true)
 	w.mu.Lock()
-	ev := switcher.ScenesConfigured{At: r.clk.Now(), Standby: standby, Cameras: fbCameraConfigs(), AutoEnabled: w.autoOn,
-		StudioModeHide: w.studioHid, SceneFallbacks: slices.Clone(w.fb.rows)}
-	ch, gd := w.evCh, w.genDone
+	sc := r.cur.core.Settings().Scenes
+	sc.SceneFallbacks = slices.Clone(w.fb.rows)
+	sc.AutoEnabled = w.autoOn
+	sc.StudioModeHide = w.studioHid
 	w.fbOnConfigLocked()
+	w.evCount.Add(1) // 設定の保存も、履歴を変えうる入力として数える（直接渡した ScenesConfigured と同じ）
 	w.mu.Unlock()
-	w.send(ch, gd, ev)
+	if err := r.cur.core.ApplySettings(context.Background(), SettingsChange{Scenes: &sc}); err != nil {
+		r.t.Errorf("設定の保存: %v", err)
+	}
 }
 
 func (w *world) fbQuietLocked() bool {
@@ -199,7 +207,9 @@ func (r *runner) fbRename() {
 	w.mu.Lock()
 	var us []string
 	for _, u := range w.sceneUUIDsLocked() {
-		if u != standby {
+		// 設定の名前が指すシーンは改名しない（SI-16: 設定の名前は記録の結び付きで同じ UUID を引き続けるので、
+		// この世界の名前だけで引く期待と合わない。結び付きに沿った改名の追従は BW-T09〜T13 が確かめる）
+		if u != standby && !w.fbConfiguredNameLocked(w.sceneNameLocked(u)) {
 			us = append(us, u)
 		}
 	}
@@ -250,6 +260,19 @@ func (r *runner) fbRename() {
 		w.violate("FB-INV-06: 改名（%s→%s）で履歴が変わった: owner %s→%s stack %v→%v（期待 %v）", old, nn, before.OBS.Standby.Owner, after.OBS.Standby.Owner,
 			before.OBS.Standby.Stack, after.OBS.Standby.Stack, want)
 	}
+}
+
+// fbConfiguredNameLocked は、名前が今の設定（待機と、待機先の行の両端）に書かれているか。
+func (w *world) fbConfiguredNameLocked(name string) bool {
+	if name == standby {
+		return true
+	}
+	for _, row := range w.fb.rows {
+		if row.Scene == name || row.Fallback == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *runner) fbDelete() {

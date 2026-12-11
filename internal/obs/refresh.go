@@ -215,25 +215,47 @@ func (w *WS) setMapWarnings(m *scenemap.Map, emptyReason string) {
 	w.mu.Unlock()
 }
 
-// UpdateScenes replaces the configured scene names used for OBS validation. When OBS is
-// connected it refreshes scene warnings from the always-open auxiliary connection and
-// schedules the existing scene-map refresher. When disconnected, the next OBSConnected
-// validation reads the new names.
-func (w *WS) UpdateScenes(names []string) {
+// UpdateScenes は、OBS に存在を確かめるシーンの名前を version 付きで置き換える（SI-16。spec 第5.5節、表 §4）。
+// version は app の設定の版で、古い版と同じ版は何もしない（呼ぶ順が入れ替わっても、古い名前に戻らない）。
+// 新しい版なら、版と名前を同時に置き換え、つないでいれば補助の接続で一覧を読み直して警告を作り直す。
+// つないでいない間と、つなぎかけの間は名前を保存するだけで、つないだときの照合が今の名前を使う。
+// 問い合わせ（lock の外）が戻ったら、版と接続が今のものと同じときだけ警告を公開する。古い呼びは何も上書きしない。
+// lastMap は書き戻さない（問い合わせの間に地図の読み直しが進んでいても、古い地図に戻さない）。
+func (w *WS) UpdateScenes(version uint64, names []string) {
 	names = append([]string(nil), names...)
 	w.mu.Lock()
+	if version <= w.scenesVer {
+		w.mu.Unlock()
+		return
+	}
+	w.scenesVer = version
 	w.cfg.Scenes = append([]string(nil), names...)
-	connected := w.cur != nil && w.open
+	cur := w.cur
+	connected := cur != nil && w.open
 	r := w.refresher
-	m := w.lastMap
 	w.mu.Unlock()
 	if !connected {
 		return
 	}
 
 	list, err := w.aux.GetSceneList()
-	w.setNameWarnings(sceneNameWarnings(list, err, names))
-	w.setMapWarnings(m, "")
+	if w.afterSceneQuery != nil {
+		w.afterSceneQuery(version) // 試験用: 問い合わせと公開の間に別の更新・地図の再読を差し込む
+	}
+	w.mu.Lock()
+	if w.scenesVer != version || w.cur != cur || !w.open {
+		w.mu.Unlock()
+		return
+	}
+	warns := sceneNameWarnings(list, err, names)
+	legacy := w.legacy
+	w.warnBase = warns
+	// ソースの注意は、公開する時点の lastMap から作り直す（地図の読み直しの結果を古い写しで上書きしない）
+	if w.warnMap == "" && !w.legacy && w.lastMap != nil {
+		w.warnCams = cameraWarnings(w.cfg.Cameras, w.lastMap)
+	}
+	w.mu.Unlock()
+	w.logNameWarnings(warns, legacy)
 	if r != nil {
 		r.kick()
 	}

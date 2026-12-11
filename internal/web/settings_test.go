@@ -495,3 +495,20 @@ func pageTestValues(values map[string]any, page, path string) map[string]any {
 	}
 	return out
 }
+
+// BW-T03（製品の経路）: 反映中（Applying）の保存と再生成は 409 で、設定ファイルを書かない。
+func TestBWT03SaveWhileApplyingIs409(t *testing.T) {
+	b := settingsFixture(t)
+	b.store.Applying = true
+	body := `{"page":"settings","values":{"log":{"keep_days":5}}}`
+	w := settingsCall(b, "PUT", "/api/settings", body, "127.0.0.1:42", true)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "settings.applying") {
+		t.Errorf("反映中の保存 = %d %s, want 409 settings.applying", w.Code, w.Body.String())
+	}
+	if w = settingsCall(b, "POST", "/api/settings/regenerate", `{"page":"settings"}`, "127.0.0.1:42", true); w.Code != 409 {
+		t.Errorf("反映中の再生成 = %d, want 409", w.Code)
+	}
+	if b.writes != 0 {
+		t.Errorf("反映中に設定ファイルを書いた: %d", b.writes)
+	}
+}

@@ -349,7 +349,13 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 			}
 			return settings.WriteBackup(path, raw)
 		},
-		Write: func(out []byte) error { return settings.WriteFile(path, out) }, MarkHash: func(raw []byte) { a.hash = sha256.Sum256(raw) },
+		Write: func(out []byte) error {
+			err := settings.WriteFile(path, out)
+			if err == nil {
+				a.settingsVersion++ // App.mu の中で、書けたときだけ進める（失敗・控え・UUID の記録では進めない）
+			}
+			return err
+		}, MarkHash: func(raw []byte) { a.hash = sha256.Sum256(raw) },
 		ApplySaved: b.ApplySaved, StartApply: func() { a.settingsReady <- struct{}{} }})
 	return nil
 }
@@ -369,7 +375,7 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 	if b.app.current != nil {
 		b.app.current.logger.AddSecrets(next.Secrets()...)
 	}
-	b.app.pendingSettings = &savedSettings{Old: old, Next: next, Summary: summary, UpdateOBSInput: updateOBSInput}
+	b.app.pendingSettings = &savedSettings{Old: old, Next: next, Summary: summary, UpdateOBSInput: updateOBSInput, Version: b.app.settingsVersion}
 	kind := ApplyKind("live")
 	if summary.Apply == settings.ApplyRestart {
 		kind = ApplyRestart
@@ -467,6 +473,8 @@ type savedSettings struct {
 	Old, Next      *config.Config
 	Summary        settings.ChangeSummary
 	UpdateOBSInput bool
+	// Version はこの保存が設定ファイルを書いたときの版（obs の UpdateScenes に渡す）。
+	Version uint64
 	// MarkerGen は、この保存が作った（書き換え先を新しくした）印の世代。印を作らなかった保存は 0。
 	MarkerGen uint64
 }
@@ -499,7 +507,8 @@ func (b *pageBackend) AdminPassword() string {
 func (a *App) applyLive(g *generation, saved *savedSettings) {
 	cfg := saved.Next
 	d := coreDeps(cfg, buildCameraURLs(cfg, ""))
-	change := core.SettingsChange{Scenes: &core.SceneSettings{Standby: d.StandbyScene, SceneFallbacks: d.SceneFallbacks, AutoEnabled: d.AutoEnabled, StartScene: d.StartScene, StudioModeHide: d.StudioModeHide}}
+	// シーンの設定は、同じでも省かず、いつも全部運ぶ（開始時のシーンの名前は、配信開始時の切替が無効のときも別の項目で運ぶ。spec 第5.5節）
+	change := core.SettingsChange{Scenes: &core.SceneSettings{Standby: d.StandbyScene, SceneFallbacks: d.SceneFallbacks, AutoEnabled: d.AutoEnabled, StartScene: d.StartScene, StartSceneName: d.StartSceneName, StudioModeHide: d.StudioModeHide}}
 	// 対象のコレクションは常に渡す（nil は変更なし、空への変更は空文字のポインタ）。同値なら core の門は変わらず、ScenesConfigured も出ない
 	collection := d.SceneCollection
 	change.SceneCollection = &collection
@@ -508,10 +517,6 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 	}
 	if saved.Old != nil {
 		old := coreDeps(saved.Old, buildCameraURLs(saved.Old, ""))
-		oldScenes := core.SceneSettings{Standby: old.StandbyScene, SceneFallbacks: old.SceneFallbacks, AutoEnabled: old.AutoEnabled, StartScene: old.StartScene, StudioModeHide: old.StudioModeHide}
-		if reflect.DeepEqual(*change.Scenes, oldScenes) {
-			change.Scenes = nil
-		}
 		var cameras []core.CameraSettings
 		for _, c := range old.Cameras {
 			cameras = append(cameras, core.CameraSettings{ID: c.ID, Name: c.Name, OnBad: c.OnBad, Thresholds: c.Thresholds})
@@ -533,7 +538,7 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 	}
 	if err == nil {
 		// OBS への問い合わせ（補助の接続、最大2秒）は App.mu の外で。持ったままだと窓と管理ページの状態の読み取りが止まる
-		g.obs.UpdateScenes(obsConfig(cfg).Scenes)
+		g.obs.UpdateScenes(saved.Version, obsConfig(cfg).Scenes)
 		if ctl, ok := g.core.(outerControl); ok {
 			// URL の書き換え。直列にして、対象は旧 liveConfig ではなく保存した新しい設定のものを、印と同じ区間で写す
 			a.obsInputRunMu.Lock()

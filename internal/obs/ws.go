@@ -49,6 +49,8 @@ type Config struct {
 	Password string // 空なら認証なしで接続する
 	// Scenes は config で割り当てたシーン名（待機シーンと開始時のシーン）。接続時に存在を確かめる。
 	Scenes []string
+	// SceneVersion は、この層を作る時点の設定の版（app の版）。UpdateScenes はこれ以下の版を無視する（BW-V02）。
+	SceneVersion uint64
 	// Cameras は地図で、メディアソースの URL を照合するカメラ（設定の順）。
 	Cameras []CameraConfig
 	// RTSPPort は MediaMTX の RTSP のポート。メディアソースの URL のポートと照合する。
@@ -136,6 +138,11 @@ type WS struct {
 	refresher     *refresher
 	connectedHook func(switcher.OBSConnected)
 	mapFails      int // 続けて地図を読めなかった接続の数
+	// scenesVer は UpdateScenes で受けた最後の設定の版（SI-16）。古い版と同じ版は無視する。
+	scenesVer uint64
+	// afterSceneQuery・afterNamesQuery は試験用。名前の問い合わせが戻ったあと、公開の前に呼ぶ（nil なら何もしない）。
+	afterSceneQuery func(version uint64)
+	afterNamesQuery func()
 }
 
 var _ Client = (*WS)(nil)
@@ -146,7 +153,8 @@ func New(cfg Config, log *slog.Logger) *WS {
 		log = slog.Default()
 	}
 	return &WS{
-		cfg: cfg, log: log, events: make(chan switcher.Event, eventBuffer), timeout: responseTimeout,
+		scenesVer: cfg.SceneVersion,
+		cfg:       cfg, log: log, events: make(chan switcher.Event, eventBuffer), timeout: responseTimeout,
 		clock: realClock{}, quiet: quietAfterRemoved, switchMax: switchMax,
 		backoffMin: backoffMin, backoffMax: backoffMax, eventQueueMax: eventQueueMax,
 		aux: NewAux(cfg, log),
