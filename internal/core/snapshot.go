@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/teru358/irl-live-keeper/internal/ingest"
@@ -140,7 +139,13 @@ func (c *Core) publish() {
 		},
 		URLs: make([]CameraURLs, len(c.cams)),
 	}
-	s.SceneDetails = sceneDetails(c.mapCopy, c.standbyName, c.fallbackRows, ms.HiddenEntries)
+	// 種類と逃がし先の親は、一致の間だけ結び付きで引く（一致でないときは空の表。別の対象の結び付きを使わない）
+	view := c.collectionView()
+	bind := emptyBindings()
+	if view.State == collMatch {
+		bind = c.ids.tbl
+	}
+	s.SceneDetails = sceneDetails(c.mapCopy, c.standbyName, c.fallbackRows, ms.HiddenEntries, bind)
 	for i, cam := range c.cams {
 		cs := CameraStatus{
 			FailKbps: cam.cfg.Thresholds.FailKbps, RecoverKbps: cam.cfg.Thresholds.RecoverKbps,
@@ -219,8 +224,9 @@ func (c *Core) publish() {
 	if c.noticesStore != nil && c.noticesStore.failing.Load() {
 		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("notices.write"))
 	}
+	// シーンの名前の注意は、一致の間（と、直前が一致の切断中）は、obs 由来の欠落を外して、結び付きの評価結果を使う（SI-16）
+	s.OBS.Warnings = c.applySceneNotes(s.OBS.Warnings, view)
 	// コレクションの状態と注意（SI-5）。シーン名とソースの注意は、門が閉じている間は外す
-	view := c.collectionView()
 	s.OBS.CollectionState, s.OBS.Collection, s.OBS.CollectionSetting = view.State, view.Name, view.Setting
 	s.OBS.Warnings = c.applyCollectionWarnings(s.OBS.Warnings, view)
 	if c.mediamtx != nil {
@@ -236,6 +242,7 @@ func (c *Core) publish() {
 	c.reconcileNotices(fallbackNames(ms), view)
 	s.Notices = c.notices.project()
 	c.noticesPublished()
+	c.sceneIDsPublished()
 	if c.lastErr != nil {
 		e := *c.lastErr
 		s.LastError = &e
@@ -423,45 +430,61 @@ func (s Snapshot) Render(lang i18n.Lang) any {
 }
 
 // sceneDetails は公開用の種類と逃がし先の親を地図から作る。本体が隠した項目（hidden）は映ると数える（switcher の「映る」と同じ。S2-107）。
-func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, hidden []switcher.HiddenEntry) map[string]obs.Scene {
+// 設定の名前は、Machine と同じ規則（引けない名前、結び付き、完全一致の名前。trim しない）で UUID に引く（SI-16。表 BW-S01・S02）。
+// 表示の Name と FallbackOf の親の名前は、今の地図の名前。
+func sceneDetails(m *scenemap.Map, standby string, rows []switcher.FallbackRow, hidden []switcher.HiddenEntry, b switcher.SceneBindings) map[string]obs.Scene {
 	out := make(map[string]obs.Scene)
-	if m != nil {
-		for uuid, sc := range m.Scenes {
-			cameras := scenemap.CamerasInWith(*m, uuid, shownWithTool(*m, hidden))
-			ids := make([]string, 0, len(cameras))
-			for _, id := range cameras {
-				ids = append(ids, id)
-			}
-			slices.Sort(ids)
-			out[uuid] = obs.Scene{UUID: uuid, Name: sc.Name, Kind: "none", Cameras: ids, FallbackOf: []string{}}
+	if m == nil {
+		return out
+	}
+	for uuid, sc := range m.Scenes {
+		cameras := scenemap.CamerasInWith(*m, uuid, shownWithTool(*m, hidden))
+		ids := make([]string, 0, len(cameras))
+		for _, id := range cameras {
+			ids = append(ids, id)
 		}
-		for uuid, sc := range out {
-			target := standby != "" && sc.Name == standby
-			for _, row := range rows {
-				if strings.TrimSpace(row.Fallback) == sc.Name {
-					target = true
-				}
-			}
-			if len(sc.Cameras) > 0 {
-				sc.Kind = "camera"
-			} else if target {
-				sc.Kind = "standby"
-			}
-			for _, parent := range out {
-				explicit := ""
-				for _, row := range rows {
-					if strings.TrimSpace(row.Scene) == parent.Name {
-						explicit = strings.TrimSpace(row.Fallback)
-						break
-					}
-				}
-				if (explicit != "" && explicit == sc.Name) || (explicit == "" && standby != "" && sc.Name == standby && parent.Name != standby && len(parent.Cameras) > 0) {
+		slices.Sort(ids)
+		out[uuid] = obs.Scene{UUID: uuid, Name: sc.Name, Kind: "none", Cameras: ids, FallbackOf: []string{}}
+	}
+	standbyUUID := resolveName(m, standby, b)
+	// 逃がし先になるシーン（待機と、全部の行の fallback）。明示行は scene ごとに先の行が優先で、fallback が空の行は明示行にしない
+	targets := map[string]bool{}
+	if standbyUUID != "" {
+		targets[standbyUUID] = true
+	}
+	explicit := map[string]string{} // 親の UUID → 宛先の UUID（引けなければ空）
+	seen := map[string]bool{}
+	for _, row := range rows {
+		to := resolveName(m, row.Fallback, b)
+		if to != "" {
+			targets[to] = true
+		}
+		if seen[row.Scene] {
+			continue
+		}
+		seen[row.Scene] = true
+		if from := resolveName(m, row.Scene, b); from != "" && row.Fallback != "" {
+			explicit[from] = to
+		}
+	}
+	for uuid, sc := range out {
+		if len(sc.Cameras) > 0 {
+			sc.Kind = "camera"
+		} else if targets[uuid] {
+			sc.Kind = "standby"
+		}
+		for parentUUID, parent := range out {
+			// 明示行があって宛先を引けなければ、共通の待機へ暗黙で逃がさない。明示行のない親だけが共通の待機へ逃げる
+			if to, ok := explicit[parentUUID]; ok {
+				if to != "" && to == uuid {
 					sc.FallbackOf = append(sc.FallbackOf, parent.Name)
 				}
+			} else if standbyUUID != "" && uuid == standbyUUID && parentUUID != standbyUUID && len(parent.Cameras) > 0 {
+				sc.FallbackOf = append(sc.FallbackOf, parent.Name)
 			}
-			slices.Sort(sc.FallbackOf)
-			out[uuid] = sc
 		}
+		slices.Sort(sc.FallbackOf)
+		out[uuid] = sc
 	}
 	return out
 }

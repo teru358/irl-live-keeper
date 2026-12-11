@@ -319,7 +319,9 @@ func (c *Core) beginStop(req stopReq) {
 		return
 	}
 	c.stop.started = true
+	c.closeInputs() // 受理を閉じる。処理中の1件は完了し、残りの通常入力は ErrStopped、改名の結果は捨てる
 	c.handle(switcher.Stopping{At: c.now()})
+	c.stopSceneIDs() // 記録を確定し、最後の revision の保存を始める（待たない。finishStop と Run の終わりが待つ）
 	// 停止が始まったら、見張りを取り消し、新しく頼まない（制御情報の Stopping で app の書き換えも止める）
 	if c.media != nil {
 		c.media.cancelAll()
@@ -349,6 +351,7 @@ func (c *Core) finishStop() {
 			c.log.Warn("could not save hidden.json before shutdown", "error", err)
 		}
 	}
+	c.waitSceneIDs() // 記録の最後の保存を、合計2秒の上限まで待つ
 	for _, d := range c.stop.dones {
 		close(d)
 	}

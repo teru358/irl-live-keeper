@@ -362,6 +362,63 @@ func TestNT17Persister(t *testing.T) {
 	})
 }
 
+// SI-10 の残り（SI-16 で足した）: 最終保存の存在確認が、上限のあとに戻っても、次の世代の保存を変えない。
+func TestNT17StaleExistenceCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		exists bool
+	}{{"存在する", true}, {"消えている", false}} {
+		t.Run("NT-17 上限のあとに存在確認が戻っても次の世代の保存を変えない（"+tc.name+"）", func(t *testing.T) {
+			fs, ft, lb := newFSProbe(), newFakeTimers(), &logBuf{}
+			inStat, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			returned := make(chan struct{})
+			fs.noticesFS.Exists = func(string) (bool, error) {
+				once.Do(func() { close(inStat) })
+				<-release
+				defer close(returned) // 戻った（この関数を出る）ことを知らせる
+				return tc.exists, nil
+			}
+			store, p, path := persisterFor(t, fs, ft, lb)
+			go p.run()
+			done := make(chan bool, 1)
+			go func() { done <- p.final(markFile(0), 0) }()
+			<-inStat
+			// 先に上限を鳴らして、旧世代の最終保存を諦めさせる。そのあとで存在確認を戻す
+			ft.nextOf(t, 2*time.Second, nil).fire()
+			if ok := <-done; ok {
+				t.Fatalf("確認できないのに成功を返した")
+			}
+			g2 := store.register(markFile(10), 10, true)
+			close(release)
+			<-returned // 旧世代の存在確認が戻ったあとで確かめる
+			// 次の世代の全量・dirty・ファイルは、旧世代の処理で変わらない
+			store.mu.Lock()
+			latest, rev, dirty := store.latest, store.latestRev, store.dirty
+			store.mu.Unlock()
+			if latest == nil || latest.Latest != 10 || rev != 10 || !dirty {
+				t.Errorf("次の世代の全量が変わった: latest=%+v rev=%d dirty=%v", latest, rev, dirty)
+			}
+			if _, err := os.Stat(path); err == nil {
+				t.Errorf("旧世代の処理がファイルを作った")
+			}
+			// 次の世代は、自分の全量を最後まで保存できる
+			p2 := newNoticesPersister(store, path, g2, testLog(io.Discard), noticesTiming{interval: time.Second, retry: 5 * time.Second, finalLimit: 2 * time.Second, timer: ft.timer})
+			go p2.run()
+			if !p2.final(markFile(10), 10) {
+				t.Fatalf("次の世代の最終保存が失敗した")
+			}
+			b, err := os.ReadFile(path)
+			if err != nil || latestOf(t, string(b)) != 10 {
+				t.Errorf("次の世代の保存の中身: %s (%v)", b, err)
+			}
+			if n := strings.Count(lb.String(), "level=ERROR"); n != 1 {
+				t.Errorf("旧世代の Error ログ = %d行, want 1", n)
+			}
+		})
+	}
+}
+
 func TestNT16Generations(t *testing.T) {
 	t.Run("NT-16 受付のあとに着いた旧世代の要求は捨てる（置き換えず、一時ファイルも残さない）", func(t *testing.T) {
 		fs := newFSProbe()

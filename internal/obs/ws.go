@@ -136,6 +136,11 @@ type WS struct {
 	refresher     *refresher
 	connectedHook func(switcher.OBSConnected)
 	mapFails      int // 続けて地図を読めなかった接続の数
+	// scenesVer は UpdateScenes で受けた最後の設定の版（SI-16）。古い版と同じ版は無視する。
+	scenesVer uint64
+	// afterSceneQuery・afterNamesQuery は試験用。名前の問い合わせが戻ったあと、公開の前に呼ぶ（nil なら何もしない）。
+	afterSceneQuery func(version uint64)
+	afterNamesQuery func()
 }
 
 var _ Client = (*WS)(nil)

@@ -9,6 +9,7 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/core"
 	"github.com/teru358/irl-live-keeper/internal/ingest"
 	"github.com/teru358/irl-live-keeper/internal/obs"
+	"github.com/teru358/irl-live-keeper/internal/sceneids"
 	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/supervisor"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
@@ -82,6 +83,10 @@ func coreDeps(cfg *config.Config, urls []camURLs) core.Deps {
 		SceneCollection: cfg.OBS.SceneCollection,
 		// Studio Mode の間の on_bad: hide のカメラの動き（standby / ignore / hide）
 		StudioModeHide: cfg.OBS.StudioModeHide,
+		// 開始時のシーンの名前は、配信開始時の切替が無効でも渡す（改名の追従の対象。StartScene は有効のときだけ）
+		StartSceneName: cfg.OnStreamStart.Scene,
+		// 改名の記録の対象（接続先とコレクション）。パスワードは含めない
+		SceneIDsTarget: sceneids.Target{Host: cfg.OBS.Host, Port: cfg.OBS.Port, Collection: cfg.OBS.SceneCollection},
 	}
 	for _, f := range cfg.OBS.SceneFallbacks {
 		d.SceneFallbacks = append(d.SceneFallbacks, switcher.FallbackRow{Scene: f.Scene, Fallback: f.Fallback})

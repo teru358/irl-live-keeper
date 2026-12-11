@@ -46,13 +46,13 @@ func TestCCSQ18ApplyLivePassesCollection(t *testing.T) {
 		}
 		return c.change
 	}
-	// 対象だけが変わる保存: Scenes と Cameras は差分省略のまま（nil）、対象だけが届く
+	// 対象だけが変わる保存: Cameras は差分省略のまま、Scenes は同じでもいつも全部届く（SI-16。spec 第5.5節）
 	got := apply(t, "A", "B")
 	if got.SceneCollection == nil || *got.SceneCollection != "B" {
 		t.Fatalf("対象が届かない: %v", got.SceneCollection)
 	}
-	if got.Scenes != nil {
-		t.Errorf("シーン設定が同じなのに送った: %+v", got.Scenes)
+	if got.Scenes == nil {
+		t.Errorf("シーン設定が同じでも全部運ぶはずが、送っていない")
 	}
 	// 空への変更は、nil（変更なし）ではなく空文字を指すポインタ
 	got = apply(t, "A", "")

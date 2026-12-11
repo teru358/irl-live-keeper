@@ -14,6 +14,7 @@ import (
 
 	"github.com/teru358/irl-live-keeper/internal/ingest"
 	"github.com/teru358/irl-live-keeper/internal/obs"
+	"github.com/teru358/irl-live-keeper/internal/sceneids"
 	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/supervisor"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
@@ -76,6 +77,20 @@ type Deps struct {
 	noticesFS *noticesFS
 	// sceneNotes は試験用のシーンの注意の入口（nil なら既定の未評価）。SI-16 が本物に替える。
 	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
+	// StartSceneName は開始時のシーンの名前。配信開始時の切替が無効（StartScene が nil）でも、名前を保つ
+	// （改名の追従の対象。StartScene が非 nil ならその値を使う）。
+	StartSceneName string
+	// SceneIDsTarget は記録の対象（接続先とコレクション。Password は含めない）。SceneIDsPath は state/scene-ids.json のパス
+	// （空なら記録を書かず、メモリだけ）。SceneIDsRestored は起動のとき LoadSceneIDs で読んだ記録、SceneIDsInheritedDirty は
+	// 前の世代から引き継いだ未保存の全量であること、SceneIDsStore は世代をまたぐ保存の入れ物（nil ならこの core だけの入れ物）。
+	SceneIDsTarget         sceneids.Target
+	SceneIDsPath           string
+	SceneIDsRestored       sceneids.File
+	SceneIDsInheritedDirty bool
+	SceneIDsStore          *SceneIDsStore
+	// sceneIDsTiming・sceneIDsFS は試験用（再試行の間隔・最後の保存の上限・時計、ファイル操作）。
+	sceneIDsTiming noticesTiming
+	sceneIDsFS     *noticesFS
 	// StopTimeout は Stopping が待つ上限。0 なら DefaultStopTimeout（2 秒）。
 	StopTimeout time.Duration
 	// Samples は Poller の出力（全カメラの Sample の1組）。
@@ -145,14 +160,19 @@ type Core struct {
 	now             func() time.Time
 
 	// 中核ループと実行役の間のチャネル。どれもバッファなし。
-	batches    chan *switcher.Batch // 中核ループ → 実行役。列の先頭を1つだけ差し出す
-	approvals  chan approveReq      // 実行役 → 中核ループ
-	results    chan switcher.Event  // 実行役 → 中核ループ。SceneRequestDone と BatchDone を送った順に届ける
-	cmds       chan cmdReq          // Command → 中核ループ
-	stopped    chan struct{}        // Run が戻ったら閉じる
-	settingsCh chan settingsReq
-	seenCh     chan seenReq // SeenNotices → 中核ループ
-	stopCh     chan stopReq // Stopping → 中核ループ
+	batches   chan *switcher.Batch // 中核ループ → 実行役。列の先頭を1つだけ差し出す
+	approvals chan approveReq      // 実行役 → 中核ループ
+	results   chan switcher.Event  // 実行役 → 中核ループ。SceneRequestDone と BatchDone を送った順に届ける
+	cmds      chan cmdReq          // Command → 中核ループ
+	stopped   chan struct{}        // Run が戻ったら閉じる
+	seenCh    chan seenReq         // SeenNotices → 中核ループ
+	stopCh    chan stopReq         // Stopping → 中核ループ
+
+	// 設定の列（spec 第5.5節。mutex で守る上限なしの FIFO と、容量1の起床チャネル）。受理の終わり（settingsClosed）も同じ mutex で守る。
+	settingsMu     sync.Mutex
+	settingsQ      []settingsInput
+	settingsClosed bool
+	settingsWake   chan struct{}
 
 	snap     atomic.Pointer[Snapshot]
 	settings atomic.Pointer[Settings]
@@ -194,6 +214,12 @@ type Core struct {
 	noticeSent   uint64            // 最後に保存の入れ物へ渡した revision
 	// sceneNotes はシーンの設定の注意を作る入口（SI-16 までの既定は未評価。SI-16 が結び付きの評価に替える。試験で差し替える）
 	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
+
+	// ---- シーンの UUID の記録と結び付き（SI-16。sceneids.go） ----
+	ids         sceneIDsState
+	autoEnabled bool    // 自動切替が有効か（設定の値）
+	startScene  *string // 配信開始時の切替が有効なときの開始時のシーン。無効なら nil
+	startName   string  // 開始時のシーンの名前（無効でも保つ。要約の Start）
 
 	// ---- 0b: 隠す・戻す ----
 	studioHide  string // Studio Mode のときの hide のカメラの動き
@@ -260,16 +286,16 @@ func New(d Deps) *Core {
 		m: d.Machine, obs: d.OBS, standbyName: d.StandbyScene, fallbackRows: slices.Clone(d.SceneFallbacks),
 		samples: d.Samples, mediamtx: d.MediaMTX, warningMessages: d.WarningMessages, slowRead: d.SlowReaders,
 		log: d.Log, tick: d.Tick, now: d.Now,
-		batches:    make(chan *switcher.Batch),
-		approvals:  make(chan approveReq),
-		results:    make(chan switcher.Event),
-		cmds:       make(chan cmdReq),
-		stopped:    make(chan struct{}),
-		stopCh:     make(chan stopReq),
-		settingsCh: make(chan settingsReq),
-		seenCh:     make(chan seenReq),
-		gateOpened: make(chan struct{}, 1),
-		unknown:    map[itemKey]bool{},
+		batches:      make(chan *switcher.Batch),
+		approvals:    make(chan approveReq),
+		results:      make(chan switcher.Event),
+		cmds:         make(chan cmdReq),
+		stopped:      make(chan struct{}),
+		stopCh:       make(chan stopReq),
+		settingsWake: make(chan struct{}, 1),
+		seenCh:       make(chan seenReq),
+		gateOpened:   make(chan struct{}, 1),
+		unknown:      map[itemKey]bool{},
 
 		collectionSetting: d.SceneCollection, gateSent: switcher.GateOpen, observe: d.observe, observeBatches: d.observeBatches,
 
@@ -292,11 +318,16 @@ func New(d Deps) *Core {
 		}
 	}
 	var start *string
+	c.startName = d.StartSceneName
 	if d.StartScene != nil {
 		v := *d.StartScene
 		start = &v
+		c.startName = v
 	}
+	c.autoEnabled, c.startScene = d.AutoEnabled, start
+	c.initSceneIDs(d)
 	// ループを始める前の最初の Event。チャネルは通さない。
+	initial := cloneBindings(c.ids.tbl)
 	c.handle(switcher.ScenesConfigured{
 		At:             c.now(),
 		Standby:        d.StandbyScene,
@@ -308,6 +339,8 @@ func New(d Deps) *Core {
 		StudioModeHide: d.StudioModeHide,
 		// 起動の時点は未接続なので GateNone（Machine の初期値 open のまま。最初の OBSConnected で必ず明示する）
 		CollectionGate: c.collectionView().Gate,
+		// 記録から投影した結び付き（全量。記録がなくても空を明示する）
+		SceneBindings: &initial,
 	})
 	// 起動のとき hidden.json から読んだ記録（設定のあと、最初の接続より前に1回）。
 	c.handle(switcher.HiddenRestored{At: c.now(), Entries: d.HiddenRestored})
@@ -388,11 +421,15 @@ func (c *Core) Run(ctx context.Context) {
 		wg.Go(func() { c.pers.run(ctx) })
 	}
 	c.startNotices()
+	c.startSceneIDs()
 	defer wg.Wait()
 	defer c.waitSyncWrites()
 	c.loop(ctx, tick)
+	c.closeInputs()  // beginStop を通らない終わりでも、受理を閉じて未処理の通常入力を放す
+	c.stopSceneIDs() // 最終の revision の保存を始める（beginStop で始めていれば何もしない）
 	releaseAll()
 	c.flushNotices()
+	c.waitSceneIDs() // finishStop と同じ合計の上限で待つ（ctx.Done や Stopping の待ち切れの道でも）
 }
 
 // loop は中核ループ。どのチャネルへの送信でも止まらない。
@@ -430,14 +467,11 @@ func (c *Core) loop(ctx context.Context, tick <-chan time.Time) {
 			} else {
 				req.reply <- c.handle(switcher.Command{At: c.now(), Kind: req.kind})
 			}
-		case req := <-c.settingsCh:
-			if c.stop.started { // 止め始めたあとは受け付けない（状態も番号も変えない）
-				req.reply <- ErrStopped
-				continue
-			}
-			c.applySettings(req.change)
-			c.publish()
-			req.reply <- nil
+		case <-c.settingsWake:
+			c.onSettingsInput()
+			continue
+		case <-c.ids.savedWake:
+			c.onSceneIDsSaved()
 			continue
 		case req := <-c.seenCh:
 			c.onSeen(req)
@@ -531,6 +565,7 @@ func (c *Core) handle(ev switcher.Event) error {
 		return nil
 	}
 	ev = c.attachGate(ev)
+	ev = c.attachBindings(ev)
 	if d, ok := ev.(switcher.ItemRequestDone); ok {
 		ev = c.fixItemResult(d)
 	}

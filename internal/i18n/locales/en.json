@@ -35,6 +35,7 @@
     "notice.scene_unresolvable": "Cannot tie the scene \"{name}\" to a scene in OBS. Check the name in the settings.",
     "notice.scene_rename_blocked": "The scene \"{name}\" was renamed, but the settings could not be fixed to match. Check the name in the settings.",
     "notice.scene_write_failed": "The scene rename could not be written to the settings file.",
+    "notice.scene_rebuilt": "The scene \"{name}\" was recreated, so it was linked to the new scene.",
     "studio.ignore": "Studio Mode is not recommended for outdoor streams. Hiding is paused while Studio Mode is on.",
     "studio.hide": "Studio Mode is not recommended for outdoor streams. Hiding is active. Turn off \"Duplicate Scene\" in OBS for it to affect the stream.",
     "studio.standby": "Studio Mode is not recommended for outdoor streams. The standby scene is used instead of hiding.",

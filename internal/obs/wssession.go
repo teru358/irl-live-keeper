@@ -387,7 +387,7 @@ func (w *WS) reload(ctx context.Context, c *mainConn, q *evq, gen int, first, le
 		res.err = err
 		return res
 	}
-	w.checkNames(ctx, c)
+	w.checkNames(ctx, c, res.legacy)
 	m, reason, err := w.readFirstMap(ctx, c, res.legacy, now, &res.bnd)
 	if err != nil {
 		res.err = err
@@ -909,16 +909,29 @@ func (w *WS) fetchConnected(ctx context.Context, c *mainConn, legacy bool, now f
 }
 
 // checkNames は config のシーン名（待機シーンと開始時のシーン）が OBS にあるかを確かめ、なければ警告にする。
-// カメラのメディアソースの警告は、地図から作る。
-func (w *WS) checkNames(ctx context.Context, c *mainConn) {
+// カメラのメディアソースの警告は、地図から作る。問い合わせは lock の外で行い、戻ったら同じ接続のときだけ、
+// 取れた一覧と、公開する時点の今の名前から警告を作る（問い合わせの間に UpdateScenes が名前を替えていても、
+// 新しい名前で評価する）。切れた接続の結果は公開しない。
+func (w *WS) checkNames(ctx context.Context, c *mainConn, legacy bool) {
 	l, err := mcall(w, ctx, c, "GetSceneList", func(cli *goobs.Client) (*scenes.GetSceneListResponse, error) {
 		return cli.Scenes.GetSceneList()
 	})
-	w.setNameWarnings(sceneNameWarnings(l, err, w.configuredScenes()))
+	if w.afterNamesQuery != nil {
+		w.afterNamesQuery()
+	}
+	w.mu.Lock()
+	if w.cur != c {
+		w.mu.Unlock()
+		return
+	}
+	warns := sceneNameWarnings(l, err, w.cfg.Scenes)
+	w.warnBase = warns
+	w.mu.Unlock()
+	w.logNameWarnings(warns, legacy)
 }
 
 // sceneNameWarnings は、OBS のシーンの一覧と config のシーン名から、警告を作る（つないだときの照合と、
-// すぐ反映の照合し直し〔UpdateScenes〕で同じ形にする）。
+// すぐ反映の照合し直し〔UpdateScenes〕で同じ形にする）。名前は生のまま渡し、引用は表示のときに1回だけ行う。
 func sceneNameWarnings(l *scenes.GetSceneListResponse, err error, names []string) []i18n.Msg {
 	if err != nil {
 		return []i18n.Msg{i18n.New("obs.scene_list", "error", err.Error())}
@@ -930,24 +943,20 @@ func sceneNameWarnings(l *scenes.GetSceneListResponse, err error, names []string
 	}
 	for _, n := range names {
 		if n != "" && !have[n] {
-			warns = append(warns, i18n.New("obs.scene_missing", "name", fmt.Sprintf("%q", n)))
+			warns = append(warns, i18n.New("obs.scene_missing", "name", n))
 		}
 	}
 	return warns
 }
 
-// setNameWarnings は、シーン名の警告をログに書き、status の warnings の元を置き換える。
-func (w *WS) setNameWarnings(warns []i18n.Msg) {
+// logNameWarnings は、シーン名の警告をログに書く。名前の注意（obs.scene_missing）のログは古い OBS だけがここから出す。
+// 通常の OBS では、結び付きで引いた core の結果から出す（改名の追従中に誤った WARN を出さない。表 §5）。
+// 一覧を読めなかったこと（obs.scene_list）は、どちらでもここから出す。
+func (w *WS) logNameWarnings(warns []i18n.Msg, legacy bool) {
 	for _, m := range warns {
+		if m.Code == "obs.scene_missing" && !legacy {
+			continue
+		}
 		w.log.Warn("OBS configuration warning", "msg", i18n.Render(i18n.EN, m))
 	}
-	w.mu.Lock()
-	w.warnBase = warns
-	w.mu.Unlock()
-}
-
-func (w *WS) configuredScenes() []string {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-	return append([]string(nil), w.cfg.Scenes...)
 }

@@ -62,6 +62,11 @@ func noticesPath(base string) string {
 	return filepath.Join(base, stateDirName, "notices.json")
 }
 
+// sceneIDsPath はシーンの UUID の記録 scene-ids.json のパス（hidden.json と同じ state/ の下）。
+func sceneIDsPath(base string) string {
+	return filepath.Join(base, stateDirName, "scene-ids.json")
+}
+
 // generate は config.yaml がないときの生成。テストで差し替える。
 var generate = config.Generate
 
@@ -113,7 +118,7 @@ type obsRunner interface {
 	obs.Client
 	runner
 	Warnings() []string
-	UpdateScenes([]string)
+	UpdateScenes(uint64, []string)
 }
 type mediaWatcher interface {
 	core.MediaWatcher
@@ -176,11 +181,16 @@ type generation struct {
 type App struct {
 	// noticesStore はお知らせの保存の入れ物。App が1つ持ち、全世代の core に渡す。未保存の最新の全量を次の世代へ
 	// 引き継ぎ、古い世代の遅れた書き込みを捨てる（表 §1）。
-	noticesStore           *core.NoticesStore
-	sourcesStore           *sources.Store
-	filesStore             *sources.FilesStore
-	pendingSettings        *savedSettings
-	liveConfig             *config.Config
+	noticesStore *core.NoticesStore
+	// sceneIDsStore はシーンの UUID の記録の保存の入れ物。App が1つ持ち、全世代の core に渡す（「再起動して反映」でも、
+	// 未保存の最新の全量を次の世代へ引き継ぐ。表 BW-D15）。
+	sceneIDsStore   *core.SceneIDsStore
+	sourcesStore    *sources.Store
+	filesStore      *sources.FilesStore
+	pendingSettings *savedSettings
+	liveConfig      *config.Config
+	// settingsVersion は設定ファイルを書くたびに App.mu の中で1つ進める版（SI-16。obs の UpdateScenes だけが使う。core には渡さない）。
+	settingsVersion        uint64
 	savedSession           string
 	settingsReady          chan struct{}
 	updateOBSInput         bool
@@ -269,7 +279,7 @@ func newApp(opts Options, deps appDeps) *App {
 			return &http.Server{Handler: web.NewWithAuth(c, p, app.adminPort, auth, lang), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 		}
 	}
-	app = &App{noticesStore: core.NewNoticesStore(), auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1)}
+	app = &App{noticesStore: core.NewNoticesStore(), sceneIDsStore: core.NewSceneIDsStore(), auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1)}
 	return app
 }
 
@@ -628,6 +638,10 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	deps.HiddenPath, deps.HiddenRestored, deps.HiddenLoadWarning = hiddenPath(base), hidden, i18n.Render(lang, hiddenWarn)
 	deps.HiddenLoadMessage = hiddenWarn
 	deps.NoticesPath, deps.NoticesStore = noticesPath(base), a.noticesStore
+	// シーンの UUID の記録。core を作る前に読む（未保存の全量が入れ物にあればそれを優先。壊れていれば空でログ1行）
+	ids := core.LoadSceneIDs(a.sceneIDsStore, sceneIDsPath(base), log)
+	deps.SceneIDsPath, deps.SceneIDsStore = sceneIDsPath(base), a.sceneIDsStore
+	deps.SceneIDsRestored, deps.SceneIDsInheritedDirty = ids.File, ids.InheritedDirty
 	deps.Machine = switcher.New(switcher.Config{
 		RestartWait: restartWait,
 		Endpoint:    switcher.Endpoint{Host: cfg.OBS.Host, Port: cfg.OBS.Port},

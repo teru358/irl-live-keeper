@@ -122,11 +122,11 @@ func TestUpdateScenesReplacesWarningsThroughAuxiliaryConnection(t *testing.T) {
 	if got := h.w.Warnings(); len(got) != 1 || !strings.Contains(got[0], "Missing old") {
 		t.Fatalf("initial warnings = %v", got)
 	}
-	h.w.UpdateScenes([]string{"Live"})
+	h.w.UpdateScenes(1, []string{"Live"})
 	if got := h.w.Warnings(); len(got) != 0 {
 		t.Fatalf("warnings after matching name = %v", got)
 	}
-	h.w.UpdateScenes([]string{"Missing new"})
+	h.w.UpdateScenes(2, []string{"Missing new"})
 	if got := h.w.Warnings(); len(got) != 1 || !strings.Contains(got[0], "Missing new") || strings.Contains(strings.Join(got, " "), "Missing old") {
 		t.Fatalf("warnings after replacement = %v", got)
 	}
@@ -140,7 +140,7 @@ func TestUpdateScenesWhileDisconnectedUsesNewNamesOnReconnect(t *testing.T) {
 	h.awaitConnected(1)
 	h.s.kill(1)
 	h.awaitDisconnected(1)
-	h.w.UpdateScenes([]string{"Missing after reconnect"})
+	h.w.UpdateScenes(1, []string{"Missing after reconnect"})
 	h.awaitConnected(2)
 	if got := h.w.Warnings(); len(got) != 1 || !strings.Contains(got[0], "Missing after reconnect") {
 		t.Fatalf("warnings after reconnect = %v", got)

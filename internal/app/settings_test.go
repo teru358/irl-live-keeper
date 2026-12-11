@@ -310,10 +310,14 @@ func (c *settingsCore) ApplySettings(_ context.Context, v core.SettingsChange) e
 
 type settingsOBS struct {
 	obsRunner
-	names []string
+	names   []string
+	version uint64
+	calls   int
 }
 
-func (o *settingsOBS) UpdateScenes(v []string) { o.names = v }
+func (o *settingsOBS) UpdateScenes(ver uint64, v []string) {
+	o.version, o.names, o.calls = ver, v, o.calls+1
+}
 
 type settingsLog struct {
 	logHandle
