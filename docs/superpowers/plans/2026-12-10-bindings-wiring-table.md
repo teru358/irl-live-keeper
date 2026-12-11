@@ -1,6 +1,6 @@
 # SI-16 — core と app の結び付き・core へ渡す列の設計表
 
-- 版: v0.4（2026-12-11）。実装前の案。今回の変更は本表と task 表の SI-16・SI-17・変更履歴だけ。製品コード・試験・spec は変更せず、commit しない。
+- 版: v0.5（2026-12-11）。実装前の案。今回の変更は本表と task 表の SI-16・SI-17・変更履歴だけ。製品コード・試験・spec は変更せず、commit しない。
 - 正: [spec v1.04](../specs/2026-12-09-scene-identity-design.md) §5.1〜5.5・§8・§9、[task 表](2026-12-10-scene-identity-tasks.md) SI-16 / SI-17。
 - 引継ぎ: [SI-15 v0.2](2026-12-10-switcher-table-bindings.md)、[SI-5 v0.2](2026-12-10-core-table-collection.md)、[SI-6 v0.2](2026-12-10-outer-gate-table.md)。現行実装の SI-14・SI-15 の型を使う。
 - 目的: 名前をまだ書き替えていない間も同じ UUID を使い、設定ファイルを書いた順を core まで保つ。以下の型・名前・未規定の動作は実装役へ渡す提案。
@@ -116,10 +116,10 @@ loop は通知で先頭1件を外し、残りがあれば通知を戻す。空�
 | 行名 / 送り手 | 投入・順序・待ち方 |
 |---|---|
 | BW-Q01 通常保存 | SettingsTransaction が App.mu 下で Write 成功→版を進め保存単位に保持→ApplySaved で ApplyApplying。applyLive は全 Scenes（StartSceneName含む）と対象を作り投入する。既存カメラ差分省略は可 |
-| BW-Q02 通常応答 | applyLive は App.mu を持たず ApplySettings で待つ。ApplySettings は context/停止の事前確認→EnqueueSettings→返信/ctx/stopped を待つ薄いラッパー。成功返信は設定・Snapshot・制御情報公開後、OBS バッチ完了は待たない |
+| BW-Q02 通常応答 | applyLive は App.mu を持たず ApplySettings で待つ。ApplySettings は停止の事前確認→EnqueueSettings→返信/ctx/stopped を待つ薄いラッパー。ctx は投入のあとの応答待ちにだけ使い、ctx が終わっていても停止していなければ投入する（SI-17 のレビューの決め。SaveSeq が追いつかない道をなくす）。成功返信は設定・Snapshot・制御情報公開後、OBS バッチ完了は待たない |
 | BW-Q03 待つ間の別保存 | 製品経路では Applying により次の通常保存は既存409、改名は SI-17 の Later。低レベルAPIに別要求が来ても末尾追加は直ちに完了、FIFOで全件処理し各自に返信する |
 | BW-Q04 反映完了 | 応答成功後、版付き UpdateScenes と既存の URL 処理を App.mu 外で行い、finishApplyLive の一つの App.mu 区間で liveConfig/g.target の差替えと ApplyApplied を行う。古い cfg を完了後に再代入する処理を置かない |
-| BW-Q05 失敗/期限切れ | 受理前の停止/ctx取消しは投入しない。受理後の待ち切れは列から消さず、停止で未処理を解放する場合を除き core は必ずあとで反映し、容量1返信へ送る。app は ApplyFailed のまま、liveConfig/g.target は旧値、UpdateScenes は呼ばない。SI-6 の再検査がずれた対象への書込みを止める。次の通常保存の成功で全 Scenes とともに liveConfig/g.target/obs の名前がそろう |
+| BW-Q05 失敗/期限切れ | 受理前の停止だけは投入しない（ctx の取消しは投入を止めない）。受理後の待ち切れは列から消さず、停止で未処理を解放する場合を除き core は必ずあとで反映し、容量1返信へ送る。app は ApplyFailed のまま、liveConfig/g.target は旧値、UpdateScenes は呼ばない。SI-6 の再検査がずれた対象への書込みを止める。次の通常保存の成功で全 Scenes とともに liveConfig/g.target/obs の名前がそろう |
 | BW-Q06 改名結果（SI-17） | App.mu 下で書込み・版更新・liveConfig の名前のみ更新→頼んだ core の EnqueueRenameResult。応答を待たない。成功・失敗・Later・前提変更も同じ FIFO。成功の全 Names と ID を運ぶ |
 | BW-Q07 再起動/終了 | ApplyRestart は列に入れない。Applying の間に旧 core を停止・flushし新 core を作る。列の close と enqueue は同じ mutex で直列化し、停止後は ErrStopped。未処理通常要求は ErrStopped、改名結果は捨てる。次 core へ転送しない |
 
@@ -227,6 +227,7 @@ status とベルは同じ評価結果・同じ i18n Msg（BW-S03 の専用 code 
 
 ## 変更履歴
 
+- v0.5（2026-12-11）: SI-17 のレビューの決め。ApplySettings は ctx が終わっていても停止していなければ投入し、ctx は応答待ちにだけ使う（BW-Q02・BW-Q05）。
 - v0.4（2026-12-11）: 実装のレビュー3回目の決め。控えから戻したときの記録の破棄の範囲（同じプロセスの中）と、保証の外の重なった故障の場合を明記した。
 - v0.3（2026-12-11）: 実装のレビュー（Codex sol）I-2 の決め。rename の中で止まった旧世代の I/O があるとき、新世代の保存の完了は待ちうる（loop・受付・停止は待たせない）と明記した。
 - v0.2（2026-12-10）: Fable I-1・I-2（案A）・M-1〜M-7、Q1・Q2 の決定と SI-9 の名前照合 WARN を反映。停止保存の上限・全注意の共通入口・設定入力時の整備・版と地図の競合・試験列・task 分担・spec 追加案を更新。

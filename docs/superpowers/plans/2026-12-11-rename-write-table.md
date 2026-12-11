@@ -1,11 +1,11 @@
 # SI-17 — 改名の書き込みの設計表
 
-- 版: v0.2（2026-12-11）。実装前の案。製品コード・試験・spec・task 表は変更せず、commit しない。
+- 版: v0.3（2026-12-11）。実装前の案。製品コード・試験・spec・task 表は変更せず、commit しない。
 - 正: [spec v1.07](../specs/2026-12-09-scene-identity-design.md) §5.2・§5.5〜5.6・§6.1〜6.2・§8 core/app・§9「改名の書き込み」、[task 表 SI-17](2026-12-10-scene-identity-tasks.md)。
 - 引継ぎ: [SI-16 v0.4](2026-12-10-bindings-wiring-table.md) BW-P05・BW-D10・§5、[SI-10 v0.2](2026-12-10-notices-table.md)。表の RW-* は設計・試験の照合用の行名。
 - 目的: 設定ファイルを先に書き、控えの UUID と行鍵で記録を移す。保存前も同じ UUID を追い、通常保存・再起動・落ちたあとの起動で別シーンへ取り違えない。
 
-- 変更履歴: v0.2 — Fable レビュー I-1〜I-6 と Minor を反映（M-5 は末尾に不採用理由）。I-2 は main に合わせた。
+- 変更履歴: v0.3 — コードのレビューの決め: RW-A01b（人の保存の番号 SaveSeq）を足した。status の待機先の行の警告（fallback.scene・fallback.target）は残すが、理由を言わず影響だけの文（「使えないため」）にし、理由は名前単位の共通の注意だけが言う。v0.2 — Fable レビュー I-1〜I-6 と Minor を反映（M-5 は末尾に不採用理由）。I-2 は main に合わせた。
 
 ## 0. 決めた細部（spec にない部分の案）
 
@@ -59,6 +59,7 @@
 |---|---|---|
 | RW-A01 / 1 | lock→元の世代を検査→ApplyApplying なら Later。それ以外の Apply 状態は書込みを許可（対象などの検査は続ける）。Apply 状態を変更せず、小窓の反映中表示も出さない | RW-T04,06,09 |
 | RW-A02 / 2 | 現在の設定（liveConfig）の host/port/collection が request.Target と完全一致か。違えば PreconditionsChanged。Password は対象に含めない | RW-T10 |
+| RW-A01b / 1b | 依頼の SaveSeq（core が依頼を送る時点で最後に処理した通常の設定入力の番号）が今の App.saveSeq と違えば、書かずに PreconditionsChanged を元 core へ1件返す。App.saveSeq は人の保存（SettingsTransaction の Write）だけが進め、改名の書き込みでは進めない。SettingsChange.SaveSeq で core へ運び、core は max で覚える。世代の作成時は Deps.SaveSeq に今の値。送信済みの古い依頼が、選び直した別 UUID の設定を上書きする道を閉じる（SI-17 のコードのレビュー1回目 Critical） | RW-T10 |
 | RW-A03 / 3 | 最新 raw を読む→config.Parse→ディスクの対象も照合→SceneNamesOf.Equal(Before)。行の数・順、無効 Start も含む。不一致なら PreconditionsChanged。読取/parse失敗は Failed | RW-T02,10,12 |
 | RW-A04 / 4 | ApplySceneNames(raw, Before, After)。待機・Start・行の添字に一括代入。名前で検索置換しない。ErrSceneNamesChanged は PreconditionsChanged、他エラーは Failed | RW-T03,12 |
 | RW-A05 / 5 | 出力を parse し `ValidateChanged(old)` で通常保存と同じ設定検証を行う。old は A03 の raw を parse した設定（liveConfig ではない）。改名はポートを変えないため bind する `CheckPorts` は呼ばない。資格情報を再生成・並べ替えしない。1件でも不正なら全体 Failed、部分書込みなし | RW-T06,11,12 |
