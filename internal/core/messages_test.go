@@ -17,8 +17,8 @@ func TestStatusMessageSourcesEnglish(t *testing.T) {
 	sw := i18n.New("switch.start_missing", "scene", "camera")
 	h.core.noteSwitcherError(&switcher.ErrorInfo{At: time.Now(), Localized: sw})
 	messages = append(messages, h.core.lastErr.Message)
-	st := supervisor.Status{LastError: "MediaMTX が終了しました", LastMessage: i18n.New("mediamtx.exit")}
-	h.core.noteMediaMTXError(st.LastError, st.LastMessage)
+	st := supervisor.Status{LastError: "MediaMTX が終了しました", LastMessage: i18n.New("mediamtx.exit"), ErrorSeq: 1}
+	h.core.noteMediaMTXError(st.ErrorSeq, st.LastError, st.LastMessage)
 	messages = append(messages, h.core.lastErr.Message)
 	if len(messages) != 3 {
 		t.Fatalf("文の数: %d", len(messages))

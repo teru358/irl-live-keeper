@@ -232,7 +232,7 @@ func (c *Core) publish() {
 	if c.mediamtx != nil {
 		st := c.mediamtx()
 		s.MediaMTX = st.State
-		c.noteMediaMTXError(st.LastError, st.LastMessage)
+		c.noteMediaMTXError(st.ErrorSeq, st.LastError, st.LastMessage)
 		if c.lastErr != nil && c.lastErr.Source == SourceMediaMTX && st.LastMessage.Code != "" {
 			c.lastErr.Message = st.LastMessage
 		}
@@ -296,11 +296,12 @@ func (c *Core) withCameraName(m i18n.Msg) i18n.Msg {
 }
 
 // noteMediaMTXError は supervisor の LastError を見る。空になっても前の記録は消さない。
-func (c *Core) noteMediaMTXError(msg string, message i18n.Msg) {
-	if msg == c.prevMtxErr {
+// 新しい発生かどうかは文字列ではなく ErrorSeq の変化で決める（同じ文が続いても、お知らせの時刻と番号を進めるため）。
+func (c *Core) noteMediaMTXError(seq uint64, msg string, message i18n.Msg) {
+	if seq == c.prevMtxSeq {
 		return
 	}
-	c.prevMtxErr = msg
+	c.prevMtxSeq = seq
 	if msg != "" {
 		c.offerError(LastError{At: c.now(), Source: SourceMediaMTX, Message: message})
 	}

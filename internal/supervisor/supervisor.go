@@ -47,6 +47,9 @@ type Status struct {
 	State       string
 	LastError   string
 	LastMessage i18n.Msg
+	// ErrorSeq は、エラーが記録されるたびに1つ進む番号。同じ文のエラーが続いても進むので、
+	// 呼ぶ側は文字列ではなくこの番号で新しい発生を見分ける。
+	ErrorSeq uint64
 }
 
 // Supervisor は MediaMTX の子プロセスを起動し、落ちたら再起動する。
@@ -143,6 +146,7 @@ func (s *Supervisor) setStatus(state, lastErr string) {
 	s.status.State = state
 	if lastErr != "" {
 		s.status.LastError = lastErr
+		s.status.ErrorSeq++
 		s.status.LastMessage = i18n.Text(lastErr)
 	}
 }
@@ -514,6 +518,7 @@ func (s *Supervisor) setMessage(state string, msg i18n.Msg) {
 	s.status.State = state
 	s.status.LastMessage = msg
 	s.status.LastError = i18n.Render(i18n.JA, msg)
+	s.status.ErrorSeq++
 }
 
 // cameraOfPath は MediaMTX の path に当たるカメラの id を返す（なければ空）。

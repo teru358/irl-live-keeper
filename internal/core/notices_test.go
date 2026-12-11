@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -311,9 +312,12 @@ func TestNT03SameInputsKeepNumbers(t *testing.T) {
 	})
 }
 
+var mtxErrSeq atomic.Uint64
+
 // mtx は MediaMTX の ERR の行を status に載せる。
+// 呼ぶたびに新しい発生として、ErrorSeq を1つ進める。
 func mtxErr(line string) supervisor.Status {
-	return supervisor.Status{State: supervisor.StateRunning, LastError: line, LastMessage: i18n.Text(line)}
+	return supervisor.Status{State: supervisor.StateRunning, LastError: line, LastMessage: i18n.Text(line), ErrorSeq: mtxErrSeq.Add(1)}
 }
 
 func TestNT04ErrorsMerge(t *testing.T) {
@@ -1179,6 +1183,62 @@ func TestNT24SceneConditionsRestored(t *testing.T) {
 		sn = h.direct(h.directConnect(testCollection))
 		if len(sn.Notices.Items) != 0 || len(h.core.notices.conds) != 0 {
 			t.Errorf("評価のあと、条件が残った: %+v conds=%d", sn.Notices, len(h.core.notices.conds))
+		}
+	})
+}
+
+// MediaMTX が同じ理由で続けて終わったときは、番号で新しい発生を見分ける（SI-12 の直し）。
+func TestMediaMTXSameExitTwice(t *testing.T) {
+	exit := func(seq uint64) supervisor.Status {
+		return supervisor.Status{State: supervisor.StateDown, LastError: "MediaMTX が終了しました", LastMessage: i18n.New("mediamtx.exit"), ErrorSeq: seq}
+	}
+	t.Run("同じ文の終了が2回続くと1件のまま時刻と番号が進む", func(t *testing.T) {
+		h := newHarness(t)
+		h.start()
+		h.setMediaMTX(exit(1))
+		h.settle()
+		s := h.waitSnap("1件", func(s Snapshot) bool { return s.Notices.Latest == 1 })
+		firstAt := s.Notices.Items[0].At
+		h.clk.Advance(5 * time.Second)
+		h.setMediaMTX(exit(2))
+		h.settle()
+		s = h.waitSnap("まとめ", func(s Snapshot) bool { return s.Notices.Latest == 2 })
+		if eventCount(s.Notices) != 1 || !slices.Equal(ids(s.Notices), []uint64{2}) {
+			t.Errorf("items = %v, want [2] の1件", ids(s.Notices))
+		}
+		if !s.Notices.Items[0].At.After(firstAt) {
+			t.Errorf("at が進んでいない")
+		}
+	})
+	t.Run("間に別のできごとがあれば別の項目", func(t *testing.T) {
+		h := newHarness(t)
+		h.start()
+		h.setMediaMTX(exit(1))
+		h.settle()
+		h.waitSnap("1件", func(s Snapshot) bool { return s.Notices.Latest == 1 })
+		h.setMediaMTX(mtxErr("ERR other"))
+		h.settle()
+		h.waitSnap("別件", func(s Snapshot) bool { return s.Notices.Latest == 2 })
+		h.setMediaMTX(exit(mtxErrSeq.Add(1)))
+		h.settle()
+		s := h.waitSnap("再発", func(s Snapshot) bool { return s.Notices.Latest == 3 })
+		if eventCount(s.Notices) != 3 {
+			t.Errorf("items = %v, want 3件（間に別があるので前の終了とはまとめない）", ids(s.Notices))
+		}
+	})
+	t.Run("番号が同じなら（ただの再取得）何もしない", func(t *testing.T) {
+		h := newHarness(t)
+		h.start()
+		h.setMediaMTX(exit(1))
+		h.settle()
+		h.waitSnap("1件", func(s Snapshot) bool { return s.Notices.Latest == 1 })
+		h.clk.Advance(5 * time.Second)
+		h.setMediaMTX(exit(1))
+		h.settle()
+		h.setMediaMTX(exit(1))
+		h.settle()
+		if n := h.core.Snapshot().Notices; n.Latest != 1 {
+			t.Errorf("latest = %d, want 1", n.Latest)
 		}
 	})
 }

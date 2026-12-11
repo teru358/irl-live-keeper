@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"log/slog"
 	"net"
 	"net/http"
@@ -458,5 +459,26 @@ func TestMissingBinaryWarningDoesNotRepeat(t *testing.T) {
 	}
 	if strings.Count(out.String(), "cannot start MediaMTX") != 1 {
 		t.Fatalf("repeated warning: %s", out.String())
+	}
+}
+
+// 同じ理由のエラーが続いても、ErrorSeq は起きるたびに1つ進む。
+func TestErrorSeqAdvancesOnSameError(t *testing.T) {
+	s, _ := newSup(t, "sleep")
+	if s.Status().ErrorSeq != 0 {
+		t.Fatalf("初期値 = %d", s.Status().ErrorSeq)
+	}
+	s.setMessage(StateDown, i18n.New("mediamtx.exit"))
+	s.setMessage(StateDown, i18n.New("mediamtx.exit"))
+	if got := s.Status().ErrorSeq; got != 2 {
+		t.Errorf("同じ理由の2回で ErrorSeq = %d, want 2", got)
+	}
+	s.setStatus(StateStarting, "") // エラーでない更新では進まない
+	if got := s.Status().ErrorSeq; got != 2 {
+		t.Errorf("エラーなしの更新で ErrorSeq = %d, want 2", got)
+	}
+	s.setStatus(StateDown, "boom")
+	if got := s.Status().ErrorSeq; got != 3 {
+		t.Errorf("setStatus のエラーで ErrorSeq = %d, want 3", got)
 	}
 }
