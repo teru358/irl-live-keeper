@@ -711,7 +711,7 @@ func TestSnapshotJSONShape(t *testing.T) {
 	}
 
 	// last_error はオブジェクトになる。
-	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("listen tcp :1935: bind: address already in use"), LastError: "listen tcp :1935: bind: address already in use"})
+	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("listen tcp :1935: bind: address already in use"), LastError: "listen tcp :1935: bind: address already in use", ErrorSeq: 1})
 	h.tick(h.clk.Advance(time.Second))
 	h.waitSnap("last_error", func(s Snapshot) bool { return s.LastError != nil })
 	le := marshalMap(t, h.core.Snapshot())["last_error"].(map[string]any)
@@ -752,7 +752,7 @@ func TestLastErrorNewestWins(t *testing.T) {
 		}
 	}
 
-	c.noteMediaMTXError("bind failed", i18n.Text("bind failed"))
+	c.noteMediaMTXError(1, "bind failed", i18n.Text("bind failed"))
 	check("MediaMTX の最初の記録", SourceMediaMTX, "bind failed", t1)
 
 	sw(t1.Add(-time.Second), "older")
@@ -765,17 +765,17 @@ func TestLastErrorNewestWins(t *testing.T) {
 	sw(t2, "newer")
 	check("同じ switcher の記録", SourceSwitcher, "newer", t2)
 
-	c.noteMediaMTXError("bind failed", i18n.Text("bind failed"))
+	c.noteMediaMTXError(1, "bind failed", i18n.Text("bind failed"))
 	check("変わらない MediaMTX の記録", SourceSwitcher, "newer", t2)
 
-	c.noteMediaMTXError("bind failed again", i18n.Text("bind failed again"))
+	c.noteMediaMTXError(2, "bind failed again", i18n.Text("bind failed again"))
 	check("同じ時刻の MediaMTX の記録", SourceMediaMTX, "bind failed again", t2)
 
-	c.noteMediaMTXError("", i18n.Text(""))
+	c.noteMediaMTXError(3, "", i18n.Text(""))
 	check("空に戻った MediaMTX", SourceMediaMTX, "bind failed again", t2)
 
 	t3 := h.clk.Advance(time.Second)
-	c.noteMediaMTXError("bind failed again", i18n.Text("bind failed again"))
+	c.noteMediaMTXError(4, "bind failed again", i18n.Text("bind failed again"))
 	check("空から同じ文に戻った MediaMTX", SourceMediaMTX, "bind failed again", t3)
 
 	sw(t3, "tie")
@@ -788,7 +788,7 @@ func TestLastErrorThroughLoop(t *testing.T) {
 	h.obs.onScene = func(string) error { return errors.New("scene not found") }
 	h.start()
 
-	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("bind failed"), LastError: "bind failed"})
+	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("bind failed"), LastError: "bind failed", ErrorSeq: 1})
 	h.tick(h.clk.Advance(time.Second))
 	h.waitSnap("mediamtx", func(s Snapshot) bool { return s.LastError != nil && s.LastError.Source == SourceMediaMTX })
 
@@ -796,7 +796,7 @@ func TestLastErrorThroughLoop(t *testing.T) {
 	h.connect(true, camera) // 受信は初期値の DOWN なので、すぐ AutoFail。SetScene が失敗する
 	h.waitSnap("switcher", func(s Snapshot) bool { return s.LastError != nil && s.LastError.Source == SourceSwitcher })
 
-	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("bind failed 2"), LastError: "bind failed 2"})
+	h.setMediaMTX(supervisor.Status{State: supervisor.StateRunning, LastMessage: i18n.Text("bind failed 2"), LastError: "bind failed 2", ErrorSeq: 2})
 	h.tick(h.clk.Advance(time.Second))
 	s := h.waitSnap("mediamtx 2", func(s Snapshot) bool {
 		return s.LastError != nil && i18n.Render(i18n.JA, s.LastError.Message) == "bind failed 2"

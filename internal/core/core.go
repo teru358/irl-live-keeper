@@ -191,7 +191,7 @@ type Core struct {
 	queue      []*switcher.Batch // 実行待ちのバッチ
 	lastErr    *LastError
 	prevSwErr  *switcher.ErrorInfo
-	prevMtxErr string
+	prevMtxSeq uint64
 	prevSw     *switcher.Snapshot // 前回の Snapshot を作ったときの switcher の状態。最初は nil
 
 	// 地図の Enabled の引き継ぎ（カメラの spec 第3節）。
