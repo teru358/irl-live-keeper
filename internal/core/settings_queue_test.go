@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/teru358/irl-live-keeper/internal/settings"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
 )
 
@@ -228,14 +229,14 @@ func TestBWT04QueueCancelStop(t *testing.T) {
 	})
 	t.Run("改名の結果は同じ列に入り、通常保存との順を保つ（受信枠の契約）", func(t *testing.T) {
 		h := newHarness(t)
-		h.core.EnqueueSettings(standbyChange("S1"))                             //nolint:errcheck
-		h.core.EnqueueRenameResult(RenameResult{ID: 1, Outcome: RenameWritten}) //nolint:errcheck
-		h.core.EnqueueSettings(standbyChange("S2"))                             //nolint:errcheck
-		h.core.EnqueueRenameResult(RenameResult{ID: 2, Outcome: RenameLater})   //nolint:errcheck
+		h.core.EnqueueSettings(standbyChange("S1"))                                                                        //nolint:errcheck
+		h.core.EnqueueRenameResult(RenameResult{ID: 1, Outcome: RenameWritten, Names: settings.SceneNames{Standby: "S1"}}) //nolint:errcheck
+		h.core.EnqueueSettings(standbyChange("S2"))                                                                        //nolint:errcheck
+		h.core.EnqueueRenameResult(RenameResult{ID: 2, Outcome: RenameLater})                                              //nolint:errcheck
 		h.start()
 		var order []string
 		deadline := time.After(wait)
-		for len(order) < 4 {
+		for len(order) < 5 {
 			select {
 			case v := <-h.seen:
 				switch e := v.(type) {
@@ -248,7 +249,8 @@ func TestBWT04QueueCancelStop(t *testing.T) {
 				t.Fatalf("入力が届かない: %v", order)
 			}
 		}
-		if want := []string{"S:S1", "R1", "S:S2", "R2"}; !slices.Equal(order, want) {
+		// 書けた結果は名前を取り入れて ScenesConfigured も出す（SI-17）。id の合わない結果（R2）は何も出さない
+		if want := []string{"S:S1", "R1", "S:S1", "S:S2", "R2"}; !slices.Equal(order, want) {
 			t.Errorf("順 = %v, want %v", order, want)
 		}
 	})

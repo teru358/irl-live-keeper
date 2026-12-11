@@ -176,6 +176,13 @@ type generation struct {
 	retryPending bool
 	// inputWake は書き換えの worker への再確認の起床（容量1）。
 	inputWake chan struct{}
+	// ---- 改名の設定ファイルへの書き込み（SI-17。sceneids_write.go） ----
+	// rename は core から世代ごとの worker への依頼（容量1）。renameWake は worker が依頼を取り出したあとの core への起床。
+	// renameOpen は受付の開始（世代の commit と反映の完了のあとに閉じる）。
+	rename         chan core.RenameRequest
+	renameWake     chan struct{}
+	renameOpen     chan struct{}
+	renameOpenOnce sync.Once
 }
 
 type App struct {
@@ -184,11 +191,13 @@ type App struct {
 	noticesStore *core.NoticesStore
 	// sceneIDsStore はシーンの UUID の記録の保存の入れ物。App が1つ持ち、全世代の core に渡す（「再起動して反映」でも、
 	// 未保存の最新の全量を次の世代へ引き継ぐ。表 BW-D15）。
-	sceneIDsStore   *core.SceneIDsStore
-	sourcesStore    *sources.Store
-	filesStore      *sources.FilesStore
-	pendingSettings *savedSettings
-	liveConfig      *config.Config
+	sceneIDsStore *core.SceneIDsStore
+	// renameFailReason は改名の書き込みの失敗の最後の理由（App.mu で守る。理由が変わったときだけログに出す）。
+	renameFailReason string
+	sourcesStore     *sources.Store
+	filesStore       *sources.FilesStore
+	pendingSettings  *savedSettings
+	liveConfig       *config.Config
 	// settingsVersion は設定ファイルを書くたびに App.mu の中で1つ進める版（SI-16。obs の UpdateScenes だけが使う。core には渡さない）。
 	settingsVersion        uint64
 	savedSession           string
@@ -595,7 +604,8 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	stage("process.configure")
 	a.configureProcess(cfg)
 	stage("parts.create")
-	g := &generation{logger: logger, app: a, lang: lang, target: cfg.OBS.SceneCollection, inputWake: make(chan struct{}, 1)}
+	g := &generation{logger: logger, app: a, lang: lang, target: cfg.OBS.SceneCollection, inputWake: make(chan struct{}, 1),
+		rename: make(chan core.RenameRequest, 1), renameWake: make(chan struct{}, 1), renameOpen: make(chan struct{})}
 	runCtx, cancel := partsContext(ctx)
 	g.ctx, g.cancel = runCtx, cancel
 	wg := &g.wg
@@ -649,6 +659,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	ids := core.LoadSceneIDs(a.sceneIDsStore, sceneIDsPath(base), log)
 	deps.SceneIDsPath, deps.SceneIDsStore = sceneIDsPath(base), a.sceneIDsStore
 	deps.SceneIDsRestored, deps.SceneIDsInheritedDirty = ids.File, ids.InheritedDirty
+	deps.RenameRequests, deps.RenameWake = g.rename, g.renameWake
 	deps.Machine = switcher.New(switcher.Config{
 		RestartWait: restartWait,
 		Endpoint:    switcher.Endpoint{Host: cfg.OBS.Host, Port: cfg.OBS.Port},
@@ -700,6 +711,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	wg.Go(func() { obsClient.Run(runCtx) })
 	ctl, _ := c.(outerControl)
 	wg.Go(func() { a.runOBSInputWorker(runCtx, g, obsClient, ctl, connectedUpdates) })
+	wg.Go(func() { a.runRenameWorker(g) })
 	wg.Go(func() { c.Run(runCtx) })
 	wg.Go(func() { <-runCtx.Done(); mediaWatch.Close() }) // 見張りの goroutine を残さない
 
@@ -741,6 +753,8 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	a.setApply(Apply{State: state, Kind: kind})
 	// 新しい世代の書き換えの worker が、commit と反映の完了の間に断られていても取りこぼさない
 	g.wakeInputs()
+	// 改名の書き込みの受付を始める（それまでの依頼はチャネルに保たれている）
+	g.openRename()
 
 	return g, nil
 }

@@ -252,9 +252,20 @@ func (c *Core) applySettings(v SettingsChange) {
 		}
 		c.collectionSetting = *v.SceneCollection
 	}
+	c.finishScenes(prevState, scenes, v.Scenes != nil || v.Cameras != nil)
+	if c.m.Snapshot().Streaming {
+		c.publishEvent(SettingsAppliedEvent{At: c.now(), Settings: c.Settings()})
+	}
+}
+
+// finishScenes は設定の入力（通常の保存と、書けた改名の名前の取り込み）の後半。名前が替わったあとの記録を整え、
+// 控えを確かめ、引き直して、ScenesConfigured に門と結び付きを一緒に渡す。sendScenes はシーン・カメラの入力があったこと。
+func (c *Core) finishScenes(prevState string, scenes SceneSettings, sendScenes bool) {
 	// 設定の入力のたびに、状態に依らず、地図なしの手順0・1（設定にない行・値違いの記録の破棄）を行う（spec 第5.3節）
 	if !c.stop.started {
 		c.setEntries(sceneids.Tidy(c.sceneNames(), c.ids.file.Entries))
+		// 名前が控えの before と違えば（人が別の名前を保存した）、控えを全段階で捨てる（表 RW-D04）
+		c.dropStaleWriting()
 	}
 	// 判定結果は1回だけ作り、ScenesConfigured に門と結び付きを一緒に渡す（表 §2。新しい設定と新しい門と表を同時に、1入力で1回）。
 	// 送るのは、シーン・カメラの入力があるか、none でない門が控えと違うか、結び付きが変わったときだけ（none は変更に数えない）。
@@ -263,7 +274,7 @@ func (c *Core) applySettings(v SettingsChange) {
 	tbl := c.bindingsNow(true)
 	tblChanges := !sameTable(tbl, c.ids.tbl)
 	c.ids.tbl = tbl
-	if v.Scenes != nil || v.Cameras != nil || gateChanges || tblChanges {
+	if sendScenes || gateChanges || tblChanges {
 		cfgs := make([]switcher.CameraConfig, 0, len(c.cams))
 		c.anyHide = false
 		for _, cam := range c.cams {
@@ -275,9 +286,6 @@ func (c *Core) applySettings(v SettingsChange) {
 	}
 	c.outerTransition(prevState, false)
 	c.settings.Store(c.currentSettings(scenes.AutoEnabled, scenes.StartScene))
-	if c.m.Snapshot().Streaming {
-		c.publishEvent(SettingsAppliedEvent{At: c.now(), Settings: c.Settings()})
-	}
 }
 
 // SettingsAppliedEvent は秘密情報も URL も持たない。
@@ -310,9 +318,11 @@ func (c *Core) onSettingsInput() {
 		if c.stop.started {
 			return
 		}
-		// SI-16 では受信枠の契約だけ（順序の検査用に observe へ渡す）。SI-17 が控えの突き合わせを足す
+		// 順序の検査用に observe へ渡す（試験）。控えとの突き合わせと名前の取り込みは onRenameResult（SI-17）
 		if c.observe != nil {
 			c.observe(*in.Rename)
 		}
+		c.onRenameResult(*in.Rename)
+		c.publish()
 	}
 }

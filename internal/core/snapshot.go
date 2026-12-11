@@ -240,6 +240,10 @@ func (c *Core) publish() {
 	c.noteSwitcherError(ms.LastError)
 	// お知らせ。エラーの検出（上）のあとに条件を照合し、並べるものだけを公開する
 	c.reconcileNotices(fallbackNames(ms), view)
+	// 書込失敗の注意は status にも、ベルと同じ条件・同じ文で出す（最初の評価のあと、接続や一致に依らず。SI-17 RW-N06）
+	if c.notices.writeFailedVisible() {
+		s.OBS.Warnings = append(s.OBS.Warnings, condMessage(condSceneWriteFailed, nil))
+	}
 	s.Notices = c.notices.project()
 	c.noticesPublished()
 	c.sceneIDsPublished()

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teru358/irl-live-keeper/internal/i18n"
+	"github.com/teru358/irl-live-keeper/internal/sceneids"
 	"github.com/teru358/irl-live-keeper/internal/supervisor"
 	"github.com/teru358/irl-live-keeper/internal/switcher"
 )
@@ -163,19 +164,28 @@ func TestNT01NewRestores(t *testing.T) {
 	t.Run("NT-01 書込失敗の記録は最初の評価まで並べず、評価で確定する", func(t *testing.T) {
 		path := noticesFileIn(t)
 		writeNotices(t, path, seedFile())
-		h := newHarness(t, withNoticesPath(path), func(_ *switcher.Config, d *Deps) {
+		h := newHarness(t, withNoticesPath(path), withStandbyRecord(), func(_ *switcher.Config, d *Deps) {
 			d.sceneNotes = func(v collectionView, _ []string) (bool, []sceneNote) { return v.State == collMatch, nil }
 		})
 		n := h.core.Snapshot().Notices
 		if slices.Contains(codesOf(n), "notice.scene_write_failed") {
 			t.Fatalf("初回の評価の前に書込失敗が並んだ: %v", codesOf(n))
 		}
-		// SI-17 が書込失敗を続けていると渡し、最初の評価（一致・地図あり）が済むと、元の番号9で並ぶ
-		h.core.setWriteFailed(true)
-		h.direct(h.directConnect(testCollection))
+		// 保存から戻した書込失敗は、最初の評価（一致・地図あり）で候補が残っていれば、元の番号9で並ぶ（SI-17 RW-D06）
+		h.direct(switcher.OBSConnected{At: h.clk.Now(), Scene: camera, SceneUUID: camera, Map: renamedMap(standby, "Standby2")})
 		n = h.core.Snapshot().Notices
 		if !slices.Contains(ids(n), 9) {
 			t.Errorf("評価のあと、書込失敗が元の番号9で並ばない: %v", ids(n))
+		}
+	})
+	t.Run("NT-01 書込失敗の記録は、最初の評価で候補がなければ消える", func(t *testing.T) {
+		path := noticesFileIn(t)
+		writeNotices(t, path, seedFile())
+		h := newHarness(t, withNoticesPath(path))
+		h.direct(h.directConnect(testCollection)) // 改名の候補なし
+		n := h.core.Snapshot().Notices
+		if slices.Contains(codesOf(n), "notice.scene_write_failed") || slices.Contains(ids(n), 9) {
+			t.Errorf("候補がないのに書込失敗が残った: %v", codesOf(n))
 		}
 	})
 }
@@ -580,15 +590,15 @@ func TestNT07SceneNotes(t *testing.T) {
 			t.Errorf("評価済みの空で記録が残った")
 		}
 	})
-	t.Run("NT-07 SI-16 まで、製品の入力は未評価: 一致で接続しても何も出さず、保存から戻した条件を消さない", func(t *testing.T) {
+	t.Run("NT-07 既定の入力は結び付きの評価（SI-17）: 一致で接続すると、欠落の注意が評価済みでベルに並ぶ", func(t *testing.T) {
 		start := "Opening2"
 		h := newHarness(t, func(_ *switcher.Config, d *Deps) {
 			d.StandbyScene = "NoStandby"
 			d.StartScene = &start
 		})
 		s := h.direct(h.directConnect(testCollection))
-		if len(s.Notices.Items) != 0 || s.Notices.Latest != 0 || h.core.notices.evalDone {
-			t.Errorf("未評価のはずが出た: %+v", s.Notices)
+		if len(s.Notices.Items) != 2 || !h.core.notices.evalDone {
+			t.Errorf("評価済みの欠落の注意が2件並ぶはず: %+v", s.Notices)
 		}
 	})
 }
@@ -746,9 +756,17 @@ func TestNT11LegacyAndUnknownName(t *testing.T) {
 	})
 }
 
+// withStandbyRecord は、待機の記録が Standby で残っている起動にする（OBS で改名されれば、改名の候補になる）。
+func withStandbyRecord() option {
+	return func(_ *switcher.Config, d *Deps) {
+		d.SceneIDsTarget = idsTarget
+		d.SceneIDsRestored = sceneids.File{Target: idsTarget, Entries: []sceneids.Entry{{Item: sceneids.ItemStandby, Name: standby, UUID: standby}}}
+	}
+}
+
 func TestNT12WriteFailed(t *testing.T) {
 	t.Run("NT-12 書込失敗は値のない1件で、同名の別注意を隠さず、初回評価までは保留、以後は接続に依らず並ぶ", func(t *testing.T) {
-		h := newHarness(t)
+		h := newHarness(t, withStandbyRecord())
 		c := h.core
 		c.setWriteFailed(true) // 初回評価の前
 		c.publish()
@@ -756,8 +774,8 @@ func TestNT12WriteFailed(t *testing.T) {
 			t.Fatalf("初回評価の前に並んだ")
 		}
 		id := c.notices.conds[0].id
-		// 最初の評価（一致・名前ベースなし）で確定
-		h.direct(h.directConnect(testCollection))
+		// 最初の評価（一致・改名の候補が残っている）で確定
+		h.direct(switcher.OBSConnected{At: h.clk.Now(), Scene: camera, SceneUUID: camera, Map: renamedMap(standby, "Standby2")})
 		h.scene(true, sceneNote{Name: "A", Kind: noteRenameBlocked, Values: map[string]any{"to": "B"}}, sceneNote{Name: "A", Kind: noteMissing})
 		n := c.Snapshot().Notices
 		if !slices.Contains(codesOf(n), "notice.scene_write_failed") || !slices.Contains(codesOf(n), "notice.scene_rename_blocked") || len(n.Items) != 2 {
@@ -1133,8 +1151,8 @@ func TestNT23StoppedAccepts(t *testing.T) {
 	})
 }
 
-func TestNT24SceneConditionsKeptBeforeSI16(t *testing.T) {
-	t.Run("NT-24 保存から戻したシーンの条件は、接続して一致したあとも、保留・同じ番号で残る（SI-16 の評価が入るまで消さない）", func(t *testing.T) {
+func TestNT24SceneConditionsRestored(t *testing.T) {
+	t.Run("NT-24 保存から戻したシーンの条件は、一致するまで保留・同じ番号で残り、一致で評価されて消える（SI-17）", func(t *testing.T) {
 		path := noticesFileIn(t)
 		s := &noticeState{latest: 12, seen: 3}
 		mk := func(typ string, id uint64, vals map[string]any) *noticeCond {
@@ -1148,19 +1166,19 @@ func TestNT24SceneConditionsKeptBeforeSI16(t *testing.T) {
 		}
 		writeNotices(t, path, s.file())
 		h := newHarness(t, withNoticesPath(path))
-		before := h.core.notices.file()
-		sn := h.direct(h.directConnect(testCollection))
-		sn = h.direct(switcher.SceneMapChanged{At: h.clk.Now(), Map: mapIn(testCollection)})
+		// 不一致・切断の間は評価しない。条件は保留のまま、同じ番号で残る
+		sn := h.direct(h.directConnect(otherCollection))
 		sn = h.direct(switcher.OBSDisconnected{At: h.clk.Now()})
+		if len(sn.Notices.Items) != 0 || sn.Notices.Seen != 3 {
+			t.Errorf("保留のはずが並んだ: %+v", sn.Notices)
+		}
+		if got := len(h.core.notices.conds); got != 5 { // 保存した4件と、不一致の1件（保留の4件は消さない）
+			t.Errorf("条件 = %d件, want 5", got)
+		}
+		// 一致で評価される。欠落もなく候補もないので、4件とも消える
 		sn = h.direct(h.directConnect(testCollection))
-		if len(sn.Notices.Items) != 0 || sn.Notices.Unread != 0 || sn.Notices.Latest != 12 || sn.Notices.Seen != 3 {
-			t.Errorf("保留のはずが並んだ/数えた/動いた: %+v", sn.Notices)
-		}
-		if after := h.core.notices.file(); !reflect.DeepEqual(before, after) || h.core.notices.rev != 0 {
-			t.Errorf("記録が変わった（番号の付け直しや削除）:\n前 %+v\n後 %+v", before, after)
-		}
-		if got := len(h.core.notices.conds); got != 4 {
-			t.Errorf("条件 = %d件, want 4", got)
+		if len(sn.Notices.Items) != 0 || len(h.core.notices.conds) != 0 {
+			t.Errorf("評価のあと、条件が残った: %+v conds=%d", sn.Notices, len(h.core.notices.conds))
 		}
 	})
 }

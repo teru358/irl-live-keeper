@@ -380,7 +380,11 @@ func condMessage(typ string, vals map[string]any) i18n.Msg {
 		}
 		return cloneMsg(m)
 	case condSceneRenameBlocked:
-		m := i18n.New("notice.scene_rename_blocked", "name", str("name"))
+		code := "notice.scene_rename_blocked"
+		if str("reason") == "overlap" && str("other") != "" {
+			code = "notice.scene_rename_overlap" // 重なった2つの名前を出す
+		}
+		m := i18n.New(code, "name", str("name"))
 		for k, v := range vals {
 			if k != "name" {
 				m.Values[k] = v
@@ -455,6 +459,12 @@ func (c *Core) setWriteFailed(failed bool) {
 	n.reconcileWriteFailed(c.now())
 }
 
+// writeFailedVisible は「書けませんでした」の注意が今ベルに並ぶか（status も同じ条件で出す）。
+func (s *noticeState) writeFailedVisible() bool {
+	c := s.findCond(condKey(condSceneWriteFailed, map[string]any{}))
+	return c != nil && c.vis
+}
+
 func (s *noticeState) reconcileWriteFailed(now time.Time) {
 	typ := condSceneWriteFailed
 	key := condKey(typ, map[string]any{})
@@ -493,13 +503,6 @@ func (c *Core) setSceneNotes(evaluated bool, notes []sceneNote) {
 		n.reconcile(t, evaluated, picked[t], now)
 	}
 	n.reconcileWriteFailed(now)
-}
-
-// sceneNotesUnevaluated は、結び付き（SI-16）が入る前の、シーンの設定の注意の入口（表 §2）。
-// SI-16 までは製品の入力は未評価（evaluated=false）で、保存から戻した条件も消さず・並べず、番号を保つ。
-// SI-16 が結び付きの評価に替える。試験は Core.sceneNotes を差し替えて notes を渡す。
-func (c *Core) sceneNotesUnevaluated(collectionView, []string) (bool, []sceneNote) {
-	return false, nil
 }
 
 // reconcileNotices は publish のたびに、条件を今の設定・接続・地図と照合する。

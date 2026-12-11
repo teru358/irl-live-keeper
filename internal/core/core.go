@@ -75,7 +75,7 @@ type Deps struct {
 	noticesTimer                                     func(time.Duration) (<-chan time.Time, func())
 	// noticesFS は試験用のファイル操作（nil なら実物。NoticesStore があればそちらを使う）。
 	noticesFS *noticesFS
-	// sceneNotes は試験用のシーンの注意の入口（nil なら既定の未評価）。SI-16 が本物に替える。
+	// sceneNotes は試験用のシーンの注意の入口（nil なら既定の evalSceneNotes。SI-17 で結び付きの評価に替えた）。
 	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 	// StartSceneName は開始時のシーンの名前。配信開始時の切替が無効（StartScene が nil）でも、名前を保つ
 	// （改名の追従の対象。StartScene が非 nil ならその値を使う）。
@@ -88,6 +88,11 @@ type Deps struct {
 	SceneIDsRestored       sceneids.File
 	SceneIDsInheritedDirty bool
 	SceneIDsStore          *SceneIDsStore
+	// RenameRequests は core が app へ改名の書き込みを頼む送り先（SI-17。app が世代ごとに容量1で作る）。core は止まらずに
+	// 送り（満杯なら依頼待ちのまま）、閉じない。nil なら頼まず、控えも作らない（試験用）。RenameWake は app が依頼を
+	// 取り出したあとの起床で、満杯のため待っていた依頼を送り直す。
+	RenameRequests chan<- RenameRequest
+	RenameWake     <-chan struct{}
 	// sceneIDsTiming・sceneIDsFS は試験用（再試行の間隔・最後の保存の上限・時計、ファイル操作）。
 	sceneIDsTiming noticesTiming
 	sceneIDsFS     *noticesFS
@@ -212,14 +217,15 @@ type Core struct {
 	noticeLoad   i18n.Msg          // 読めなかったときの警告（status の warnings に出す）
 	noticeDirty  bool              // 保存の入れ物へ渡していない中身がある（New の間と、Run の登録まで）
 	noticeSent   uint64            // 最後に保存の入れ物へ渡した revision
-	// sceneNotes はシーンの設定の注意を作る入口（SI-16 までの既定は未評価。SI-16 が結び付きの評価に替える。試験で差し替える）
+	// sceneNotes はシーンの設定の注意を作る入口（既定は結び付きの評価 evalSceneNotes。試験で差し替える）
 	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 
 	// ---- シーンの UUID の記録と結び付き（SI-16。sceneids.go） ----
 	ids         sceneIDsState
-	autoEnabled bool    // 自動切替が有効か（設定の値）
-	startScene  *string // 配信開始時の切替が有効なときの開始時のシーン。無効なら nil
-	startName   string  // 開始時のシーンの名前（無効でも保つ。要約の Start）
+	rn          renameState // 改名の書き込みの状態（SI-17。sceneids_write.go）
+	autoEnabled bool        // 自動切替が有効か（設定の値）
+	startScene  *string     // 配信開始時の切替が有効なときの開始時のシーン。無効なら nil
+	startName   string      // 開始時のシーンの名前（無効でも保つ。要約の Start）
 
 	// ---- 0b: 隠す・戻す ----
 	studioHide  string // Studio Mode のときの hide のカメラの動き
@@ -325,6 +331,7 @@ func New(d Deps) *Core {
 		c.startName = v
 	}
 	c.autoEnabled, c.startScene = d.AutoEnabled, start
+	c.rn.sink, c.rn.wake = d.RenameRequests, d.RenameWake
 	c.initSceneIDs(d)
 	// ループを始める前の最初の Event。チャネルは通さない。
 	initial := cloneBindings(c.ids.tbl)
@@ -352,11 +359,12 @@ func New(d Deps) *Core {
 	}
 	c.settings.Store(c.currentSettings(d.AutoEnabled, start))
 	c.outerState = c.collectionView().State
-	c.sceneNotes = c.sceneNotesUnevaluated
+	c.sceneNotes = c.evalSceneNotes
 	if d.sceneNotes != nil {
 		c.sceneNotes = d.sceneNotes
 	}
 	c.initNotices(d)
+	c.restoreWriteFailed()
 	c.publish()
 	return c
 }
@@ -472,6 +480,9 @@ func (c *Core) loop(ctx context.Context, tick <-chan time.Time) {
 			continue
 		case <-c.ids.savedWake:
 			c.onSceneIDsSaved()
+			continue
+		case <-c.rn.wake:
+			c.onRenameFreed()
 			continue
 		case req := <-c.seenCh:
 			c.onSeen(req)
