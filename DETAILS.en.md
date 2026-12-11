@@ -5,7 +5,9 @@
 The first setup is in the [README](README.en.md). This file covers the details of the behavior, `config.yaml` settings, troubleshooting connections, and cautions.
 
 - [Switching rules in detail](#switching-rules-in-detail)
+- [The scene collection and following renames](#the-scene-collection-and-following-renames)
 - [Admin page](#admin-page)
+- [Notices (the bell)](#notices-the-bell)
 - [Small window (Windows)](#small-window-windows)
 - [Sources](#sources)
 - [Open the admin page from outside (Tailscale)](#open-the-admin-page-from-outside-tailscale)
@@ -32,7 +34,7 @@ The first setup is in the [README](README.en.md). This file covers the details o
 - **Whether to switch to standby depends only on the scene currently shown.** If any camera shown in that scene becomes DOWN, the app switches to the standby scene (LOW alone does not switch). When all cameras shown there recover (after `recover_sec`), it returns to the original scene. If one scene shows two cameras, either one going down causes standby
 - The app finds which cameras appear in which scenes from the scene contents in OBS (whether a camera's media source is in the scene, including nested scenes and groups). Items you hid by hand in OBS are not used for that scene
 - **Cameras not used today:** If a camera that appears only in other scenes is DOWN, nothing happens. If you keep a hand camera in its own scene, switching to that scene shows standby until the hand camera arrives, then returns to the hand camera scene automatically once it is OK. To shorten the wait, override `recover_sec` for that camera only. When going back, switch to the main scene first, then stop the hand camera
-- While OBS is switching scene collections, the app treats OBS as disconnected and refuses manual operations
+- While OBS is switching scene collections, the app treats OBS as disconnected and refuses manual operations. How it works only inside the configured collection is in [The scene collection and following renames](#the-scene-collection-and-following-renames)
 
 ### Use with other tools
 
@@ -40,7 +42,7 @@ Everyday scene control is expected to happen in IRL Link or OBS. If you switch t
 
 ### Fallback scenes per scene
 
-By default there is one shared standby scene. You can set a different fallback scene for each scene, and you can chain three or more levels. Set them in "Fallback scenes" on the admin page's "Scene switching", or in `obs.scene_fallbacks` in `config.yaml` (see the table in [config.yaml](#configyaml)).
+By default there is one shared standby scene. You can set a different fallback scene for each scene, and you can chain three or more levels. Set them in "Fallback scenes" on the admin page's "Scene switching", or in `obs.scene_fallbacks` in `config.yaml` (see the table in [config.yaml](#configyaml)). When you rename a scene in OBS, the name in the settings is fixed automatically too ([When you rename a scene in OBS](#when-you-rename-a-scene-in-obs)).
 
 ### Manual standby
 
@@ -60,7 +62,7 @@ If you set a camera's "When the connection is poor" to "Hide" (`on_bad: hide`), 
 - The app hides the source while streaming, while automatic switching is on, and while that camera is DOWN (not while it is only LOW). It hides that camera's items in every OBS scene, including nested scenes and groups. Stopping the stream, setting `switch.auto_enabled` to false, or changing `on_bad` to `standby` shows them again
 - If hiding would leave no camera visible in the current scene, the app switches to the standby scene first instead of hiding, so the stream never shows an empty screen
 - The app does not touch items that a person hid or showed in OBS. If a person shows a camera again, the app does not hide it again until that camera next becomes OK or the stream stops
-- The app records items it hid in `state/hidden.json`, under the same folder as `config.yaml`. If the app or OBS crashes, the next start uses this record to show those items again after connecting to OBS. Records are stored per connection (`obs.host` and `obs.port`) and scene collection name. Records for other connections or collections are left unchanged, and their count appears in the "Status" warnings. If `hidden.json` is damaged, the app shows a warning, starts with an empty record, and keeps the original file as `hidden.json.broken`
+- The app records items it hid in `state/hidden.json`, under the same folder as `config.yaml`. If the app or OBS crashes, the next start uses this record to show those items again after connecting to OBS. Records are stored per connection (`obs.host` and `obs.port`) and scene collection name. Records for other connections or collections are left unchanged, and their count appears in the "Status" warnings ([Hidden camera feeds stay hidden](#hidden-camera-feeds-stay-hidden)). If `hidden.json` is damaged, the app shows a warning, starts with an empty record, and keeps the original file as `hidden.json.broken`
 - When the app exits (Ctrl+C, a termination signal, or closing the Windows console), it first shows the items it hid, waiting up to 2 seconds. If OBS is not connected, it only keeps the record
 - **Show all hidden camera feeds:** An escape route for rare failures that leave items hidden (OBS freezing, the app crashing, and so on). Run it with the button on the admin page's "Status" screen. It shows every hidden camera item, including ones hidden by hand. The API is `POST /api/cameras/show-all` (like the other POST requests, it needs the `X-IRL-Live-Keeper: 1` header; it returns 503 when OBS is not connected)
 - If OBS does not respond to a hide or show request within 5 seconds, OBS may apply the hide later. The app keeps such items as "pending" in `hidden.json`, and treats a later hide as its own so it can show the item again. If an item still remains hidden, use "Show all hidden camera feeds"
@@ -77,27 +79,144 @@ With OBS defaults ("Duplicate Scene" on), hiding an item in the program scene du
 
 When Studio Mode is off, every value gives the normal hide behavior. While Studio Mode is on, the "Status" warnings show the current behavior (switching to standby, paused, or hiding). When Studio Mode is turned off, OBS briefly sets the program to the preview scene, then restores it. The app ignores this brief switch and does not treat it as a person's switch, so the standby owner and return target are kept.
 
+## The scene collection and following renames
+
+### Choosing the scene collection
+
+- The app switches scenes and hides and shows camera video only inside the one OBS scene collection you choose in the settings (`obs.scene_collection`). This keeps it from making unexpected switches, or hiding and showing video, in another collection that has scenes with the same names
+- You choose it in the first-time guide (at the top of the "Status" screen; the steps are in the [README](README.en.md#2-connect-to-obs)), or in "Scene collection" in the "OBS" group of "Settings". In "Settings", you pick from the list of OBS collections when OBS is connected, and type a name when it is not. You can also leave it empty ("Not set"). It takes effect as soon as you save
+- The collection name is compared with the name OBS returns, exactly, including upper and lower case. Leading and trailing spaces are part of the name (up to 256 characters)
+- There are five states. They appear in the warnings on "Status" and in `obs.collection_state` of `GET /api/status`. Rows higher in the table are checked first
+
+| State | `collection_state` | Condition | What the app does |
+|---|---|---|---|
+| Old OBS | `legacy` | OBS is older than 30.1.0 | The collection is not checked. Automatic switching is stopped by the version check |
+| Not set | `unset` | The configured collection is empty | Stops |
+| Not connected | `offline` | A collection is set, but OBS is not connected (including while OBS is switching collections) | Sends nothing. Checks when it connects |
+| Match | `match` | OBS's current collection is the same as the setting | Works normally |
+| Mismatch | `mismatch` | OBS's current collection differs from the setting | Stops |
+
+- Below, **Not set** and **Mismatch** are called the "stopped states". If OBS is connected but the app cannot read the current collection name, it is treated like a mismatch when a collection is set, and "Cannot read the OBS scene collection name. Automatic switching is paused." appears
+- When you rename the collection itself in OBS, the app reaches a mismatch the next time it reads the collection name (on reconnecting if OBS reports it as a disconnect, otherwise at the 30-second re-read)
+- **Warnings in the stopped states:**
+  - Not set: "Select an OBS scene collection. Automatic switching is paused until you select one." appears at the top of "Status" and at the top of the small window, more prominent than other warnings
+  - Mismatch: "OBS is using scene collection "…". The configured collection is "…". Automatic switching is paused." appears in the same places. The warning on the "Status" screen has two buttons (the small window does not). Each opens a confirmation window
+    - "Switch OBS back to "(the configured collection)"": switches the OBS scene collection to the configured one. OBS reloads its scenes, so the picture on the stream changes (while streaming, the text in the window turns red). If OBS does not have the configured collection, "OBS has no scene collection named "…"." appears
+    - "Change the configured collection to "(OBS's current collection)"": changes `obs.scene_collection` to OBS's current collection and saves it. Settings such as the standby scene keep their names and connect by name to the scenes of the new collection. Names that are not found become warnings
+- When the configured collection changes (with either button, the first-time guide, or "Settings"; also when you change `obs.host` or `obs.port`), the app discards all the rename-following records (`state/scene-ids.json`) and records again by name for the new target. This keeps old records from causing an unexpected rename. The record of hidden camera feeds (`state/hidden.json`) is left untouched
+
+### What stops in a stopped state
+
+In the stopped states (Not set, Mismatch), the app does not do the following.
+
+| What stops | Details |
+|---|---|
+| Automatic scene switching | Sending to standby and returning, and the switch at stream start |
+| Manual standby | "Switch to standby" and "Return" (the API refuses) |
+| Hiding and showing camera video | The `on_bad: hide` behavior, and restarting media sources when returning |
+| "Show all hidden camera feeds" | The API refuses |
+| Showing hidden items when the app exits | Not sent. The record stays, and the items are shown again by the normal decision once the app works again |
+| Choosing an OBS scene from the admin page | The API refuses |
+| Media source watching and URL rewriting | The OBS media source settings are not re-applied. URL rewriting is retried when the app works again or at the next connection |
+| Following renames | The settings are not rewritten (below) |
+| The "Cameras", "Scene switching", and "Sources" screens | They are grayed out and cannot be opened, and a reason is shown. A screen that was open drops its unsaved draft and moves to "Status", which shows "The scene collection state changed, so your unsaved edits were discarded." once. APIs for these screens refuse with `collection.locked` (409) |
+
+Things that continue in a stopped state: receiving from cameras, judging and showing the connection state, showing the OBS state, warnings and notices, browser source pages, the start and stop streaming buttons, the "Switch OBS back" button, and saving in "Settings". You can start and stop streaming in a stopped state, but the switch at stream start does not happen, and does not happen later after the app starts working again.
+
+- When the app enters a stopped state, the standby it remembers (automatic or manual) and its return target are cleared. When it starts working again, it decides from the current state of OBS
+- While not connected, and while connected to an old OBS, it is not a stopped state. You can open the "Cameras", "Scene switching", and "Sources" screens
+- If you type a name by hand in "Scene collection" under "Settings" while it is not set, the three screens open even before OBS connects. Normally, choose it in the first-time guide
+
+### Hidden camera feeds stay hidden
+
+- If the app has hidden camera video (`on_bad: hide`) when it enters a stopped state, **it stays hidden**. The app does not show it again while it is in a stopped state
+- The record of hidden items is in `state/hidden.json`, per connection (`obs.host`, `obs.port`) and per scene collection name. When the app works again in the same collection, the items are shown by the normal decision
+- **When you switch collections:** If you switch OBS to another collection, the video hidden in the earlier collection stays hidden. Show it in OBS, or switch back to the original collection. "Status" warns "N hidden item records remain for another OBS or scene collection. They will be restored when it is connected."
+- **When you rename the collection:** If you rename the collection in OBS and then use "Change the configured collection to "…"" for the new name, the record of hidden items stays under the old name (it is not moved to the new name, so that it is never moved by mistake when you duplicate a collection). In this case, after the app works again, press "Show all hidden camera feeds" on "Status", or show the items in OBS
+
+### When you rename a scene in OBS
+
+When you rename a scene in OBS, the name in the settings (`config.yaml`) is fixed automatically. The names that are fixed are these three.
+
+- The standby scene (`obs.standby_scene`)
+- Both sides of the fallback scenes per scene (`scene` and `fallback` of `obs.scene_fallbacks`)
+- The scene at stream start (`on_stream_start.scene`; followed even when the switch at stream start is off)
+
+- **How it works:** An OBS scene has an ID (UUID) that does not change when it is renamed. The app remembers the scene names in the settings together with the UUIDs of those scenes, in `state/scene-ids.json` (under the same folder as `config.yaml`; it is not shown on the admin page or in `config.yaml`). When it re-reads the OBS scene list (when OBS reports a change, or every 30 seconds), if the scene with a remembered UUID has a new name, the app rewrites the name in the settings
+- **Renames made while the app is stopped are followed too.** They are fixed the next time the app starts and connects to OBS
+- Renames are followed only while the collection is a **Match**. In a stopped state, the app could look up scenes in a different collection, so it does not
+- The rewritten settings keep their comments and order. `state/config.yaml.bak` (the version before saving) is not updated by this rewrite, so that it keeps the version from before a person's save
+- The bell shows "The scene "A" was renamed to "B", so the settings were updated."
+- The app uses a remembered name only for an item whose value in the settings is the same as the remembered name. If you chose another scene in the settings, or edited `config.yaml` by hand, so that the value differs from the remembered name, the app discards that memory and looks the name up again
+- OBS cannot create two scenes with the same name in one collection (confirmed with OBS 33.0.2), so looking up by name finds the right scene
+- **A scene that was deleted and recreated:** Its UUID changes, so a rename is not followed. If the remembered UUID is gone and another scene has the same name, the app links to that scene (notice: "The scene "A" was recreated, so it was linked to the new scene."). If there is no scene with that name either, the usual warning "The scene "A" is missing in OBS." appears
+- **When it cannot be fixed:** If applying the renames would make the settings invalid (two names become the same, a fallback loop appears, and so on), the app applies none of them that time. The settings keep the old names, and the app keeps using the right scenes. "Status" and the bell show "The scene "A" was renamed, but the settings could not be fixed to match. Check the name in the settings." (when names overlap, the other name is shown too). Fix it on "Scene switching"
+- Because the rename rewrites the settings file, saving a draft in an open "Scene switching" screen stops with "The settings were changed elsewhere. Reload the page and try again." After you reopen the page, the changed names are in it (the draft list of fallback scenes becomes the server's list)
+
+### When the rename cannot be written to the settings
+
+If the settings file cannot be written (file permissions, a disk problem, and so on), "The scene rename could not be written to the settings file." appears on "Status" and in the bell.
+
+- Behavior does not change while it cannot be written. The names in the settings stay old, but the app keeps using the renamed scenes through the remembered UUIDs. The standby owner is not lost either
+- The app tries again every time it re-reads the OBS scene list (including every 30 seconds). When it succeeds, the warning disappears and the rename notice appears
+- First fix the cause of the write failure (file permissions, for example)
+- While it cannot be written, if you choose on "Scene switching" the same name as the old, pre-rename name, the value in the file does not change, so the app stays tied to the renamed scene through the remembered UUID. If you want to tie it to a **different, newly created scene with the same name**, first fix the write failure, or choose another name
+- While applying a saved setting is not finished, the rewrite waits and happens after it finishes
+
+### When you restore the previous version
+
+When you restore from "The previous version" ("Restore and restart" after a failed start, and `irl-live-keeper --cli restore-backup`; see [The previous version](#the-previous-version)), the app discards `state/scene-ids.json` and looks names up again with the names in the restored settings.
+
+- If the restored version has the names from before a rename, the scene you renamed in OBS shows the "missing in OBS" warning. Choose the current name again on "Scene switching"
+- If the restored version has no `obs.scene_collection` (a backup from the alpha era, for example), the collection becomes "Not set". Choose it again
+- Even if the records cannot be deleted, the restore itself succeeds. One line goes to the log or standard error
+- The notices (`state/notices.json`) are not discarded
+
 ## Admin page
 
 Open `http://127.0.0.1:8787/` in a browser on the same PC (the port is `admin.port`). There are five screens on the left (under "Menu" at the top on a phone).
 
 | Screen | What you can do |
 |---|---|
-| Status | Connections (OK / LOW / DOWN and the bitrate of each camera), the OBS connection, standby, the MediaMTX state, and warnings. Start and stop streaming, manual standby ("Switch to standby", "Return"), switch OBS scenes, and "Show all hidden camera feeds" |
+| Status | Connections (OK / LOW / DOWN and the bitrate of each camera), the OBS connection, standby, the MediaMTX state, and warnings (including the scene collection guide). Start and stop streaming, manual standby ("Switch to standby", "Return"), switch OBS scenes, and "Show all hidden camera feeds" |
 | Cameras | Add and remove cameras (1 to 8), names, what happens when the connection is poor (Standby / Hide), connection thresholds (shared settings and per-camera overrides), sender URLs and OBS URLs (RTMP / SRT switch and copying each part; passwords stay hidden until you click "Show") |
 | Scene switching | Automatic switching on/off, the standby scene, fallback scenes, the scene at stream start, and the behavior in Studio Mode |
 | Sources | The list of templates for OBS browser sources, creating and editing them (live preview), images and other files, and the OBS URL and size |
-| Settings | Language, admin page, OBS, MediaMTX (RTMP and SRT switches, receiving ports, app name), logs, the small window, and more. When you save, the app shows a confirmation and restarts internally if needed. "Restart the app" is here too |
+| Settings | Language, admin page, OBS (host, port, password, scene collection), MediaMTX (RTMP and SRT switches, receiving ports, app name), logs, the small window, display in this browser (color), and more. When you save, the app shows a confirmation and restarts internally if needed. "Restart the app" is here too |
 
-- The layout changes with the screen width, down to phone width. Switch the theme (auto, light, dark) at the top of the page (inside the menu at phone width). Choose the language in "Language" under "Settings" (see [Language](#language))
+- The layout changes with the screen width, down to phone width. Switch the theme color (auto, light, dark) in "Color" under "Display in this browser" in "Settings". It does not use the save button; it changes as soon as you press it, and is remembered in that browser only. Choose the language in "Language" under "Settings" (see [Language](#language))
+- The bell at the top right of the top bar tells you about things that happened once and warnings that continue ([Notices (the bell)](#notices-the-bell)). While the scene collection is not set or differs from the setting, "Cameras", "Scene switching", and "Sources" are grayed out and cannot be opened
 - "Cameras", "Scene switching", and "Settings" each keep their own unsaved draft. When you have unsaved changes, the menu shows "Unsaved"
 - Adding or removing a camera restarts the app internally, so reception from all cameras stops briefly
 - When the page cannot reach the app (it stopped or is restarting), a notice appears at the top of the page and the page reconnects automatically
 - **Open on phone (QR):** "Open on phone" in the menu of the streaming PC's admin page lets you choose an address for the phone and creates a QR code. Scan it with the phone camera to log in to the admin page at that address (the QR works once, for 60 seconds; each address has its own login, valid for 7 days). It appears only on the admin page opened on the same PC. To use it, turn on "Allow LAN access" (`admin.lan`) in "Settings"
 
+## Notices (the bell)
+
+The bell at the top right of the admin page's top bar (to the right of the streaming indicator) tells you about things that happened once, and warnings that continue. It is shown in the bar at phone width too. It is not shown before you log in.
+
+- **The number on the bell:** The number of new notices (up to 9, then "9+" from 10). With no new notices, there is no number. When a new notice arrives, the balloon does not open by itself and there is no sound
+- **The balloon:** Click the bell to open it. Continuing states are on top, and events follow, newest first. Each entry has a "●" for new ones, the time, the text, and a link to the related screen ("Open Scene switching", "Open Settings"; no link is shown while that screen is closed by a stopped state). When there is nothing, it says "No notices". Close it by clicking outside, pressing Esc, or clicking the bell again
+- **What it shows:**
+
+| Kind | Contents | How it goes away |
+|---|---|---|
+| Events (once) | A rename was followed and the settings were fixed, a recreated scene was linked again, an app error | Up to 20. The oldest go first |
+| Continuing states | Collection warnings (Not set, Mismatch), scene settings warnings (a scene missing in OBS, a name that cannot be tied to a scene, a rename the settings could not be fixed for, a rename that could not be written to the settings file) | Disappear when the condition is gone |
+
+- "Status" still shows all warnings as before, including those not in the bell (media source warnings, Studio Mode warnings, and so on). Camera DOWN and recovery, and scene switches, are not in the bell
+- **Read marks:** When you open the balloon, the notices listed at that moment are marked as read. The next time you open it, the "●" are gone. The read mark is kept once by the app, so it is the same in every browser and in the small window. There is no delete button
+- **Continuing states:** While the condition continues, it is the same notice. Even if you restart OBS, or switch collections and come back, a warning you read does not come back as new. When it appears again after the condition went away, it is a new notice. While the app cannot judge a condition right now (for example, scene settings warnings during a mismatch, or while switching collections), it keeps the number and shows it neither in the balloon nor in the count
+- **App errors:** The "Warnings" area at the top of "Status" shows them as before. The bell adds each as an entry in the error history (if the same error continues, it does not add a new one and only moves the time forward). An error you opened in the bell also disappears from that area
+- **Small window:** When there are new notices, it shows the count in one line, such as "Notices: 2". The Not set and Mismatch collection warnings are shown as text at the very top of the window, apart from the count
+- **Saving:** The notice numbers and the read mark are saved to `state/notices.json` (under the same folder as `config.yaml`), at most once per second. They remain after you restart the app. When it cannot be written, "Cannot write the notice records (state/notices.json). Writes will be retried." appears. When it cannot be read, the app keeps the original file as `notices.json.broken` and starts empty
+- **API:** `notices` (`latest`, `seen`, `unread`, `items`) in `GET /api/status`, and `POST /api/notices/seen` (`{"upto": number}`; the same authentication and header as the other admin API POSTs) to send the read mark
+
 ## Small window (Windows)
 
 Starting `irl-live-keeper.exe` on Windows shows a small window. It shows connections (OK / LOW / DOWN and the bitrate), OBS (connection, streaming, current scene), standby, and the MediaMTX state in a few lines, with "Open admin page" and "Quit" buttons. Choose what closing the window does in "When the window is closed" under "Settings". If an error occurs, the window shows guidance and a retry button.
+
+When there are new notices it shows the count in one line, such as "Notices: 2", and when the scene collection is not set or differs from the setting, it shows that warning at the very top of the window ([Notices (the bell)](#notices-the-bell)).
 
 On Linux there is no window; the status appears in the console.
 
@@ -198,8 +317,9 @@ cameras:
 | `mediamtx.binary` | empty | The MediaMTX executable. If empty, `mediamtx(.exe)` in the same folder as the app is used. The app writes the MediaMTX configuration file on every start |
 | `admin.port` / `admin.lan` | `8787` / `false` | Admin API port, and whether it can be opened from the LAN/VPN. If false, it listens only on `127.0.0.1`. Set it to true to open it from another PC or a VPN |
 | `language` | `auto` | UI language ([Language](#language)) |
+| `obs.scene_collection` | empty (not set) | The name of the OBS scene collection that automatic switching works on. It is compared with the name OBS returns, exactly, including upper and lower case (up to 256 characters; leading and trailing spaces are part of the name). While empty, automatic switching and hiding and showing camera video are stopped. Choose it in the "OBS" group of the admin page's "Settings"; it takes effect immediately ([The scene collection and following renames](#the-scene-collection-and-following-renames)). A `config.yaml` without this setting is read as empty |
 | `obs.standby_scene` | empty (not chosen) | The standby scene shown while the connection is poor. Choose it from the OBS scenes on the admin page's "Scene switching". While empty, automatic switching to standby and manual standby do not work, and a warning appears on "Status" |
-| `obs.scene_fallbacks` | empty | Per-scene fallback list (`scene`: original scene, `fallback`: fallback scene). Scenes not listed fall back to `obs.standby_scene`. If `fallback` names another row's `scene`, you can chain three or more levels (you may also write `standby_scene` explicitly as `fallback`). Each `scene` may appear only once, loops are not allowed, and the standby scene cannot be a `scene`. Names must match OBS exactly, including leading and trailing spaces; update them after renaming scenes in OBS. When you change and save `standby_scene`, a warning appears if the old standby scene name is still in this list (that name stays as a normal scene) |
+| `obs.scene_fallbacks` | empty | Per-scene fallback list (`scene`: original scene, `fallback`: fallback scene). Scenes not listed fall back to `obs.standby_scene`. If `fallback` names another row's `scene`, you can chain three or more levels (you may also write `standby_scene` explicitly as `fallback`). Each `scene` may appear only once, loops are not allowed, and the standby scene cannot be a `scene`. Names must match OBS exactly, including leading and trailing spaces. When you rename a scene in OBS, the app rewrites the name automatically ([When you rename a scene in OBS](#when-you-rename-a-scene-in-obs)). When you change and save `standby_scene`, a warning appears if the old standby scene name is still in this list (that name stays as a normal scene) |
 | `obs.studio_mode_hide` | `standby` | How `on_bad: hide` cameras behave while OBS Studio Mode is on ([Studio Mode](#studio-mode)) |
 | `cameras` | one camera, `cam1` | Camera list (`id`, `name`, `on_bad`, and optional `switch`). See "Cameras" above |
 | `on_stream_start.enabled` / `scene` | `false` / empty | Whether to switch scenes when streaming starts, and to which scene |
@@ -280,6 +400,7 @@ If OBS cannot read frames fast enough and MediaMTX discards video (3 or more tim
 
 - Is OBS streaming? (automatic switching works only while streaming)
 - Is "Automatic switching" on in "Scene switching"?
+- Is a scene collection chosen, and is it the same as the one OBS is using now? (If it is not set or differs, "Select an OBS scene collection. …" or "OBS is using scene collection "…". …" appears and automatic switching stops. See [The scene collection and following renames](#the-scene-collection-and-following-renames))
 - Is a standby scene chosen? (if not, "No standby scene is selected." appears)
 - Does the current scene contain that camera's media source? (cameras that appear only in other scenes are not judged)
 - Is OBS 30.1.0 or later?
@@ -304,6 +425,16 @@ If OBS cannot read frames fast enough and MediaMTX discards video (3 or more tim
 - **Stream history does not exist yet.** Per-stream history, summaries, and graphs have been postponed (the design will be reviewed before building them)
 - **The Windows exe is not signed.** SmartScreen may show a warning (see ["Windows" in the README](README.en.md#windows))
 - If the OBS WebSocket connection opens but keeps failing before authentication completes (for example, OBS hangs and does not respond, or the connection drops during authentication), each reconnect leaves one small task (goroutine) behind in this app (hundreds per hour, several MB). This is a bug in the goobs library and has been reported upstream ([andreykaipov/goobs#277](https://github.com/andreykaipov/goobs/issues/277)). It does not happen when OBS is not running or when the password is wrong. If it is a concern, restart this app
+
+### Going back to an older exe
+
+When you go back to an exe from before the fixed scene collection (an alpha release), **put back the exe and the settings file from that time as a pair.**
+
+- The `config.yaml` of this version contains the `obs.scene_collection` setting (the template created on first run also has `scene_collection: ""`). An older exe cannot read a settings file that has a setting it does not know, and does not start. A `config.yaml` from before the upgrade, without this setting, can be read by the older exe. Keep your `config.yaml` from before the upgrade
+- `state/config.yaml.bak` (the version before saving) is replaced by the previous version on every save. From the save after the one that chose the collection, the backup also has this setting, and from then on the older exe cannot read the backup either
+- An older exe does not read `state/scene-ids.json` and `state/notices.json`, which this version creates. You can leave them as they are. While you use the older exe there is no rename following and no bell. If you rename in OBS, the names in the settings no longer match and the "missing in OBS" warning appears (the same as before)
+- When you upgrade to the new exe again, the app discards its memory for any item whose name in `state/scene-ids.json` differs from the name in the settings, and looks the name up again. It does not matter if you fixed the settings by hand while using the older exe
+- `state/hidden.json` (the record of hidden camera feeds) has the same format as in the older exe and can be used as it is
 
 ## Development
 

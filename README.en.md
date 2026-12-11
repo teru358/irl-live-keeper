@@ -17,6 +17,8 @@ This file covers what the tool does and the first setup. Details of the behavior
 - **Automatic switching:** While OBS is streaming and a scene showing camera video is on, switches to the standby scene when the connection becomes poor, and switches back when it recovers. The app finds which cameras appear in which scenes from the scene contents in OBS (you do not list them)
 - **Use with other tools:** Everyday scene control is expected to happen in IRL Link or OBS. If you switch to a camera scene while its connection is poor, the app sends OBS to standby, then returns to that scene after recovery
 - **Fallback scenes per scene, manual standby, a scene at stream start, and hiding only one camera** ([Details](DETAILS.en.md#switching-rules-in-detail))
+- **A fixed scene collection, and following renames:** The app works only inside the OBS scene collection you choose in the settings, and stops in any other collection. When you rename a scene in OBS, the name in the settings is fixed automatically ([Details](DETAILS.en.md#the-scene-collection-and-following-renames))
+- **Notices (the bell):** The bell at the top right of the admin page tells you about things such as a rename that was followed and scene collection warnings ([Details](DETAILS.en.md#notices-the-bell))
 - **Admin page** (opens in a browser): five screens, "Status", "Cameras", "Scene switching", "Sources", and "Settings". It works at phone width, and you can choose the theme (light, dark) and the language (Japanese, English)
 - **Sources (OBS browser sources):** Overlay the connection state and bitrate on the stream as text or images. Samples are in [`samples/README.en.md`](samples/README.en.md)
 - **Open on phone (QR) and open from outside (Tailscale):** Open the streaming PC's admin page from a phone or from outdoors
@@ -49,6 +51,7 @@ While OBS is streaming, when any camera shown in the current scene becomes DOWN,
 ## Requirements
 
 - **OBS Studio 30.1.0 or later** (with obs-websocket 5.4.0 or later built in). With an older OBS, automatic switching stops (a warning is shown)
+- **One OBS scene collection that you choose.** The app switches scenes and hides and shows camera video only inside the scene collection chosen in the settings. Until you choose one, automatic switching is stopped (you choose it in step 2 of the first setup)
 - The same PC as OBS. Releases are a zip for Windows (64-bit, amd64) and a tar.gz for Linux (amd64). There is no macOS release
   - The app can also run on another PC on the LAN ([Details](DETAILS.en.md#using-a-relay-pc-on-the-lan))
 
@@ -81,6 +84,10 @@ cd irl-live-keeper_<version>
 
 The console shows the sender URLs, the OBS URLs, and the admin page URL. Press Ctrl+C to stop. To keep it running, you can register it as a systemd service ([Details](DETAILS.en.md#keep-it-running-on-linux-systemd)).
 
+### Upgrading from an alpha release
+
+Replace the executable and start it. The settings file is read as it is, but **the OBS scene collection is "Not set", so automatic switching and hiding and showing camera video stay stopped until you choose one.** The "Cameras", "Scene switching", and "Sources" screens also cannot be opened until then. Choose the collection to use in the guide at the top of the "Status" screen ([step 2 of the first setup](#2-connect-to-obs)). If you go back to an older version after upgrading, also put back the settings file from that version ([Details](DETAILS.en.md#going-back-to-an-older-exe)).
+
 ## First setup
 
 This section uses the following layout as an example. With one camera, skip the cam2 parts of step 4.
@@ -107,6 +114,10 @@ Until it is set, the page cannot be opened from the LAN or a VPN.
 1. In OBS, enable the server in "Tools → WebSocket Server Settings"
 2. Enter its password in "OBS WebSocket password" in the "OBS" group of the admin page's "Settings", and save (you can also write it in `obs.password` in `config.yaml`)
 3. On the "Status" screen, check that OBS is connected
+4. Once OBS is connected, a guide for choosing the scene collection appears at the top of the "Status" screen (until then, it asks you to start OBS). In the "OBS scene collection" field, the collection OBS is using now is already selected. Choose the collection you stream with and click "Use this collection"
+5. The name you chose is stored in "Scene collection" in the "OBS" group of "Settings". To change it later, choose again there and save (when OBS is not connected, type the name; "Not set" stops automatic switching again)
+
+Until you choose, automatic switching stays stopped, and the "Cameras", "Scene switching", and "Sources" screens are grayed out and cannot be opened. They open once you choose, and you can go on to the next steps. The app works only inside the one collection you chose. For what happens when you switch collections in OBS, see the [Details](DETAILS.en.md#the-scene-collection-and-following-renames).
 
 ### 3. Choose the standby scene
 
@@ -211,11 +222,12 @@ A phone outdoors cannot reach this PC's LAN address. Replace `<address>` with an
 [Details (DETAILS.en.md)](DETAILS.en.md) covers:
 
 - Switching rules in detail (multiple cameras, fallback scenes, manual standby, hiding only one camera, Studio Mode)
-- The admin page, the small window, and sources
+- The fixed scene collection, what stops, and following renames
+- The admin page, notices (the bell), the small window, and sources
 - Opening the admin page and sending from outside, and using a relay PC on the LAN
 - Main `config.yaml` settings
 - Troubleshooting connections
-- Cautions (security, known limitations) and development
+- Cautions (security, known limitations, going back to an older exe) and development
 
 ## License
 

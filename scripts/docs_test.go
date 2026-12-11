@@ -1,6 +1,7 @@
 package scripts
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -135,6 +136,40 @@ func TestGithubSlug(t *testing.T) {
 	} {
 		if got := githubSlug(in); got != want {
 			t.Errorf("githubSlug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// シーンコレクションの手順（SI-18）に書いた画面の表示名は、i18n の表（日本語と英語）にある。ないボタンを書かない。
+// 日本語の README・DETAILS に日本語の名前が、英語の README・DETAILS に英語の名前が出てくること。
+func TestDocsCollectionLabelsExist(t *testing.T) {
+	keys := []string{
+		"collection_pick_label", "collection_pick_button", "setting_scene_collection", "settings_collection_unset",
+		"display_title", "display_color", "bell_empty", "bell_open_switching", "bell_open_settings",
+	}
+	table := func(path string) map[string]string {
+		var out struct {
+			UI map[string]string `json:"ui"`
+		}
+		if err := json.Unmarshal([]byte(readFile(t, path)), &out); err != nil {
+			t.Fatalf("%s を読めない: %v", path, err)
+		}
+		return out.UI
+	}
+	ja := table("../internal/i18n/locales/ja.json")
+	en := table("../internal/i18n/locales/en.json")
+	jaDocs := readFile(t, "../README.md") + readFile(t, "../DETAILS.md")
+	enDocs := readFile(t, "../README.en.md") + readFile(t, "../DETAILS.en.md")
+	for _, key := range keys {
+		if ja[key] == "" || en[key] == "" {
+			t.Errorf("i18n の表に %q がない", key)
+			continue
+		}
+		if !strings.Contains(jaDocs, ja[key]) {
+			t.Errorf("日本語の文書に %q（%s）がない", ja[key], key)
+		}
+		if !strings.Contains(enDocs, en[key]) {
+			t.Errorf("英語の文書に %q（%s）がない", en[key], key)
 		}
 	}
 }
