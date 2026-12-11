@@ -155,7 +155,7 @@ When you rename a scene in OBS, the name in the settings (`config.yaml`) is fixe
 
 ### When the rename cannot be written to the settings
 
-If the settings file cannot be written (file permissions, a disk problem, and so on), "The scene rename could not be written to the settings file." appears on "Status" and in the bell.
+If the settings file cannot be written (the folder of `config.yaml` is not writable, a disk problem, and so on), "The scene rename could not be written to the settings file." appears on "Status" and in the bell. The program writes a temporary file in the same folder and then replaces the file, so when you fix it, check that the folder is writable, not only `config.yaml`.
 
 - Behavior does not change while it cannot be written. The names in the settings stay old, but the app keeps using the renamed scenes through the remembered UUIDs. A standby that was entered automatically or by hand also continues as it is
 - The app tries again every time it re-reads the OBS scene list (including every 30 seconds). When it succeeds, the warning disappears and the rename notice appears
