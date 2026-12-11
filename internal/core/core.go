@@ -93,6 +93,8 @@ type Deps struct {
 	// 取り出したあとの起床で、満杯のため待っていた依頼を送り直す。
 	RenameRequests chan<- RenameRequest
 	RenameWake     <-chan struct{}
+	// SaveSeq は世代を作る時点の、app の通常の保存の番号（依頼の SaveSeq の初期値）。
+	SaveSeq uint64
 	// sceneIDsTiming・sceneIDsFS は試験用（再試行の間隔・最後の保存の上限・時計、ファイル操作）。
 	sceneIDsTiming noticesTiming
 	sceneIDsFS     *noticesFS
@@ -332,6 +334,7 @@ func New(d Deps) *Core {
 	}
 	c.autoEnabled, c.startScene = d.AutoEnabled, start
 	c.rn.sink, c.rn.wake = d.RenameRequests, d.RenameWake
+	c.rn.inputSeq = d.SaveSeq
 	c.initSceneIDs(d)
 	// ループを始める前の最初の Event。チャネルは通さない。
 	initial := cloneBindings(c.ids.tbl)

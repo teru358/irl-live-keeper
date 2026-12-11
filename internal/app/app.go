@@ -199,7 +199,10 @@ type App struct {
 	pendingSettings  *savedSettings
 	liveConfig       *config.Config
 	// settingsVersion は設定ファイルを書くたびに App.mu の中で1つ進める版（SI-16。obs の UpdateScenes だけが使う。core には渡さない）。
-	settingsVersion        uint64
+	settingsVersion uint64
+	// saveSeq は通常の保存（人の保存。SettingsTransaction の Write）が設定ファイルを書くたびに App.mu の中で1つ進める番号。
+	// 改名の依頼が持つ番号と比べ、送信済みの依頼が人の保存をまたいで書かないようにする（SI-17 A01b。改名の書き込みでは進めない）。
+	saveSeq                uint64
 	savedSession           string
 	settingsReady          chan struct{}
 	updateOBSInput         bool
@@ -474,7 +477,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	// 設定の版（BW-V02）。設定ファイルを読む前に控える。読んだ設定は、この版以上の内容なので、新しい OBS の層は
 	// この版を初期値にして、これ以下の版の古い更新（前の世代の遅れた反映）を無視する。app 内の再起動でも版は巻き戻らない。
 	a.mu.Lock()
-	sceneVersion := a.settingsVersion
+	sceneVersion, startSeq := a.settingsVersion, a.saveSeq
 	a.mu.Unlock()
 	cfg, generated, raw, err := a.deps.loadConfig(base)
 	if err != nil {
@@ -659,7 +662,7 @@ func (a *App) createGeneration(ctx context.Context) (*generation, error) {
 	ids := core.LoadSceneIDs(a.sceneIDsStore, sceneIDsPath(base), log)
 	deps.SceneIDsPath, deps.SceneIDsStore = sceneIDsPath(base), a.sceneIDsStore
 	deps.SceneIDsRestored, deps.SceneIDsInheritedDirty = ids.File, ids.InheritedDirty
-	deps.RenameRequests, deps.RenameWake = g.rename, g.renameWake
+	deps.RenameRequests, deps.RenameWake, deps.SaveSeq = g.rename, g.renameWake, startSeq
 	deps.Machine = switcher.New(switcher.Config{
 		RestartWait: restartWait,
 		Endpoint:    switcher.Endpoint{Host: cfg.OBS.Host, Port: cfg.OBS.Port},

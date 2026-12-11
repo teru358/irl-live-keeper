@@ -109,6 +109,12 @@ func (a *App) writeRenameLocked(g *generation, req core.RenameRequest) core.Rena
 		res.Outcome = core.RenameLater
 		return res
 	}
+	// A01b: 依頼を作った core が処理した通常の保存の番号が、今と違えば、そのあとに人の保存があった。
+	// 送信済みの依頼が選び直した設定を上書きしないよう、書かずに前提が変わったと返す
+	if req.SaveSeq != a.saveSeq {
+		res.Outcome = core.RenamePreconditionsChanged
+		return res
+	}
 	// A02: 今の設定の対象が、頼みと同じか（Password は対象に含めない）
 	if a.liveConfig == nil || targetOf(a.liveConfig) != req.Target {
 		res.Outcome = core.RenamePreconditionsChanged

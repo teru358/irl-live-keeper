@@ -22,6 +22,9 @@ type SettingsChange struct {
 	// SceneCollection は対象の OBS のシーンコレクション。nil は変更なし、空への変更は空文字を指すポインタ。
 	// trim も大小の変換もしない。
 	SceneCollection *string
+	// SaveSeq はこの保存が app で付けた通常の保存の番号（App.saveSeq。0 は付けない試験用）。core は処理した最新の番号を
+	// 覚え、改名の依頼に添える（SI-17。app は依頼の番号が今と違えば書かない）。
+	SaveSeq uint64
 }
 
 // SceneSettings は名前で指定するシーンの設定。
@@ -218,6 +221,7 @@ func (c *Core) currentSettings(auto bool, start *string) *Settings {
 	return s
 }
 func (c *Core) applySettings(v SettingsChange) {
+	c.rn.inputSeq = max(c.rn.inputSeq, v.SaveSeq)
 	// 外の道の遷移の比べ元は、対象を更新する前の表示状態（更新後だけを見ると、開門を見逃す）
 	prevState := c.outerState
 	previous := c.Settings()

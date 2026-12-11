@@ -209,7 +209,7 @@ func (f *directFx) req(id int, standby string) core.RenameRequest {
 	after := before
 	after.Fallbacks = slices.Clone(before.Fallbacks)
 	after.Standby = standby
-	return core.RenameRequest{ID: id, Target: targetOf(f.a.liveConfig), Before: before, After: after}
+	return core.RenameRequest{ID: id, SaveSeq: f.a.saveSeq, Target: targetOf(f.a.liveConfig), Before: before, After: after}
 }
 
 // one は結果がちょうど1件あることを確かめて返す（待たない。handleRename は同期なので、返った時点で入っている）。
@@ -714,14 +714,14 @@ func (f *renameFx) request(id int, standby string) core.RenameRequest {
 	after := before
 	after.Fallbacks = slices.Clone(before.Fallbacks)
 	after.Standby = standby
-	return core.RenameRequest{ID: id, Target: targetOf(f.a.liveConfig), Before: before, After: after}
+	return core.RenameRequest{ID: id, SaveSeq: f.a.saveSeq, Target: targetOf(f.a.liveConfig), Before: before, After: after}
 }
 
 func TestRWT10WorkerAndGeneration(t *testing.T) {
 	raw := renameConfigSrc(t, "Standby", "", false)
 	t.Run("RW-T10 世代の commit より前に届いた依頼は、反映の完了のあとに処理され、「あとで」でなく書ける", func(t *testing.T) {
 		fx := startRenameFx(t, raw, func(d core.Deps) *core.RenameRequest {
-			r := core.RenameRequest{ID: 1, Before: settings.SceneNames{Standby: "Standby", Fallbacks: []settings.SceneNameRow{}}, After: settings.SceneNames{Standby: "Standby2", Fallbacks: []settings.SceneNameRow{}}}
+			r := core.RenameRequest{ID: 1, SaveSeq: d.SaveSeq, Before: settings.SceneNames{Standby: "Standby", Fallbacks: []settings.SceneNameRow{}}, After: settings.SceneNames{Standby: "Standby2", Fallbacks: []settings.SceneNameRow{}}}
 			r.Target = d.SceneIDsTarget
 			return &r
 		})
@@ -800,7 +800,7 @@ func (f *renameFx) requestLocked(id int, standby string) core.RenameRequest {
 	after := before
 	after.Fallbacks = slices.Clone(before.Fallbacks)
 	after.Standby = standby
-	return core.RenameRequest{ID: id, Target: targetOf(f.a.liveConfig), Before: before, After: after}
+	return core.RenameRequest{ID: id, SaveSeq: f.a.saveSeq, Target: targetOf(f.a.liveConfig), Before: before, After: after}
 }
 
 func mustRead(t *testing.T, p string) []byte {
@@ -1033,4 +1033,173 @@ func TestRWT18StaleDraftHash(t *testing.T) {
 			t.Errorf("カメラのページの hash が変わった")
 		}
 	})
+}
+
+// ---- RW-T07 / A01b: 実際の通常の保存をつないだ試験 ----
+
+// humanSave は通常の保存の道（SettingsTransaction の Write と ApplySaved）で、設定の中身 out を書く。
+func (f *directFx) humanSave(t *testing.T, out []byte) *savedSettings {
+	t.Helper()
+	b := &pageBackend{app: f.a, senderConfig: f.a.liveConfig}
+	if err := b.SettingsTransaction(func(s *web.SettingsStore) {
+		if e := s.Backup(); e != nil {
+			t.Fatal(e)
+		}
+		if e := s.Write(out); e != nil {
+			t.Fatal(e)
+		}
+		next := mustParse(t, out)
+		s.ApplySaved(s.Current, next, settings.ClassifyChanges(s.Current, next, true), true)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return f.a.pendingSettings
+}
+
+// withRows は設定の中身の待機先の行を差し替える。
+func withRows(t *testing.T, raw []byte, rows ...[2]string) []byte {
+	t.Helper()
+	s := string(raw)
+	i := strings.Index(s, "  scene_fallbacks:")
+	j := strings.Index(s, "  studio_mode_hide:")
+	if i < 0 || j < i {
+		t.Fatal("設定の形が違う")
+	}
+	block := "  scene_fallbacks: []\n"
+	if len(rows) > 0 {
+		block = "  scene_fallbacks:\n"
+		for _, r := range rows {
+			block += "    - scene: \"" + r[0] + "\"\n      fallback: \"" + r[1] + "\"\n"
+		}
+	}
+	return []byte(s[:i] + block + s[j:])
+}
+
+func withStandby(raw []byte, name string) []byte {
+	return bytes.Replace(raw, []byte(`standby_scene: "Standby"`), []byte(`standby_scene: "`+name+`"`), 1)
+}
+
+func TestRWT10StaleRequestAcrossHumanSaves(t *testing.T) {
+	t.Run("RW-T10 送信済みの依頼が止まっている間に、人が A→Z→A と保存すると、依頼は書かれず「前提が変わった」を1件返す", func(t *testing.T) {
+		f := newDirectFx(t, renameConfigSrc(t, "Standby", "", false))
+		req := f.req(1, "Standby2") // core が送った依頼（Before = Standby）
+		base := f.file(t)
+		f.humanSave(t, withStandby(base, "Talk"))
+		f.humanSave(t, base)                                 // 名前の要約は Before と同じに戻る
+		f.a.apply = Apply{State: ApplyApplied, Kind: "live"} // 反映は終わった（A01 の「反映中」で断られない）
+		if !f.fileNames(t).Equal(req.Before) {
+			t.Fatal("前提（名前の要約）が戻っていない")
+		}
+		f.a.handleRename(f.g, req)
+		if r := f.one(t); r.Outcome != core.RenamePreconditionsChanged {
+			t.Fatalf("結果 = %+v", r)
+		}
+		if f.fileNames(t).Standby != "Standby" {
+			t.Errorf("古い依頼が書かれた: %+v", f.fileNames(t))
+		}
+	})
+	t.Run("RW-T10 通常の保存の番号は、人の保存だけが進め、改名の書き込みでは進めない", func(t *testing.T) {
+		f := newDirectFx(t, renameConfigSrc(t, "Standby", "", false))
+		f.a.handleRename(f.g, f.req(1, "Standby2"))
+		f.one(t)
+		if f.a.saveSeq != 0 {
+			t.Errorf("改名で番号が進んだ: %d", f.a.saveSeq)
+		}
+		f.humanSave(t, withStandby(f.file(t), "Talk"))
+		if f.a.saveSeq != 1 || f.a.pendingSettings.SaveSeq != 1 {
+			t.Errorf("人の保存の番号 = %d / %d", f.a.saveSeq, f.a.pendingSettings.SaveSeq)
+		}
+		// 保存の番号は core へ運ばれる
+		f.a.applyLive(f.g, f.a.pendingSettings)
+		if len(f.c.settings) != 1 || f.c.settings[0].SaveSeq != 1 {
+			t.Errorf("core へ運んだ番号: %+v", f.c.settings)
+		}
+	})
+}
+
+// holdCore は ApplySettings を受け取ったあと、呼び出し側が取り消すまで返さない（応答待ちの期限切れ。core はあとで反映する）。
+type holdCore struct {
+	*renameCore
+	entered chan struct{}
+	applied []core.SettingsChange
+}
+
+func (c *holdCore) ApplySettings(ctx context.Context, v core.SettingsChange) error {
+	c.applied = append(c.applied, v)
+	close(c.entered)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRWT07ApplyFailedWithRealSave(t *testing.T) {
+	for _, mode := range []string{"行を足す保存", "行を消す保存"} {
+		t.Run("RW-T07 "+mode+"の応答待ちが切れて ApplyFailed のあとの改名は、落ちず、ファイル・liveConfig・core の名前が一致する", func(t *testing.T) {
+			rows := [][2]string{{"Camera", "Talk"}}
+			saved := [][2]string{{"Camera", "Talk"}, {"Camera2", "Talk"}}
+			if mode == "行を消す保存" {
+				rows, saved = saved, [][2]string{{"Camera", "Talk"}}
+			}
+			f := newDirectFx(t, renameConfigSrc(t, "Standby", "", false, rows...))
+			pending := f.humanSave(t, withRows(t, f.file(t), saved...))
+			// 応答待ちが切れる（別の ctx で applyLive を呼ぶ。世代は生きたまま）
+			cctx, cancel := context.WithCancel(context.Background())
+			hold := &holdCore{renameCore: f.c, entered: make(chan struct{})}
+			ga := &generation{ctx: cctx, core: hold, obs: f.o, logger: f.g.logger, target: pending.Next.OBS.SceneCollection}
+			done := make(chan struct{})
+			go func() { f.a.applyLive(ga, pending); close(done) }()
+			<-hold.entered
+			cancel()
+			<-done
+			if st := f.a.Apply(); st.State != ApplyFailed {
+				t.Fatalf("状態 = %+v", st)
+			}
+			if got := len(f.a.liveConfig.OBS.SceneFallbacks); got != len(rows) {
+				t.Fatalf("反映に失敗したので liveConfig は旧い行のまま: %d", got)
+			}
+			// core はあとで反映した（受け取った変更の名前と番号で、次の依頼を作る）
+			applied := hold.applied[0]
+			before := settings.SceneNamesOf(mustParse(t, f.file(t)))
+			after := before
+			after.Fallbacks = slices.Clone(before.Fallbacks)
+			after.Standby = "Standby2"
+			after.Fallbacks[0].Scene = "CameraX"
+			req := core.RenameRequest{ID: 1, SaveSeq: applied.SaveSeq, Target: targetOf(mustParse(t, f.file(t))), Before: before, After: after}
+			f.a.handleRename(f.g, req)
+			if r := f.one(t); r.Outcome != core.RenameWritten {
+				t.Fatalf("結果 = %+v", r)
+			}
+			want := f.fileNames(t)
+			if !want.Equal(after) {
+				t.Errorf("ファイル %+v, want %+v", want, after)
+			}
+			if got := settings.SceneNamesOf(f.a.liveConfig); !got.Equal(want) {
+				t.Errorf("liveConfig %+v がファイル %+v と違う", got, want)
+			}
+			if got := len(applied.Scenes.SceneFallbacks); got != len(saved) {
+				t.Errorf("core が持つ行 = %d, want %d", got, len(saved))
+			}
+			// 実際の保存のときに捕まえた旧い cfg（pending.Next）は、改名の前の名前のまま残っている
+			if pending.Next.OBS.StandbyScene != "Standby" {
+				t.Errorf("保存のときの cfg が書き換わった")
+			}
+			// 次の通常の保存はファイルから作り、反映が成功すると、liveConfig・core の名前がファイルと一致する
+			f.a.apply = Apply{State: ApplyApplying, Kind: "live"}
+			raw, err := settings.Rewrite(f.file(t), []settings.Change{{Path: "log.keep_days", Value: 9}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p2 := f.humanSave(t, raw)
+			f.a.applyLive(f.g, p2)
+			if st := f.a.Apply(); st.State != ApplyApplied {
+				t.Fatalf("状態 = %+v", st)
+			}
+			if got := settings.SceneNamesOf(f.a.liveConfig); !got.Equal(f.fileNames(t)) {
+				t.Errorf("次の保存のあと、liveConfig %+v がファイル %+v と違う", got, f.fileNames(t))
+			}
+			last := f.c.settings[len(f.c.settings)-1]
+			if last.Scenes.Standby != "Standby2" || len(last.Scenes.SceneFallbacks) != len(saved) || last.Scenes.SceneFallbacks[0].Scene != "CameraX" {
+				t.Errorf("core へ運んだ名前 = %+v", last.Scenes)
+			}
+		})
+	}
 }

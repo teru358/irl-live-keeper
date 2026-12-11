@@ -30,6 +30,8 @@ type sceneIDsState struct {
 	// baseOK は評価済みか（空の地図・一致でないときは評価しない）。
 	base   []sceneNote
 	baseOK bool
+	// shown は直前の一致で status とベルへ渡した、名前ごとの注意（切断中に保つ）。
+	shown []sceneNote
 	// connMatch は今の（切断なら直前の）接続の表示状態が一致だったか。切断の間も保ち、obs 由来の古い注意を戻さない。
 	connMatch bool
 	// logged は名前の注意のログを出した条件のキー（同じ評価結果で繰り返さない）。
@@ -381,17 +383,18 @@ func sceneNoteMessages(notes []sceneNote) []i18n.Msg {
 //   - legacy（従来の名前の注意）・一致でない（collection の注意と、sceneWarningCodes の抑止）は、そのまま
 //
 // 名前の注意のログは、評価結果が変わったときに1回ずつ出す（一致のときだけ）。
-func (c *Core) applySceneNotes(warnings []i18n.Msg, view collectionView) []i18n.Msg {
+func (c *Core) applySceneNotes(warnings []i18n.Msg, view collectionView, fallbackNames []string) []i18n.Msg {
 	st := &c.ids
 	var show []sceneNote
 	switch {
 	case view.State == collMatch:
-		if st.baseOK {
-			show = st.base
+		// ベルと同じ評価（c.sceneNotes。待機先の欠落の名前も合流する）から、status の文も作る（spec 第5.3・6.1節）
+		if evaluated, notes := c.sceneNotes(view, fallbackNames); evaluated {
+			show, st.shown = notes, notes
 		}
 	case view.State == collOffline && st.connMatch:
 		if st.baseOK {
-			show = st.base
+			show = st.shown // 直前に評価した結果を保つ
 		}
 	default:
 		return warnings

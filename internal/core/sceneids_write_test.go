@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -28,8 +29,15 @@ type renameEnv struct {
 	wake chan struct{}
 
 	mu       sync.Mutex
+	sent     []sendObs     // 依頼を送る瞬間の、ファイルの控えの有無（sendProbe の記録）
 	savedMax uint64        // 書けたと知らせのあった最大の revision
 	savedSig chan struct{} // 書けた知らせのたびに入れる
+}
+
+// sendObs は依頼を送る直前に、scene-ids.json に同じ id の控えがあったか。
+type sendObs struct {
+	ID      int
+	Durable bool
 }
 
 func newRenameEnv(t *testing.T, fake bool) *renameEnv {
@@ -54,6 +62,19 @@ func (e *renameEnv) newHarness(t *testing.T, opts ...option) *harness {
 }
 
 func (e *renameEnv) watch(h *harness) {
+	if e.path != "" {
+		h.core.rn.sendProbe = func(r RenameRequest) {
+			ok := false
+			if b, err := os.ReadFile(e.path); err == nil {
+				if f, err := sceneids.Parse(b); err == nil {
+					ok = f.Writing != nil && f.Writing.ID == r.ID
+				}
+			}
+			e.mu.Lock()
+			e.sent = append(e.sent, sendObs{r.ID, ok})
+			e.mu.Unlock()
+		}
+	}
 	prev := h.core.observe
 	h.core.observe = func(v any) {
 		if s, ok := v.(sceneIDsSaved); ok {
@@ -96,6 +117,19 @@ func (e *renameEnv) take(t *testing.T) RenameRequest {
 		select {
 		case e.wake <- struct{}{}:
 		default:
+		}
+		if e.path != "" {
+			e.mu.Lock()
+			var seen, durable bool
+			for _, o := range e.sent {
+				if o.ID == r.ID {
+					seen, durable = true, o.Durable
+				}
+			}
+			e.mu.Unlock()
+			if !seen || !durable {
+				t.Fatalf("依頼 id %d を送る瞬間に、控えがファイルになかった（観測 %v, 永続 %v）", r.ID, seen, durable)
+			}
 		}
 		return r
 	case <-time.After(wait):
@@ -1286,15 +1320,32 @@ func TestRWT13AllResolveNotes(t *testing.T) {
 			}
 		})
 	}
-	t.Run("RW-T13 待機先の行の欠落は、ベルに出る（status は Machine の行の警告で表す。既存の動き）", func(t *testing.T) {
-		h := newHarness(t, withRows(switcher.FallbackRow{Scene: camera, Fallback: "Gone"}))
+	t.Run("RW-T13 待機先の行の欠落は、名前ごとに1件で、status とベルの文が同じ（同じ名前が複数の行にあっても1件）", func(t *testing.T) {
+		h := newHarness(t, withRows(switcher.FallbackRow{Scene: camera, Fallback: "Gone"}, switcher.FallbackRow{Scene: camera2, Fallback: "Gone"}))
 		h.start()
 		h.settle()
 		h.connectIn(testCollection)
 		h.settle()
 		h.settle()
-		if n := countItems(h.core.Snapshot().Notices, "obs.scene_missing"); n != 1 {
+		s := h.core.Snapshot()
+		if n := countItems(s.Notices, "obs.scene_missing"); n != 1 {
 			t.Errorf("ベル %d件", n)
+		}
+		n := 0
+		for _, w := range s.OBS.Warnings {
+			if w.Code == "obs.scene_missing" && w.Values["name"] == "Gone" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("status %d件: %v", n, codes(s))
+		}
+		if !sameSet(statusSceneMsgs(s), bellSceneMsgs(s)) {
+			t.Errorf("status とベルの文が違う:\n status %v\n bell   %v", statusSceneMsgs(s), bellSceneMsgs(s))
+		}
+		// 行ごとの Machine の警告（その行の影響を示す別の文）は、名前単位の注意と重ならない別のコードで残る
+		if !hasCode(s, "fallback.target") {
+			t.Errorf("行ごとの警告が消えた: %v", codes(s))
 		}
 	})
 	t.Run("RW-T13 同じ名前を複数の役割・行で使っても、欠落は名前ごと1件（status もベルも）", func(t *testing.T) {
@@ -1684,6 +1735,91 @@ func TestRWT17StoresAcrossRestartRestore(t *testing.T) {
 		ld := LoadSceneIDs(e.store, e.path, testQuietLog())
 		if !ld.InheritedDirty || ld.File.Writing == nil || ld.File.Writing.ID != 1 {
 			t.Errorf("未保存の控えが次へ引き継がれない: %+v", ld)
+		}
+	})
+}
+
+// ---- 実ファイルの障壁（送る瞬間の永続化）と、依頼の通常の保存の番号 ----
+
+func TestRWT01RealFileBarrierAtSend(t *testing.T) {
+	t.Run("RW-T01 前の revision の保存を止めている間に控えを作り、前の revision の完了では送らず、控えが書けてから送る", func(t *testing.T) {
+		e := newRenameEnv(t, false)
+		h := e.newHarness(t)
+		h.start()
+		h.settle()
+		var once sync.Once
+		gate, entered := make(chan struct{}), make(chan struct{})
+		e.fs.beforeRename = func(from, to string) {
+			once.Do(func() { close(entered); <-gate })
+		}
+		h.connectIn(testCollection) // 記録（結び付き）を作る。この保存が止まる
+		<-entered
+		h.sendMap(standbyRenamed("Standby2")) // 控えを作る。前の保存の中に入っていない新しい revision
+		h.settle()
+		e.none(t)
+		close(gate)
+		req := e.take(t) // 送る瞬間に、控えがファイルにあることを take が確かめる
+		if req.After.Standby != "Standby2" {
+			t.Errorf("依頼 = %+v", req)
+		}
+		e.durable(h)
+	})
+}
+
+func TestRWT10RequestCarriesSaveSeq(t *testing.T) {
+	t.Run("RW-T10 依頼は、処理した通常の保存の最新の番号を持つ。起動の番号から始まる", func(t *testing.T) {
+		e := newRenameEnv(t, false)
+		h := e.newHarness(t, func(_ *switcher.Config, d *Deps) { d.SaveSeq = 3 })
+		h.start()
+		h.settle()
+		h.connectIn(testCollection)
+		e.durable(h)
+		sc := h.core.Settings().Scenes
+		h.save(SettingsChange{Scenes: &sc, SaveSeq: 7}) // 通常の保存（名前は同じ）
+		h.sendMap(standbyRenamed("Standby2"))
+		if req := e.take(t); req.SaveSeq != 7 {
+			t.Errorf("SaveSeq = %d, want 7", req.SaveSeq)
+		}
+	})
+	t.Run("RW-T10 起動の番号をそのまま持ち、古い番号の保存では戻らない", func(t *testing.T) {
+		e := newRenameEnv(t, false)
+		h := e.newHarness(t, func(_ *switcher.Config, d *Deps) { d.SaveSeq = 3 })
+		h.start()
+		h.settle()
+		h.connectIn(testCollection)
+		e.durable(h)
+		h.sendMap(standbyRenamed("Standby2"))
+		if req := e.take(t); req.SaveSeq != 3 {
+			t.Errorf("SaveSeq = %d, want 3", req.SaveSeq)
+		}
+	})
+	t.Run("RW-T10 送信済みの依頼のあとに A→Z→A（別の UUID）と保存すると、記録は新しい UUID のまま。古い結果（前提が変わった）は何も変えない", func(t *testing.T) {
+		e := newRenameEnv(t, false)
+		h := e.newHarness(t)
+		h.start()
+		h.settle()
+		h.connectIn(testCollection)
+		e.durable(h)
+		m := standbyRenamed("Standby2")
+		m.Scenes["uuid9"] = scenemap.Container{Name: standby} // 旧い名前の新しいシーン
+		h.sendMap(m)
+		req := e.take(t) // 送信済み（結果はまだ）
+		for i, name := range []string{talk, standby} {
+			sc := h.core.Settings().Scenes
+			sc.Standby = name
+			h.save(SettingsChange{Scenes: &sc, SaveSeq: uint64(i + 1)})
+		}
+		e.durable(h)
+		if got, _ := entryOf(h.core.ids.file, sceneids.ItemStandby); got.UUID != "uuid9" {
+			t.Fatalf("選び直した記録 = %+v, want uuid9", got)
+		}
+		// app は番号が違うので書かず、前提が変わったと返す
+		h.result(RenameResult{ID: req.ID, Outcome: RenamePreconditionsChanged})
+		if got, _ := entryOf(h.core.ids.file, sceneids.ItemStandby); got.UUID != "uuid9" || got.Name != standby {
+			t.Errorf("記録が変わった: %+v", got)
+		}
+		if h.core.Settings().Scenes.Standby != standby {
+			t.Errorf("名前が変わった: %q", h.core.Settings().Scenes.Standby)
 		}
 	})
 }

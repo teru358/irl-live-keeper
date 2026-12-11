@@ -17,10 +17,13 @@ import (
 // ID は控えの番号（その core の中で数える。結果と突き合わせる）。Target は頼んだ時点の対象、
 // Before・After は書く前と書いたあとのシーンの名前の要約。
 type RenameRequest struct {
-	ID     int
-	Target sceneids.Target
-	Before settings.SceneNames
-	After  settings.SceneNames
+	ID int
+	// SaveSeq は依頼を送る時点で core が処理していた、通常の保存の最新の番号。app は今の番号と違えば書かない
+	// （送信済みの依頼が、そのあとの人の保存をまたいで、選び直した設定を上書きしないため）。
+	SaveSeq uint64
+	Target  sceneids.Target
+	Before  settings.SceneNames
+	After   settings.SceneNames
 }
 
 // renamePhase は控えの段階（RW-D01）。
@@ -45,6 +48,10 @@ type renameState struct {
 	phase      renamePhase // 今の控えの段階
 	deferred   int         // 「あとで」「前提が変わった」の続けた回数（上限5）
 	latch      bool        // 「書けませんでした」の注意を出すか
+	inputSeq   uint64      // 処理した通常の保存の最新の番号（SettingsChange.SaveSeq。起動時は Deps.SaveSeq）
+
+	// sendProbe は依頼を送る直前に呼ぶ試験用の観測点（nil なら呼ばない）。
+	sendProbe func(RenameRequest)
 }
 
 const deferredLimit = 5
@@ -146,7 +153,10 @@ func (c *Core) advanceRename() {
 	if rn.phase != phaseAsk {
 		return
 	}
-	req := RenameRequest{ID: w.ID, Target: c.ids.file.Target, Before: cloneNames(w.Before), After: cloneNames(w.After)}
+	req := RenameRequest{ID: w.ID, SaveSeq: rn.inputSeq, Target: c.ids.file.Target, Before: cloneNames(w.Before), After: cloneNames(w.After)}
+	if rn.sendProbe != nil {
+		rn.sendProbe(req)
+	}
 	select {
 	case rn.sink <- req:
 		rn.phase = phaseSent
