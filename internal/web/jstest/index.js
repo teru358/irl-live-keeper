@@ -77,3 +77,4 @@ import './s2-124.test.mjs';
 import './s2-129.test.mjs';
 import './s2-131.test.mjs';
 import './si-8.test.mjs';
+import './si-11.test.mjs';

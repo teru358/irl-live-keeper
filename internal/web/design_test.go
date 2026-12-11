@@ -10,7 +10,7 @@ func TestDesignAssets(t *testing.T) {
 	page = append(page, pageModules(t)...)
 	app, _ := assets.ReadFile("assets/app/main.js")
 	css, _ := assets.ReadFile("assets/style.css")
-	for _, marker := range []string{`id="tabs"`, `id="summary"`, `id="sheet"`, `id="theme-switch"`} {
+	for _, marker := range []string{`id="tabs"`, `id="summary"`, `id="sheet"`, `id="theme-switch"`, `id="bell-button"`, `id="bell-panel"`} {
 		if !strings.Contains(string(page), marker) {
 			t.Fatal(marker)
 		}

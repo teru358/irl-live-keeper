@@ -5,6 +5,7 @@ import (
 	"github.com/teru358/irl-live-keeper/internal/app"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -135,6 +136,11 @@ func Build(s app.WindowState, dark bool) Model {
 			mediamtx = t("state_connected")
 		}
 		add(t("mediamtx")+"  ● "+mediamtx, c)
+		// 新しいお知らせの数を1行で（第6.4節）。0件のときは出さない。リンクにはしない（「管理ページを開く」のボタンがあるため）。
+		// 数は本当の数（吹き出しの「9+」は窓では使わない）。
+		if n := v.Notices.Unread; n > 0 {
+			add(strings.ReplaceAll(t("window_notices"), "{count}", strconv.Itoa(n)), 1)
+		}
 		if v.LastError != nil {
 			m.Notice = safe(i18n.Render(s.Language, v.LastError.Message))
 		}

@@ -10,6 +10,7 @@ const shapes={
 // switching: a scene that hands over to another one (two screens and an arrow between them).
  switching:svg`<rect x="2" y="4" width="8" height="7" rx="1.5"/><rect x="14" y="13" width="8" height="7" rx="1.5"/><path d="M6 11v3a2 2 0 0 0 2 2h3M9 13l2 3-2 3"/>`,
  sources:svg`<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>`,
+ bell:svg`<path stroke-linejoin="round" d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4Z"/><path d="M10 21h4"/>`,
  phone:svg`<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>`,
  settings:svg`<path stroke-linejoin="round" d="M10.1 4.9L10.3 2.2L13.7 2.2L13.9 4.9L15.7 5.6L17.7 3.8L20.2 6.3L18.4 8.3L19.1 10.1L21.8 10.3L21.8 13.7L19.1 13.9L18.4 15.7L20.2 17.7L17.7 20.2L15.7 18.4L13.9 19.1L13.7 21.8L10.3 21.8L10.1 19.1L8.3 18.4L6.3 20.2L3.8 17.7L5.6 15.7L4.9 13.9L2.2 13.7L2.2 10.3L4.9 10.1L5.6 8.3L3.8 6.3L6.3 3.8L8.3 5.6Z"/><circle cx="12" cy="12" r="3"/>`,
 };

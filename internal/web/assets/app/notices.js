@@ -10,9 +10,14 @@ export function noticeTime(at){
 }
 export const errorKey=error=>error?.message?(error.at||'')+'\n'+error.message:'';
 // {key, time, message} of the error to show, or null (none, or closed).
+// An error whose notice_id is not newer than the seen of the body was read in the bell (in any browser): it is not shown (spec v1.07, 6.1). Opening the bell is the only
+// thing that moves the seen. An error with no notice_id (an older body), or a status with no notices, is shown as before.
 export function visibleError(status,dismissed){
  const error=status?.last_error,key=errorKey(error);
- return key&&key!==dismissed?{key,time:noticeTime(error.at),message:error.message}:null;
+ if(!key||key===dismissed)return null;
+ const id=Number(error.notice_id)||0,seen=status?.notices?Number(status.notices.seen):NaN;
+ if(id>0&&id<=seen)return null;
+ return {key,time:noticeTime(error.at),message:error.message};
 }
 // The key to close when the stream has ended between two statuses (was on, is off), or null.
 export function streamEndDismissal(before,after){

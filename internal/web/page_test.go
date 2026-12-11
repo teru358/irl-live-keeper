@@ -184,7 +184,7 @@ func TestSettingsFailureAndRefreshPaths(t *testing.T) {
 func pageModules(t *testing.T) []byte {
 	t.Helper()
 	var result []byte
-	for _, name := range []string{"main", "shell", "settings", "settings-state", "settings-flow", "settings-session", "connection", "phone", "sources"} {
+	for _, name := range []string{"main", "shell", "settings", "settings-state", "settings-flow", "settings-session", "connection", "phone", "sources", "bell", "display-pref"} {
 		b, err := assets.ReadFile("assets/app/" + name + ".js")
 		if err != nil {
 			t.Fatal(err)
