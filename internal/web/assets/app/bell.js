@@ -38,7 +38,11 @@ export function bellItems(notices,{baseline,collection,t}){
 // opens, and again when it closes if a newer one was shown meanwhile. The 「●」 are measured from the seen of the moment of opening (baseline).
 // What was sent is kept in two parts: confirmed (the biggest number that the body accepted) and pending (numbers on the way). A failure only drops its own number
 // from pending, so a failed 5 and a failed 6 can both be sent again. When the numbers of the body go back (a restart, a lost file: latest is smaller than something we sent)
-// the record is dropped and the 「●」 start again from the seen of the body. A late status can look like that too; then the same number is simply sent once more.
+// the record is dropped and the 「●」 start again from the seen of the body (also in a balloon that is open). A late status can look like that too; then the same number
+// is simply sent once more (the body keeps max(seen, min(upto, latest)), so its seen never goes down).
+// The limit: a body that went back is noticed only by a number that this page sent. If another browser had read everything (seen = latest) this page sent nothing, and the
+// 「●」 of a balloon that is open stay off for that moment; the count of the bell (the unread of the body) is right, and the balloon is right the next time it is opened.
+// The numbers go back only when the file of the notices was lost or broken.
 export function createBell({getNotices,send,changed=()=>{}}){
  let open=false,baseline=0,confirmed=0,pending=new Map(),epoch=0,serial=0,focus='';
  const sentMax=()=>Math.max(confirmed,0,...pending.values());
@@ -47,7 +51,7 @@ export function createBell({getNotices,send,changed=()=>{}}){
   const n=getNotices();
   if(n.latest>=sentMax())return false;
   confirmed=0;pending=new Map();epoch++;
-  if(open&&baseline>n.latest)baseline=n.seen;
+  if(open)baseline=n.seen;
   return true;
  }
  function flush(){

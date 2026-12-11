@@ -348,7 +348,8 @@ test('the shell makes the host of the bell (bell-host.js) and calls it: the togg
 function fakeDom(){
  const listeners=new Map();
  const add=(type,f)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(f);};
- const doc={activeElement:null,addEventListener:add,removeEventListener(){},elements:{},querySelector(sel){return this.elements[sel]??null;}};
+ const remove=(type,f)=>{const list=listeners.get(type)||[];const i=list.indexOf(f);if(i>=0)list.splice(i,1);};
+ const doc={activeElement:null,addEventListener:add,removeEventListener:remove,elements:{},querySelector(sel){return this.elements[sel]??null;}};
  const win={addEventListener:add};
  const element=id=>({id,inert:false,focus(){doc.activeElement=this;}});
  doc.elements['#bell-button']=element('bell-button');
@@ -357,14 +358,16 @@ function fakeDom(){
  return {doc,win,fire,element};
 }
 function setup(initialStatus,{moved=true}={}){
- const dom=fakeDom(),sent=[],moves=[],state={fail:false,moved};
+ const dom=fakeDom(),sent=[],moves=[],state={fail:false,moved,heading:false,menuCloses:0};
+ const heading=dom.element('page-heading');
  const store=createStore({menu:false,notices:noticesOf(initialStatus),bell:{open:false,baseline:0}});
  const request=async(path,body)=>{sent.push([path,body]);if(state.fail)throw new Error('down');return {ok:true};};
- const host=createBellHost({doc:dom.doc,win:dom.win,request,get:store.get,change:fn=>store.update(fn),navigate:page=>{moves.push(page);return state.moved;}});
+ const host=createBellHost({doc:dom.doc,win:dom.win,request,get:store.get,change:fn=>store.update(fn),navigate:page=>{moves.push(page);if(state.moved)state.heading=true;return state.moved;}});
  // the phone menu, the real controller with fakes, and the draw of the shell: the menu is synced first, then the focus of the balloon
  const menuButton=dom.element('menu-btn'),background=dom.element('admin'),menuItem=Object.assign(dom.element('menu-item'),{hidden:false,disabled:false}),sheet={shows:0,closes:0,show(){this.shows++;},close(){this.closes++;},querySelectorAll:()=>[menuItem],querySelector:()=>null};
- const menu=createMenu({sheet,button:menuButton,background:()=>[background],close:()=>store.update(s=>{s.menu=false;}),doc:dom.doc});
- store.subscribe(s=>{menu.sync(s.menu);host.afterDraw();});
+ const menu=createMenu({sheet,button:menuButton,background:()=>[background],close:()=>{state.menuCloses++;store.update(s=>{s.menu=false;});},doc:dom.doc});
+ // the draw of the shell: the menu, the focus of the balloon, and last the heading of the page that was opened
+ store.subscribe(s=>{menu.sync(s.menu);host.afterDraw();if(state.heading){state.heading=false;heading.focus();}});
  const open=()=>host.toggle();
  return {dom,store,host,sent,moves,state,menu,menuButton,background,sheet,menuItem,open};
 }
@@ -412,7 +415,8 @@ test('the host: a link that moved the page leaves the focus to the page; a refus
  t.host.link('switching',e);await tick();
  assert.equal(e.prevented,true);assert.deepEqual(t.moves,['switching']);
  assert.equal(t.store.get().bell.open,false);
- assert.notEqual(t.dom.doc.activeElement?.id,'bell-button');
+ assert.equal(t.dom.doc.activeElement.id,'page-heading','the focus is on the heading of the page that was opened, not on the balloon or the bell');
+ assert.deepEqual(t.sent,[['notices/seen',{upto:4}]]);
  const refused=setup(status(notices([item(4,{page:'switching'})],{seen:4})),{moved:false});
  refused.open();await tick();
  refused.host.link('switching',{preventDefault(){}});await tick();
@@ -438,6 +442,21 @@ test('the menu and the balloon are one at a time, in both directions (the menu i
  assert.equal(t.dom.doc.activeElement.id,'menu-item','the menu takes the focus, not the balloon');
  // the balloon is not drawn open any more
  assert.equal(t.host.bell.state.open,false);
+});
+test('the Esc of the menu is taken off when the menu closes (it does not close the menu twice), and the Esc of the balloon is the balloon\'s only',async()=>{
+ const t=setup(status(notices([item(3)],{seen:3})));
+ t.store.update(s=>{s.menu=true;});await tick();
+ t.dom.fire('keydown',{key:'Escape'});await tick();
+ assert.equal(t.state.menuCloses,1);assert.equal(t.store.get().menu,false);
+ t.dom.fire('keydown',{key:'Escape'});await tick();
+ assert.equal(t.state.menuCloses,1,'the listener of the closed menu is gone');
+ // the menu is open, the bell opens (the menu goes, with its listener): Esc closes the balloon and does not reach the menu
+ t.store.update(s=>{s.menu=true;});await tick();
+ t.open();await tick();
+ const before=t.state.menuCloses;
+ t.dom.fire('keydown',{key:'Escape'});await tick();
+ assert.equal(t.store.get().bell.open,false);
+ assert.equal(t.state.menuCloses,before);
 });
 test('the numbers of the body went back (a restart): the host sends the new small number and the 「●」 start from the seen of the body',async()=>{
  const t=setup(status(notices([item(100)],{seen:50})));
@@ -469,18 +488,69 @@ test('the numbers of the body go back (latest is smaller than what was sent): th
  assert.equal(f.bell.state.baseline,0);
  assert.ok(f.log.changes>0);
 });
-test('a late status (a smaller latest) only makes the same number be sent once more; it never marks what was read as new for good',()=>{
- const f=fakeBell(notices([item(6),item(5)],{seen:2}));
+// The body as the real one keeps it: seen = max(seen, min(upto, latest)); a status is made from it, and a late status is an older copy.
+function fakeBody(items,seen){
+ const body={items,seen,latest:Math.max(0,...items.map(i=>i.id))};
+ body.status=(copy=body)=>notices(copy.items.map(i=>({...i})),{seen:copy.seen,latest:copy.latest});
+ body.markSeen=upto=>{body.seen=Math.max(body.seen,Math.min(upto,body.latest));};
+ return body;
+}
+function bodyBell(body,{shown}){
+ const sent=[];
+ const bell=createBell({getNotices:()=>shown.n,send:async upto=>{sent.push(upto);body.markSeen(upto);},changed:()=>{}});
+ const marks=()=>bellItems(shown.n,{baseline:bell.state.baseline,collection:null,t:tja}).map(r=>r.mark);
+ return {bell,sent,marks};
+}
+test('a late status (a smaller latest) makes the same number be sent once more and shows the old ones as new for that moment only; the seen of the body never goes down',async()=>{
+ const body=fakeBody([item(6),item(5),item(4)],2);
+ const shown={n:body.status()};
+ const f=bodyBell(body,{shown});
+ f.bell.toggle();
+ assert.deepEqual(f.sent,[6]);assert.deepEqual(f.marks(),[true,true,true]);
+ await tick();
+ f.bell.toggle();
+ assert.equal(body.seen,6);
+ // the status that was made before the answer (latest 4, seen 2) comes late
+ const late={items:[item(4)],seen:2,latest:4};
+ shown.n=body.status(late);
+ f.bell.toggle();
+ assert.deepEqual(f.sent,[6,4],'the smaller number is sent; it is a late status, so the same read is told again');
+ assert.deepEqual(f.marks(),[true],'the old 4 is marked as new while the late status is on the screen');
+ await tick();
+ assert.equal(body.seen,6,'the body keeps max(seen, min(upto, latest)): it did not go down');
+ // the right status comes: nothing is new, and the next opening starts from the seen of the body
+ shown.n=body.status();
  f.bell.toggle();f.bell.toggle();
- assert.deepEqual(f.log.sent,[6]);
- // a status that was made before the answer: latest 4
- f.set(notices([item(4)],{seen:2,latest:4}));
- f.bell.toggle();
- f.set(notices([item(6),item(5)],{seen:6}));
- f.bell.toggle();
- assert.equal(f.bell.state.open,false);
+ assert.deepEqual(f.sent,[6,4]);
  f.bell.toggle();
  assert.equal(f.bell.state.baseline,6);
+ assert.deepEqual(f.marks(),[false,false,false]);
+});
+test('the numbers go back with a balloon that is open (latest 100, seen 50, then latest 60, seen 0, items 60, 30, 1): all three are new again',async()=>{
+ const body=fakeBody([item(100)],50);
+ const shown={n:body.status()};
+ const f=bodyBell(body,{shown});
+ f.bell.toggle();
+ assert.deepEqual(f.sent,[100]);
+ assert.equal(f.bell.state.baseline,50);
+ await tick();
+ shown.n=notices([item(60),item(30),item(1)],{seen:0,latest:60});
+ f.bell.observe();
+ assert.equal(f.bell.state.baseline,0);
+ assert.deepEqual(f.marks(),[true,true,true]);
+});
+test('another browser reads (the seen of the body goes up by itself): a balloon that is opened afterwards has no 「●」 and sends nothing',()=>{
+ const body=fakeBody([item(8),item(7)],0);
+ const shown={n:body.status()};
+ const f=bodyBell(body,{shown});
+ assert.equal(shown.n.unread,2);
+ body.markSeen(8);
+ shown.n=body.status();
+ assert.equal(shown.n.unread,0);
+ f.bell.toggle();
+ assert.deepEqual(f.sent,[]);
+ assert.deepEqual(f.marks(),[false,false]);
+ assert.equal(f.bell.state.baseline,8);
 });
 // A bell whose sends are answered by the test (to make them fail in the order that was wanted).
 function slowBell(initial){
