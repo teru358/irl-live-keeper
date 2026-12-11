@@ -224,7 +224,11 @@ func TestOGT05NoReopenAfterStop(t *testing.T) {
 	h.fence(w)
 	h.core.Stopping(h.ctx)
 	h.fence(w)
-	h.saveTarget(testCollection)
+	// 止め始めたあとの設定は受け付けない（適用されないので、開く経路そのものに入らない）
+	name := testCollection
+	if err := h.core.ApplySettings(h.ctx, SettingsChange{SceneCollection: &name}); !errors.Is(err, ErrStopped) {
+		t.Fatalf("停止後の設定 = %v, want ErrStopped", err)
+	}
 	wantWatchLog(t, "停止後の開", h.fence(w))
 	h.mustNoOpenNotice("停止後の開")
 }

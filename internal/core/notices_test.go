@@ -163,7 +163,9 @@ func TestNT01NewRestores(t *testing.T) {
 	t.Run("NT-01 書込失敗の記録は最初の評価まで並べず、評価で確定する", func(t *testing.T) {
 		path := noticesFileIn(t)
 		writeNotices(t, path, seedFile())
-		h := newHarness(t, withNoticesPath(path))
+		h := newHarness(t, withNoticesPath(path), func(_ *switcher.Config, d *Deps) {
+			d.sceneNotes = func(v collectionView, _ []string) (bool, []sceneNote) { return v.State == collMatch, nil }
+		})
 		n := h.core.Snapshot().Notices
 		if slices.Contains(codesOf(n), "notice.scene_write_failed") {
 			t.Fatalf("初回の評価の前に書込失敗が並んだ: %v", codesOf(n))
@@ -507,6 +509,14 @@ func filterEvents(n Notices) []Notice {
 }
 
 // sceneSetup は一致で接続し、最初の評価が済んだ core。
+// goneWhenMatch は、一致のとき「Gone」が OBS にない、と評価する試験用の入口（SI-16 の評価の代わり）。
+func goneWhenMatch(view collectionView, _ []string) (bool, []sceneNote) {
+	if view.State != collMatch {
+		return false, nil
+	}
+	return true, []sceneNote{{Name: "Gone", Kind: noteMissing}}
+}
+
 func matchedCore(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := newHarness(t, opts...)
@@ -570,36 +580,22 @@ func TestNT07SceneNotes(t *testing.T) {
 			t.Errorf("評価済みの空で記録が残った")
 		}
 	})
-	t.Run("NT-07 名前ベースの入力: 待機・有効な開始時・逃がし先の名前が地図にないものだけが OBS にない", func(t *testing.T) {
+	t.Run("NT-07 SI-16 まで、製品の入力は未評価: 一致で接続しても何も出さず、保存から戻した条件を消さない", func(t *testing.T) {
 		start := "Opening2"
 		h := newHarness(t, func(_ *switcher.Config, d *Deps) {
 			d.StandbyScene = "NoStandby"
 			d.StartScene = &start
-			d.SceneFallbacks = []switcher.FallbackRow{{Scene: camera, Fallback: "NoTarget"}, {Scene: "NoRow", Fallback: standby}}
 		})
 		s := h.direct(h.directConnect(testCollection))
-		var names []string
-		for _, it := range s.Notices.Items {
-			if it.Message.Code != "obs.scene_missing" {
-				t.Errorf("code = %s", it.Message.Code)
-			}
-			names = append(names, it.Message.Values["name"].(string))
-		}
-		slices.Sort(names)
-		if want := []string{"NoRow", "NoStandby", "NoTarget", "Opening2"}; !slices.Equal(names, want) {
-			t.Errorf("名前 = %v, want %v", names, want)
-		}
-		// 空の待機名・開始なしは対象外
-		h2 := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "" })
-		if n := h2.direct(h2.directConnect(testCollection)).Notices; len(n.Items) != 0 {
-			t.Errorf("空の待機名で並んだ: %v", codesOf(n))
+		if len(s.Notices.Items) != 0 || s.Notices.Latest != 0 || h.core.notices.evalDone {
+			t.Errorf("未評価のはずが出た: %+v", s.Notices)
 		}
 	})
 }
 
 func TestNT08OBSRestart(t *testing.T) {
 	t.Run("NT-08 OBS を起動し直しても、不一致とシーンの注意は元の番号で戻り、保留の間は数えない", func(t *testing.T) {
-		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" })
+		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch })
 		// 不一致の接続: 不一致が出る。シーンは保留
 		s := h.direct(h.directConnect(otherCollection))
 		if got := codesOf(s.Notices); !slices.Equal(got, []string{"obs.collection_mismatch"}) {
@@ -640,7 +636,7 @@ func TestNT08OBSRestart(t *testing.T) {
 
 func TestNT09ChangesAndReturns(t *testing.T) {
 	t.Run("NT-09 match→mismatch→元の match: シーンは保留から元の番号、コレクションの不一致は新規と解消", func(t *testing.T) {
-		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" })
+		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch })
 		s := h.direct(h.directConnect(testCollection))
 		sceneID := s.Notices.Items[0].ID
 		s = h.direct(switcher.SceneMapChanged{At: h.clk.Now(), Map: mapIn(otherCollection)})
@@ -826,7 +822,7 @@ func TestNT13SeenNotices(t *testing.T) {
 		}
 	})
 	t.Run("NT-13 保留中の古い条件も、カーソル以下なら再表示でも未読にならない", func(t *testing.T) {
-		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" })
+		h := newHarness(t, func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch })
 		s := h.direct(h.directConnect(testCollection))
 		id := s.Notices.Items[0].ID
 		h.direct(switcher.OBSDisconnected{At: h.clk.Now()})
@@ -981,7 +977,7 @@ func TestNT20RestartSameIDs(t *testing.T) {
 	t.Run("NT-20 本体を起動し直しても、条件と既読を元の番号で戻し、書込失敗も初回評価まで並べない", func(t *testing.T) {
 		path := noticesFileIn(t)
 		store := NewNoticesStore()
-		opt := func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" }
+		opt := func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch }
 		h1 := newHarness(t, withNoticesPath(path), withNoticesStore(store), opt)
 		h1.start()
 		h1.connectIn(testCollection)
@@ -1030,6 +1026,16 @@ func TestNT22Compat(t *testing.T) {
 			"時刻が空":           `{"version":1,"latest":1,"seen":0,"events":[{"id":1,"kind":"event","type":"error","message":{"code":"x","values":{}},"page":""}],"conditions":[]}`,
 			"文の code が空":     `{"version":1,"latest":1,"seen":0,"events":[{"id":1,"kind":"event","type":"error","at":"2026-12-10T00:00:00Z","message":{"code":"","values":{}},"page":""}],"conditions":[]}`,
 			"値の型が未知":         `{"version":1,"latest":1,"seen":0,"events":[{"id":1,"kind":"event","type":"error","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{"a":{"type":"set","value":1}}},"page":""}],"conditions":[]}`,
+			"できごとが null":     `{"version":1,"latest":1,"seen":0,"events":[null],"conditions":[]}`,
+			"できごとが {}":       `{"version":1,"latest":1,"seen":0,"events":[{}],"conditions":[]}`,
+			"できごとの type が空":  `{"version":1,"latest":1,"seen":0,"events":[{"id":1,"kind":"event","type":"","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}],"conditions":[]}`,
+			"できごとの type が数":  `{"version":1,"latest":1,"seen":0,"events":[{"id":1,"kind":"event","type":5,"at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}],"conditions":[]}`,
+			"できごとが配列でない":     `{"version":1,"latest":1,"seen":0,"events":["x"],"conditions":[]}`,
+			"条件が null":       `{"version":1,"latest":1,"seen":0,"events":[],"conditions":[null]}`,
+			"条件が {}":         `{"version":1,"latest":1,"seen":0,"events":[],"conditions":[{}]}`,
+			"条件の key が null": `{"version":1,"latest":1,"seen":0,"events":[],"conditions":[{"key":null,"id":1,"kind":"condition","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}]}`,
+			"条件の key が {}":   `{"version":1,"latest":1,"seen":0,"events":[],"conditions":[{"key":{},"id":1,"kind":"condition","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}]}`,
+			"条件の type が空":    `{"version":1,"latest":1,"seen":0,"events":[],"conditions":[{"key":{"type":"","values":{}},"id":1,"kind":"condition","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}]}`,
 			"条件キーの重複":        `{"version":1,"latest":2,"seen":0,"events":[],"conditions":[{"key":{"type":"collection_unset","values":{}},"id":1,"kind":"condition","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""},{"key":{"type":"collection_unset","values":{}},"id":2,"kind":"condition","at":"2026-12-10T00:00:00Z","message":{"code":"x","values":{}},"page":""}]}`,
 		}
 		for name, in := range bad {
@@ -1085,6 +1091,76 @@ func TestNT22Compat(t *testing.T) {
 		st.addEvent(evError, msg, "", t0.Add(time.Second))
 		if len(st.events) != 1 {
 			t.Errorf("再読したあとの同じエラーをまとめない: %d件", len(st.events))
+		}
+	})
+}
+
+func TestNT23StoppedAccepts(t *testing.T) {
+	t.Run("NT-23 止め始めたあとの設定・既読・Command・SelectScene は、お知らせの番号も条件も設定も変えない", func(t *testing.T) {
+		h := newHarness(t, withCollection(""))
+		h.start()
+		h.connect(false, standby)
+		h.waitSnap("接続", func(s Snapshot) bool { return s.OBS.Connected })
+		h.core.Stopping(h.ctx)
+		h.settle()
+		before := h.core.Snapshot().Notices
+		setting := h.core.Settings().SceneCollection
+		if len(before.Items) == 0 {
+			t.Fatalf("前提: 未指定の注意がある: %+v", before)
+		}
+		name := testCollection
+		if err := h.core.ApplySettings(h.ctx, SettingsChange{SceneCollection: &name}); !errors.Is(err, ErrStopped) {
+			t.Errorf("設定 = %v, want ErrStopped", err)
+		}
+		if err := h.core.SeenNotices(h.ctx, before.Latest); !errors.Is(err, ErrStopped) {
+			t.Errorf("既読 = %v, want ErrStopped", err)
+		}
+		var inv switcher.ErrInvalidState
+		if err := h.core.Command(h.ctx, switcher.CmdStandbyOn); !errors.As(err, &inv) || inv.Reason != switcher.ReasonStopping {
+			t.Errorf("Command = %v, want ErrInvalidState{ReasonStopping}", err)
+		}
+		if err := h.core.SelectScene(h.ctx, talk); !errors.As(err, &inv) || inv.Reason != switcher.ReasonStopping {
+			t.Errorf("SelectScene = %v, want ErrInvalidState{ReasonStopping}", err)
+		}
+		h.settle()
+		after := h.core.Snapshot().Notices
+		if !reflect.DeepEqual(before, after) {
+			t.Errorf("状態が変わった:\n前 %+v\n後 %+v", before, after)
+		}
+		if got := h.core.Settings().SceneCollection; got != setting {
+			t.Errorf("設定が適用された: %q → %q", setting, got)
+		}
+	})
+}
+
+func TestNT24SceneConditionsKeptBeforeSI16(t *testing.T) {
+	t.Run("NT-24 保存から戻したシーンの条件は、接続して一致したあとも、保留・同じ番号で残る（SI-16 の評価が入るまで消さない）", func(t *testing.T) {
+		path := noticesFileIn(t)
+		s := &noticeState{latest: 12, seen: 3}
+		mk := func(typ string, id uint64, vals map[string]any) *noticeCond {
+			return &noticeCond{typ: typ, vals: vals, id: id, at: t0, msg: condMessage(typ, vals), page: condPage(typ)}
+		}
+		s.conds = []*noticeCond{
+			mk(condSceneUnresolvable, 10, map[string]any{"name": "U", "reason": "taken"}),
+			mk(condSceneRenameBlocked, 11, map[string]any{"name": "R", "to": "R2"}),
+			mk(condSceneWriteFailed, 12, map[string]any{}),
+			mk(condSceneMissing, 9, map[string]any{"name": "M"}),
+		}
+		writeNotices(t, path, s.file())
+		h := newHarness(t, withNoticesPath(path))
+		before := h.core.notices.file()
+		sn := h.direct(h.directConnect(testCollection))
+		sn = h.direct(switcher.SceneMapChanged{At: h.clk.Now(), Map: mapIn(testCollection)})
+		sn = h.direct(switcher.OBSDisconnected{At: h.clk.Now()})
+		sn = h.direct(h.directConnect(testCollection))
+		if len(sn.Notices.Items) != 0 || sn.Notices.Unread != 0 || sn.Notices.Latest != 12 || sn.Notices.Seen != 3 {
+			t.Errorf("保留のはずが並んだ/数えた/動いた: %+v", sn.Notices)
+		}
+		if after := h.core.notices.file(); !reflect.DeepEqual(before, after) || h.core.notices.rev != 0 {
+			t.Errorf("記録が変わった（番号の付け直しや削除）:\n前 %+v\n後 %+v", before, after)
+		}
+		if got := len(h.core.notices.conds); got != 4 {
+			t.Errorf("条件 = %d件, want 4", got)
 		}
 	})
 }

@@ -74,6 +74,8 @@ type Deps struct {
 	noticesTimer                                     func(time.Duration) (<-chan time.Time, func())
 	// noticesFS は試験用のファイル操作（nil なら実物。NoticesStore があればそちらを使う）。
 	noticesFS *noticesFS
+	// sceneNotes は試験用のシーンの注意の入口（nil なら既定の未評価）。SI-16 が本物に替える。
+	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 	// StopTimeout は Stopping が待つ上限。0 なら DefaultStopTimeout（2 秒）。
 	StopTimeout time.Duration
 	// Samples は Poller の出力（全カメラの Sample の1組）。
@@ -190,7 +192,7 @@ type Core struct {
 	noticeLoad   i18n.Msg          // 読めなかったときの警告（status の warnings に出す）
 	noticeDirty  bool              // 保存の入れ物へ渡していない中身がある（New の間と、Run の登録まで）
 	noticeSent   uint64            // 最後に保存の入れ物へ渡した revision
-	// sceneNotes はシーンの設定の注意を作る入口（既定は名前ベース。SI-16 が結び付きの評価に替える。試験で差し替える）
+	// sceneNotes はシーンの設定の注意を作る入口（SI-16 までの既定は未評価。SI-16 が結び付きの評価に替える。試験で差し替える）
 	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 
 	// ---- 0b: 隠す・戻す ----
@@ -317,7 +319,10 @@ func New(d Deps) *Core {
 	}
 	c.settings.Store(c.currentSettings(d.AutoEnabled, start))
 	c.outerState = c.collectionView().State
-	c.sceneNotes = c.sceneNotesFromNames
+	c.sceneNotes = c.sceneNotesUnevaluated
+	if d.sceneNotes != nil {
+		c.sceneNotes = d.sceneNotes
+	}
 	c.initNotices(d)
 	c.publish()
 	return c
@@ -426,6 +431,10 @@ func (c *Core) loop(ctx context.Context, tick <-chan time.Time) {
 				req.reply <- c.handle(switcher.Command{At: c.now(), Kind: req.kind})
 			}
 		case req := <-c.settingsCh:
+			if c.stop.started { // 止め始めたあとは受け付けない（状態も番号も変えない）
+				req.reply <- ErrStopped
+				continue
+			}
 			c.applySettings(req.change)
 			c.publish()
 			req.reply <- nil

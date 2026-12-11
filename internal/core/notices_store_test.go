@@ -332,6 +332,34 @@ func TestNT17Persister(t *testing.T) {
 			t.Errorf("旧世代の遅れた書き込みが新世代を巻き戻した: %s", b)
 		}
 	})
+	t.Run("NT-17 最終保存: 保存済み（dirty なし）でも、存在確認が固まれば上限で戻る（固まりが解けるより前に）", func(t *testing.T) {
+		fs, ft, lb := newFSProbe(), newFakeTimers(), &logBuf{}
+		inStat, release := make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		fs.noticesFS.Exists = func(string) (bool, error) {
+			once.Do(func() { close(inStat) })
+			<-release
+			return true, nil
+		}
+		_, p, _ := persisterFor(t, fs, ft, lb)
+		t.Cleanup(func() { close(release) })
+		go p.run()
+		done := make(chan bool, 1)
+		go func() { done <- p.final(markFile(0), 0) }()
+		<-inStat
+		ft.nextOf(t, 2*time.Second, nil).fire()
+		select {
+		case ok := <-done:
+			if ok {
+				t.Errorf("確認できないのに成功を返した")
+			}
+		case <-time.After(wait):
+			t.Fatalf("存在確認に引きずられて、上限で戻らない")
+		}
+		if n := strings.Count(lb.String(), "level=ERROR"); n != 1 {
+			t.Errorf("Error ログ = %d行, want 1:\n%s", n, lb.String())
+		}
+	})
 }
 
 func TestNT16Generations(t *testing.T) {
@@ -431,7 +459,7 @@ func TestNT16Generations(t *testing.T) {
 		store := newNoticesStore(fs.noticesFS)
 		fs.failWrite.Store(true)
 		timing := withNoticesTiming(time.Second, 5*time.Second, 2*time.Second, ft.timer)
-		h1 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing, withLogWriter(lb), func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" })
+		h1 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing, withLogWriter(lb), func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch })
 		h1.start()
 		h1.connectIn(testCollection)
 		h1.settle()
@@ -460,7 +488,7 @@ func TestNT16Generations(t *testing.T) {
 		}
 		// ディスクが戻る。次の core はメモリの全量から始まり、番号と既読が戻らない
 		fs.failWrite.Store(false)
-		h2 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing, func(_ *switcher.Config, d *Deps) { d.StandbyScene = "Gone" })
+		h2 := newHarness(t, withNoticesPath(path), withNoticesStore(store), timing, func(_ *switcher.Config, d *Deps) { d.sceneNotes = goneWhenMatch })
 		n := h2.core.Snapshot().Notices
 		if n.Latest != before.Latest || n.Seen != before.Seen {
 			t.Errorf("引き継ぎ = latest %d seen %d, want %d / %d", n.Latest, n.Seen, before.Latest, before.Seen)

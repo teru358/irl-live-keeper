@@ -245,13 +245,17 @@ func parseNotices(b []byte) (*noticeState, error) {
 		return nil
 	}
 	for i, raw := range top.Events {
+		// 項目はオブジェクトで、type は空でない文字列でなければ壊れている（null や {} は、未知の type にしない）
 		var peek struct {
-			Type string `json:"type"`
+			Type *string `json:"type"`
 		}
 		if err := json.Unmarshal(raw, &peek); err != nil {
 			return nil, fmt.Errorf("events[%d]: %w", i, err)
 		}
-		if !knownEventType(peek.Type) {
+		if peek.Type == nil || *peek.Type == "" {
+			return nil, fmt.Errorf("events[%d]: type is missing", i)
+		}
+		if !knownEventType(*peek.Type) {
 			continue // 新しい版の種類。読み捨てる
 		}
 		var fe fileEvent
@@ -274,14 +278,17 @@ func parseNotices(b []byte) (*noticeState, error) {
 	keys := map[string]bool{}
 	for i, raw := range top.Conditions {
 		var peek struct {
-			Key struct {
-				Type string `json:"type"`
+			Key *struct {
+				Type *string `json:"type"`
 			} `json:"key"`
 		}
 		if err := json.Unmarshal(raw, &peek); err != nil {
 			return nil, fmt.Errorf("conditions[%d]: %w", i, err)
 		}
-		if !knownCondType(peek.Key.Type) {
+		if peek.Key == nil || peek.Key.Type == nil || *peek.Key.Type == "" {
+			return nil, fmt.Errorf("conditions[%d]: key type is missing", i)
+		}
+		if !knownCondType(*peek.Key.Type) {
 			continue
 		}
 		var fc fileCond

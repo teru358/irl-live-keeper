@@ -105,7 +105,7 @@ func TestNT15SeenBadBodies(t *testing.T) {
 		"空の本文":      ``,
 		"オブジェクトでない": `5`,
 		"壊れた JSON":  `{"upto":`,
-		"上限を超える本文":  `{"upto":1,` + strings.Repeat(" ", 5000) + `}`,
+		"上限を超える本文":  `{"upto":1}` + strings.Repeat(" ", noticesSeenBodyLimit-len(`{"upto":1}`)+1), // 正しい JSON に空白を足して 4097 bytes
 	}
 	for name, body := range bad {
 		t.Run("NT-15 400 "+name, func(t *testing.T) {
@@ -122,6 +122,21 @@ func TestNT15SeenBadBodies(t *testing.T) {
 			}
 		})
 	}
+	t.Run("NT-15 本文がちょうど 4096 bytes（正しい JSON＋空白）なら成功、1 byte 超えると 400", func(t *testing.T) {
+		exact := `{"upto":1}` + strings.Repeat(" ", noticesSeenBodyLimit-len(`{"upto":1}`))
+		if len(exact) != 4096 {
+			t.Fatalf("前提: len = %d", len(exact))
+		}
+		for _, tc := range []struct {
+			name, body string
+			want       int
+		}{{"4096", exact, 200}, {"4097", exact + " ", 400}, {"先頭の空白で 4097", " " + exact, 400}} {
+			b := newSeenBackend("match")
+			if w := postSeen(New(b, testPass), tc.body, reqOpt{header: ok1}, ""); w.Code != tc.want {
+				t.Errorf("%s: %d %s, want %d", tc.name, w.Code, w.Body.String(), tc.want)
+			}
+		}
+	})
 	t.Run("NT-15 upto=0 と uint64 の最大値は正しい", func(t *testing.T) {
 		b := newSeenBackend("match")
 		for _, body := range []string{`{"upto":0}`, `{"upto":18446744073709551615}`, ` {"upto":7}` + "\n"} {

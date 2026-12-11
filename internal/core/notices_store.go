@@ -129,14 +129,15 @@ func (s *NoticesStore) current(g genRev) bool {
 	return g.gen == s.gen && g.rev >= s.committedRev
 }
 
-// needsFinal は、最後の保存が要るか（未保存の中身がある、またはファイルが消えている）。
-func (s *NoticesStore) needsFinal(path string) bool {
+// isDirty は、未保存の中身があるか。
+func (s *NoticesStore) isDirty() bool {
 	s.mu.Lock()
-	dirty := s.dirty
-	s.mu.Unlock()
-	if dirty {
-		return true
-	}
+	defer s.mu.Unlock()
+	return s.dirty
+}
+
+// fileMissing は、ファイルが消えているか（存在確認は固まりうるので、鍵の外で呼ぶ）。
+func (s *NoticesStore) fileMissing(path string) bool {
 	ok, err := s.fs.Exists(path)
 	return err == nil && !ok
 }
@@ -388,25 +389,46 @@ func (p *noticesPersister) run() {
 // （失敗なら数回）書く。上限に着いたら諦めて、Error のログを1行出して戻る（false）。書けたか、書く必要がなければ true。
 // 管理の goroutine は戻るが、固まった書き込みの worker は、ディスクが戻るまで残りうる。
 func (p *noticesPersister) final(f *noticesFile, rev uint64) bool {
-	need := p.store.needsFinal(p.path)
-	if !need {
-		p.stop()
-		return true
+	// 上限は入口から数える。ファイルの存在確認（Stat）も固まりうるので、worker 側で行う。
+	limitC, stopLimit := p.timing.timer(p.timing.finalLimit)
+	defer stopLimit()
+	giveUp := func() bool {
+		p.stopAbandon()
+		p.log.Error("could not save notices.json before shutdown; unread notices may be lost at the next start", "limit", p.timing.finalLimit.String())
+		return false
+	}
+	if !p.store.isDirty() {
+		need := make(chan bool, 1)
+		go func() { need <- p.store.fileMissing(p.path) }()
+		select {
+		case missing := <-need:
+			if !missing {
+				p.stop()
+				return true
+			}
+		case <-limitC:
+			return giveUp()
+		}
 	}
 	done := make(chan struct{})
 	p.finalCh <- finalReq{pending: pendingNotices{f: f, rev: rev}, done: done}
 	p.store.submit(genRev{gen: p.g.gen, rev: rev}, f)
-	limitC, stopLimit := p.timing.timer(p.timing.finalLimit)
-	defer stopLimit()
 	select {
 	case <-done:
 		return true
 	case <-limitC:
-		close(p.abandon)
-		<-p.exited
-		p.log.Error("could not save notices.json before shutdown; unread notices may be lost at the next start", "limit", p.timing.finalLimit.String())
-		return false
+		return giveUp()
 	}
+}
+
+// stopAbandon は管理の goroutine を諦めさせて、終わるのを待つ（書き込みの worker は待たない）。
+func (p *noticesPersister) stopAbandon() {
+	select {
+	case <-p.abandon:
+	default:
+		close(p.abandon)
+	}
+	<-p.exited
 }
 
 // stop は書き込みを頼まずに管理の goroutine を止める。

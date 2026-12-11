@@ -495,34 +495,12 @@ func (c *Core) setSceneNotes(evaluated bool, notes []sceneNote) {
 	n.reconcileWriteFailed(now)
 }
 
-// sceneNotesFromNames は、結び付き（SI-16）がまだない間の、名前ベースの注意の候補。
-// 一致で接続していて地図にシーンがあるときだけ評価済みとし、待機シーンと有効な開始時のシーンの名前が地図にない
-// ものと、Machine の逃がし先の警告の名前を「OBS にない」にする。WarningMessages 全体は見ない。
-// SI-16 が結び付きの評価に替えるまでの入口。止めるときは useNameBasedSceneNotes を false にする
-// （表 §2 は、SI-16 まで製品の入力は evaluated=false のままとしている）。
-func (c *Core) sceneNotesFromNames(view collectionView, fallbackNames []string) (bool, []sceneNote) {
-	if !useNameBasedSceneNotes || view.State != collMatch || c.mapCopy == nil || len(c.mapCopy.Scenes) == 0 {
-		return false, nil
-	}
-	have := make(map[string]bool, len(c.mapCopy.Scenes))
-	for _, sc := range c.mapCopy.Scenes {
-		have[sc.Name] = true
-	}
-	targets := append([]string{c.standbyName}, fallbackNames...)
-	if s := c.settings.Load(); s != nil && s.Scenes.StartScene != nil {
-		targets = append(targets, *s.Scenes.StartScene)
-	}
-	var notes []sceneNote
-	for _, name := range targets {
-		if name != "" && !have[name] {
-			notes = append(notes, sceneNote{Name: name, Kind: noteMissing})
-		}
-	}
-	return true, notes
+// sceneNotesUnevaluated は、結び付き（SI-16）が入る前の、シーンの設定の注意の入口（表 §2）。
+// SI-16 までは製品の入力は未評価（evaluated=false）で、保存から戻した条件も消さず・並べず、番号を保つ。
+// SI-16 が結び付きの評価に替える。試験は Core.sceneNotes を差し替えて notes を渡す。
+func (c *Core) sceneNotesUnevaluated(collectionView, []string) (bool, []sceneNote) {
+	return false, nil
 }
-
-// useNameBasedSceneNotes は、結び付きの前の名前ベースの注意をベルに出すか（上の説明）。
-const useNameBasedSceneNotes = true
 
 // reconcileNotices は publish のたびに、条件を今の設定・接続・地図と照合する。
 func (c *Core) reconcileNotices(fallbackNames []string, view collectionView) {
