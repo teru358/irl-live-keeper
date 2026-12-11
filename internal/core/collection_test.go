@@ -620,9 +620,14 @@ func TestCCSQ14WarningFilter(t *testing.T) {
 	all := func(s Snapshot, what string, present bool) {
 		t.Helper()
 		for _, c := range sceneCodes {
-			want := present && c != "obs.scene_missing"
+			want := present // 一致のとき、obs.scene_missing は待機先の欠落の名前（Nope・Gone）から作る（SI-17。ベルと同じ評価）
 			if got := hasCode(s, c); got != want {
 				t.Errorf("%s: %s の有無 = %v, want %v (codes=%v)", what, c, got, want, codes(s))
+			}
+		}
+		for _, w := range s.OBS.Warnings {
+			if w.Code == "obs.scene_missing" && w.Values["name"] == "X" {
+				t.Errorf("%s: obs 由来の「X」が残った", what)
 			}
 		}
 		for _, c := range keep {

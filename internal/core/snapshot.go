@@ -225,7 +225,7 @@ func (c *Core) publish() {
 		s.OBS.Warnings = append(s.OBS.Warnings, i18n.New("notices.write"))
 	}
 	// シーンの名前の注意は、一致の間（と、直前が一致の切断中）は、obs 由来の欠落を外して、結び付きの評価結果を使う（SI-16）
-	s.OBS.Warnings = c.applySceneNotes(s.OBS.Warnings, view)
+	s.OBS.Warnings = c.applySceneNotes(s.OBS.Warnings, view, fallbackNames(ms))
 	// コレクションの状態と注意（SI-5）。シーン名とソースの注意は、門が閉じている間は外す
 	s.OBS.CollectionState, s.OBS.Collection, s.OBS.CollectionSetting = view.State, view.Name, view.Setting
 	s.OBS.Warnings = c.applyCollectionWarnings(s.OBS.Warnings, view)
@@ -240,6 +240,10 @@ func (c *Core) publish() {
 	c.noteSwitcherError(ms.LastError)
 	// お知らせ。エラーの検出（上）のあとに条件を照合し、並べるものだけを公開する
 	c.reconcileNotices(fallbackNames(ms), view)
+	// 書込失敗の注意は status にも、ベルと同じ条件・同じ文で出す（最初の評価のあと、接続や一致に依らず。SI-17 RW-N06）
+	if c.notices.writeFailedVisible() {
+		s.OBS.Warnings = append(s.OBS.Warnings, condMessage(condSceneWriteFailed, nil))
+	}
 	s.Notices = c.notices.project()
 	c.noticesPublished()
 	c.sceneIDsPublished()

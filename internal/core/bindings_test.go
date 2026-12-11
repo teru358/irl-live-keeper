@@ -691,7 +691,7 @@ func TestBWT13RenameBlockedEndToEnd(t *testing.T) {
 	blocked := func() []string {
 		var out []string
 		for _, w := range h.core.Snapshot().OBS.Warnings {
-			if w.Code == "notice.scene_rename_blocked" {
+			if w.Code == "notice.scene_rename_blocked" || w.Code == "notice.scene_rename_overlap" { // 重なりは2つの名前を出す文（SI-17）
 				out = append(out, w.Values["name"].(string))
 			}
 		}

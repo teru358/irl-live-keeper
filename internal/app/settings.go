@@ -352,6 +352,7 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 		Write: func(out []byte) error {
 			err := settings.WriteFile(path, out)
 			if err == nil {
+				a.saveSeq++
 				a.settingsVersion++ // App.mu の中で、書けたときだけ進める（失敗・控え・UUID の記録では進めない）
 			}
 			return err
@@ -375,7 +376,7 @@ func (b *pageBackend) ApplySaved(old, next *config.Config, summary settings.Chan
 	if b.app.current != nil {
 		b.app.current.logger.AddSecrets(next.Secrets()...)
 	}
-	b.app.pendingSettings = &savedSettings{Old: old, Next: next, Summary: summary, UpdateOBSInput: updateOBSInput, Version: b.app.settingsVersion}
+	b.app.pendingSettings = &savedSettings{Old: old, Next: next, Summary: summary, UpdateOBSInput: updateOBSInput, Version: b.app.settingsVersion, SaveSeq: b.app.saveSeq}
 	kind := ApplyKind("live")
 	if summary.Apply == settings.ApplyRestart {
 		kind = ApplyRestart
@@ -475,6 +476,8 @@ type savedSettings struct {
 	UpdateOBSInput bool
 	// Version はこの保存が設定ファイルを書いたときの版（obs の UpdateScenes に渡す）。
 	Version uint64
+	// SaveSeq はこの保存が書いたときの通常の保存の番号（core へ渡す。改名の依頼の照合に使う）。
+	SaveSeq uint64
 	// MarkerGen は、この保存が作った（書き換え先を新しくした）印の世代。印を作らなかった保存は 0。
 	MarkerGen uint64
 }
@@ -508,7 +511,7 @@ func (a *App) applyLive(g *generation, saved *savedSettings) {
 	cfg := saved.Next
 	d := coreDeps(cfg, buildCameraURLs(cfg, ""))
 	// シーンの設定は、同じでも省かず、いつも全部運ぶ（開始時のシーンの名前は、配信開始時の切替が無効のときも別の項目で運ぶ。spec 第5.5節）
-	change := core.SettingsChange{Scenes: &core.SceneSettings{Standby: d.StandbyScene, SceneFallbacks: d.SceneFallbacks, AutoEnabled: d.AutoEnabled, StartScene: d.StartScene, StartSceneName: d.StartSceneName, StudioModeHide: d.StudioModeHide}}
+	change := core.SettingsChange{SaveSeq: saved.SaveSeq, Scenes: &core.SceneSettings{Standby: d.StandbyScene, SceneFallbacks: d.SceneFallbacks, AutoEnabled: d.AutoEnabled, StartScene: d.StartScene, StartSceneName: d.StartSceneName, StudioModeHide: d.StudioModeHide}}
 	// 対象のコレクションは常に渡す（nil は変更なし、空への変更は空文字のポインタ）。同値なら core の門は変わらず、ScenesConfigured も出ない
 	collection := d.SceneCollection
 	change.SceneCollection = &collection

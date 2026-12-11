@@ -594,7 +594,7 @@ func (r *runner) fbCheckOff(pre Snapshot, cfg0 int) {
 
 // ---- 判定（status と世界の事実） ----
 
-var fbWarnRe = regexp.MustCompile(`^シーンごとの待機先の(\d+)行目: (シーン|待機先のシーン)「(.*)」が`)
+var fbWarnRe = regexp.MustCompile(`^シーンごとの待機先の(\d+)行目: (シーン|待機先のシーン)「(.*)」を使えないため`)
 
 // fbSync は、本体の処理が済む（実行中の OBS の要求がなく、積んだバッチがすべて終わる）のを待ち（上限あり）、core がそれまでに
 // 受けたイベントの処理と publish を終えたことを Tick の受理で確かめる（Tick は core の1回のループが終わってからしか受け取られない）。

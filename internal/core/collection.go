@@ -108,7 +108,7 @@ var sceneWarningCodes = map[string]bool{
 	"obs.scene_missing": true, "obs.scene_list": true,
 	"obs.source_missing": true, "obs.legacy_url": true, "obs.stale_credentials": true,
 	// 結び付きで評価したシーン名の注意（SI-16）も、閉じている間は出さない
-	"notice.scene_unresolvable": true, "notice.scene_rename_blocked": true,
+	"notice.scene_unresolvable": true, "notice.scene_rename_blocked": true, "notice.scene_rename_overlap": true,
 }
 
 // suppressSceneWarnings は、シーン名とソースの注意を外す条件（表示状態が未指定・不一致、または core の控えの門が閉じている）。

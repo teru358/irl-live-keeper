@@ -86,7 +86,7 @@ func coreDeps(cfg *config.Config, urls []camURLs) core.Deps {
 		// 開始時のシーンの名前は、配信開始時の切替が無効でも渡す（改名の追従の対象。StartScene は有効のときだけ）
 		StartSceneName: cfg.OnStreamStart.Scene,
 		// 改名の記録の対象（接続先とコレクション）。パスワードは含めない
-		SceneIDsTarget: sceneids.Target{Host: cfg.OBS.Host, Port: cfg.OBS.Port, Collection: cfg.OBS.SceneCollection},
+		SceneIDsTarget: targetOf(cfg),
 	}
 	for _, f := range cfg.OBS.SceneFallbacks {
 		d.SceneFallbacks = append(d.SceneFallbacks, switcher.FallbackRow{Scene: f.Scene, Fallback: f.Fallback})
@@ -103,6 +103,11 @@ func coreDeps(cfg *config.Config, urls []camURLs) core.Deps {
 		d.StartScene = &scene
 	}
 	return d
+}
+
+// targetOf は設定の記録の対象（接続先とコレクション。パスワードは含めない）。
+func targetOf(cfg *config.Config) sceneids.Target {
+	return sceneids.Target{Host: cfg.OBS.Host, Port: cfg.OBS.Port, Collection: cfg.OBS.SceneCollection}
 }
 
 // switchThresholds は switch の値から Judge の閾値を作る。

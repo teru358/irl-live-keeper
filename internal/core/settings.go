@@ -22,6 +22,9 @@ type SettingsChange struct {
 	// SceneCollection は対象の OBS のシーンコレクション。nil は変更なし、空への変更は空文字を指すポインタ。
 	// trim も大小の変換もしない。
 	SceneCollection *string
+	// SaveSeq はこの保存が app で付けた通常の保存の番号（App.saveSeq。0 は付けない試験用）。core は処理した最新の番号を
+	// 覚え、改名の依頼に添える（SI-17。app は依頼の番号が今と違えば書かない）。
+	SaveSeq uint64
 }
 
 // SceneSettings は名前で指定するシーンの設定。
@@ -150,12 +153,11 @@ func (c *Core) closeInputs() {
 }
 
 // ApplySettings は設定の列へ入れ、差し替えと Snapshot の公開を待つ（実行役の完了は待たない）。
-// 受理の前に ctx が終わっていたか停止していれば入れない。受理のあとに ctx が終わっても、要求は取り消さない
-// （停止で未処理を放す場合を除き、core があとで反映する）。
+// 停止していれば入れない。ctx が終わっていても、入力は必ず列へ入れる（投入は待たない。入力を失うと、app が付けた
+// 通常の保存の番号が core に届かず、改名の依頼が回復しない: SI-17）。ctx の期限は、投入のあとの応答待ちにだけ使う。
+// 受理のあとに ctx が終わっても、要求は取り消さない（停止で未処理を放す場合を除き、core があとで反映する）。
 func (c *Core) ApplySettings(ctx context.Context, change SettingsChange) error {
 	select {
-	case <-ctx.Done():
-		return ctx.Err()
 	case <-c.stopped:
 		return ErrStopped
 	default:
@@ -218,6 +220,7 @@ func (c *Core) currentSettings(auto bool, start *string) *Settings {
 	return s
 }
 func (c *Core) applySettings(v SettingsChange) {
+	c.rn.inputSeq = max(c.rn.inputSeq, v.SaveSeq)
 	// 外の道の遷移の比べ元は、対象を更新する前の表示状態（更新後だけを見ると、開門を見逃す）
 	prevState := c.outerState
 	previous := c.Settings()
@@ -252,9 +255,20 @@ func (c *Core) applySettings(v SettingsChange) {
 		}
 		c.collectionSetting = *v.SceneCollection
 	}
+	c.finishScenes(prevState, scenes, v.Scenes != nil || v.Cameras != nil)
+	if c.m.Snapshot().Streaming {
+		c.publishEvent(SettingsAppliedEvent{At: c.now(), Settings: c.Settings()})
+	}
+}
+
+// finishScenes は設定の入力（通常の保存と、書けた改名の名前の取り込み）の後半。名前が替わったあとの記録を整え、
+// 控えを確かめ、引き直して、ScenesConfigured に門と結び付きを一緒に渡す。sendScenes はシーン・カメラの入力があったこと。
+func (c *Core) finishScenes(prevState string, scenes SceneSettings, sendScenes bool) {
 	// 設定の入力のたびに、状態に依らず、地図なしの手順0・1（設定にない行・値違いの記録の破棄）を行う（spec 第5.3節）
 	if !c.stop.started {
 		c.setEntries(sceneids.Tidy(c.sceneNames(), c.ids.file.Entries))
+		// 名前が控えの before と違えば（人が別の名前を保存した）、控えを全段階で捨てる（表 RW-D04）
+		c.dropStaleWriting()
 	}
 	// 判定結果は1回だけ作り、ScenesConfigured に門と結び付きを一緒に渡す（表 §2。新しい設定と新しい門と表を同時に、1入力で1回）。
 	// 送るのは、シーン・カメラの入力があるか、none でない門が控えと違うか、結び付きが変わったときだけ（none は変更に数えない）。
@@ -263,7 +277,7 @@ func (c *Core) applySettings(v SettingsChange) {
 	tbl := c.bindingsNow(true)
 	tblChanges := !sameTable(tbl, c.ids.tbl)
 	c.ids.tbl = tbl
-	if v.Scenes != nil || v.Cameras != nil || gateChanges || tblChanges {
+	if sendScenes || gateChanges || tblChanges {
 		cfgs := make([]switcher.CameraConfig, 0, len(c.cams))
 		c.anyHide = false
 		for _, cam := range c.cams {
@@ -275,9 +289,6 @@ func (c *Core) applySettings(v SettingsChange) {
 	}
 	c.outerTransition(prevState, false)
 	c.settings.Store(c.currentSettings(scenes.AutoEnabled, scenes.StartScene))
-	if c.m.Snapshot().Streaming {
-		c.publishEvent(SettingsAppliedEvent{At: c.now(), Settings: c.Settings()})
-	}
 }
 
 // SettingsAppliedEvent は秘密情報も URL も持たない。
@@ -310,9 +321,11 @@ func (c *Core) onSettingsInput() {
 		if c.stop.started {
 			return
 		}
-		// SI-16 では受信枠の契約だけ（順序の検査用に observe へ渡す）。SI-17 が控えの突き合わせを足す
+		// 順序の検査用に observe へ渡す（試験）。控えとの突き合わせと名前の取り込みは onRenameResult（SI-17）
 		if c.observe != nil {
 			c.observe(*in.Rename)
 		}
+		c.onRenameResult(*in.Rename)
+		c.publish()
 	}
 }

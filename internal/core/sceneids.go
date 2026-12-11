@@ -30,10 +30,15 @@ type sceneIDsState struct {
 	// baseOK は評価済みか（空の地図・一致でないときは評価しない）。
 	base   []sceneNote
 	baseOK bool
+	// shown は直前の一致で status とベルへ渡した、名前ごとの注意（切断中に保つ）。
+	shown []sceneNote
 	// connMatch は今の（切断なら直前の）接続の表示状態が一致だったか。切断の間も保ち、obs 由来の古い注意を戻さない。
 	connMatch bool
 	// logged は名前の注意のログを出した条件のキー（同じ評価結果で繰り返さない）。
 	logged map[string]bool
+
+	// startup は起動の決め（Startup）の結果。再起動で戻した書込失敗の条件を戻すかの判断に使う（SI-17）。
+	startup sceneids.StartupResult
 
 	pers      *sceneIDsPersister // Run が作る
 	store     *SceneIDsStore     // nil ならメモリだけ
@@ -63,6 +68,7 @@ func (c *Core) initSceneIDs(d Deps) {
 	restored := cloneFile(d.SceneIDsRestored)
 	file, res := sceneids.Startup(restored, d.SceneIDsTarget, c.sceneNames())
 	st.file = file
+	st.startup = res
 	switch res {
 	case sceneids.StartupTargetChanged:
 		c.log.Info("scene records were discarded because the OBS target changed")
@@ -195,6 +201,9 @@ func (c *Core) discardRecords(collection string) {
 	st.res, st.base, st.baseOK, st.connMatch = nil, nil, false, false
 	clear(st.logged)
 	st.rev++
+	// 控えの段階と、書込失敗の回数・印も消す（番号は再利用しない）
+	c.rn.phase = phaseNone
+	c.resetWriteFailed()
 }
 
 // ---- 結び付きを作って添える ----
@@ -247,6 +256,7 @@ func (c *Core) resolveMatch() switcher.SceneBindings {
 			c.addEvent(evRebuilt, i18n.New("notice.scene_rebuilt", "name", n.Name), pageSwitching)
 		}
 	}
+	c.afterResolve(res, names)
 	return bindingsOf(res)
 }
 
@@ -311,6 +321,9 @@ func (c *Core) buildBase(res sceneids.Result, names settings.SceneNames) []scene
 			unres[n.Name] = true
 		case sceneids.NoteRenameBlocked:
 			v := map[string]any{"to": n.Reason.Candidate.To, "reason": blockReason(n.Reason.Kind)}
+			if n.Reason.Kind == sceneids.BlockOverlap {
+				v["other"] = n.Reason.Other.Name // 重なった相手（その古い名前）
+			}
 			notes = append(notes, sceneNote{Name: n.Name, Kind: noteRenameBlocked, Values: v})
 		}
 	}
@@ -340,7 +353,7 @@ func blockReason(k sceneids.BlockKind) string {
 // evalSceneNotes は、setSceneNotes（シーンの設定の注意の共通入口。SI-10）に渡せる評価結果を作る（SI-16）。
 // 一致で、空でない地図を引き直しているときだけ評価済み。fallbackNames は Machine が引けなかった名前（待機先の行を名前単位にした欠落）。
 // それ以外（一致でない、空の地図）は未評価（false）で、保存から戻した条件を消さず並べない。
-// ベルへの接続は SI-17 が行う（既定の c.sceneNotes は未評価のまま）。
+// 既定の c.sceneNotes（Core.sceneNotes）はこの関数で、publish のたびにベルの条件（setSceneNotes）へ渡る（SI-17）。
 func (c *Core) evalSceneNotes(view collectionView, fallbackNames []string) (bool, []sceneNote) {
 	if view.State != collMatch || !c.ids.baseOK {
 		return false, nil
@@ -370,17 +383,18 @@ func sceneNoteMessages(notes []sceneNote) []i18n.Msg {
 //   - legacy（従来の名前の注意）・一致でない（collection の注意と、sceneWarningCodes の抑止）は、そのまま
 //
 // 名前の注意のログは、評価結果が変わったときに1回ずつ出す（一致のときだけ）。
-func (c *Core) applySceneNotes(warnings []i18n.Msg, view collectionView) []i18n.Msg {
+func (c *Core) applySceneNotes(warnings []i18n.Msg, view collectionView, fallbackNames []string) []i18n.Msg {
 	st := &c.ids
 	var show []sceneNote
 	switch {
 	case view.State == collMatch:
-		if st.baseOK {
-			show = st.base
+		// ベルと同じ評価（c.sceneNotes。待機先の欠落の名前も合流する）から、status の文も作る（spec 第5.3・6.1節）
+		if evaluated, notes := c.sceneNotes(view, fallbackNames); evaluated {
+			show, st.shown = notes, notes
 		}
 	case view.State == collOffline && st.connMatch:
 		if st.baseOK {
-			show = st.base
+			show = st.shown // 直前に評価した結果を保つ
 		}
 	default:
 		return warnings
@@ -445,7 +459,7 @@ func (c *Core) onSceneIDsWritten(rev uint64) {
 	}
 }
 
-// onSceneIDsSaved は書けた revision の知らせを取り込む（中核ループだけが呼ぶ）。SI-17 は、控えの永続化にこの知らせを使う。
+// onSceneIDsSaved は書けた revision の知らせを取り込む（中核ループだけが呼ぶ）。控えの永続化の障壁にもなる（SI-17）。
 func (c *Core) onSceneIDsSaved() {
 	rev := c.ids.savedAt.Load()
 	if rev > c.ids.savedRev {
@@ -454,6 +468,7 @@ func (c *Core) onSceneIDsSaved() {
 			c.observe(sceneIDsSaved{Rev: rev})
 		}
 	}
+	c.advanceRename() // 控えの保存が済んだら app へ頼む（SI-17）
 }
 
 // sceneIDsSaved は observe に渡す、書けた revision の記録。
