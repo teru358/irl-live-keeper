@@ -3,6 +3,8 @@
 // No DOM and no lit-html here: the renderer, the storage and the root element are handed in, so Node can run it with fakes.
 export const THEMES=['system','light','dark'];
 const KEY='theme';
+// The storage of the browser, or null where even asking for it throws (storage that is forbidden). Everything below works with null: the automatic colour.
+export function browserStorage(){try{return globalThis.localStorage??null;}catch(_){return null;}}
 export const themeOf=raw=>THEMES.includes(raw)?raw:'system';
 export function loadTheme(storage){try{return themeOf(storage.getItem(KEY));}catch(_){return 'system';}}
 export function saveTheme(storage,theme){try{storage.setItem(KEY,themeOf(theme));}catch(_){}}

@@ -6,8 +6,9 @@ import {icon} from './icons.js';
 import {setupProblem,typed} from './login-state.js';
 import {pageFromHash,panelSelector,createRouter,createMenu,focusHeading,menuLabel} from './navigation.js';
 import {createGate,pageLocked,navReason} from './collection-gate.js';
-import {noticesOf,createBell,bellView} from './bell.js';
-import {applyTheme,loadTheme} from './display-pref.js';
+import {noticesOf,bellView} from './bell.js';
+import {createBellHost} from './bell-host.js';
+import {applyTheme,loadTheme,browserStorage} from './display-pref.js';
 export function mountShell(boot,{lang,t},request){
 const saved=k=>{try{return localStorage.getItem(k);}catch(_){return null;}};
 const desktop=matchMedia('(min-width:900px)');
@@ -15,18 +16,15 @@ const initialPage=pageFromHash(location.hash);
 const store=createStore({menu:false,drafts:{},page:initialPage,collection:null,notices:noticesOf(null),bell:{open:false,baseline:0},tab:saved('tab')||'line',desktop:desktop.matches,password:'',confirmation:'',visible:{},error:''});
 const change=fn=>store.update(fn);
 // The colour setting lives on the settings page now (display-pref.js); the saved one is put on the page here, before the first draw.
-applyTheme(document.documentElement,loadTheme(localStorage));
+applyTheme(document.documentElement,loadTheme(browserStorage()));
 function preference(key,value){try{localStorage.setItem(key,value);}catch(_){}change(s=>{s[key]=value;});}
 // The page is in the URL (#cameras ...). A move by the person pushes a history entry; Back, forward and an edited hash come back through the router, which asks
 // keeper-before-page first (the sources page with a draft vetoes it, asks, and moves again with keeper-navigate). After the move the heading of the page takes the focus.
 let focusPage='';
 const router=createRouter({win:window,current:()=>store.get().page,before:page=>{if(pageLocked(page,store.get().collection))return false;return window.dispatchEvent(new CustomEvent('keeper-before-page',{detail:page,cancelable:true}));},show:page=>{change(s=>{s.page=page;s.menu=false;});focusPage=page;window.dispatchEvent(new CustomEvent('keeper-page',{detail:page}));}});
 function navigate(page){return router.go(page);}
-// The bell (bell.js): the notices come with every status (keeper-status). Only opening the balloon sends what was read (POST notices/seen); a new notice changes the number and nothing else.
-const bell=createBell({getNotices:()=>store.get().notices,send:upto=>request('notices/seen',{upto}),changed:()=>change(s=>{s.bell=bell.state;})});
-window.addEventListener('keeper-status',e=>change(s=>{s.notices=noticesOf(e.detail);}));
-document.addEventListener('keydown',e=>{if(bell.onKey(e))e.stopPropagation();},true);
-document.addEventListener('pointerdown',e=>bell.onOutside(!!e.target.closest?.('.bell')),true);
+// The bell (bell.js, bell-host.js): the notices come with every status (keeper-status). Only opening the balloon sends what was read (POST notices/seen); a new notice changes the number and nothing else.
+const bellHost=createBellHost({doc:document,win:window,request,get:store.get,change,navigate});
 // The gate of the scene collection (collection-gate.js): while it is shut the three pages are grey, and a page that is open is closed (the status page is shown without asking).
 createGate({win:window,getPage:()=>store.get().page,moveToStatus:()=>{router.go('status',{force:true});setTimeout(()=>window.scrollTo(0,0),0);},onChange:snap=>change(s=>{s.collection=snap;})});
 // The pages load their data on keeper-page, so the page of the first URL is announced when all of them are mounted (main.js calls start).
@@ -49,7 +47,7 @@ function navItems(s){
  return html`<button type="button" data-page="status" aria-current=${s.page==="status"?"page":nothing} @click=${()=>navigate("status")}>${icon("status","ni")}${t("status")}</button>${draftPage("cameras","settings_cameras","cameras")}${draftPage("switching","settings_switching","switching")}<button type="button" data-page="sources" class=${sourcesLocked?'nav-locked':nothing} aria-disabled=${sourcesLocked?'true':nothing} title=${sourcesLocked?reason:nothing} aria-current=${s.page==="sources"?"page":nothing} @click=${()=>navigate("sources")}>${icon("sources","ni")}${t("sources")}</button>${draftPage("settings","settings","settings")}${reason?html`<p class="nav-reason">${reason}</p>`:''}`;
 }
 function draw(s){document.documentElement.lang=lang;document.title=t('title');document.body.dataset.tab=s.tab;document.body.dataset.page=s.page;
-render(html`<header class="top"><h1 data-ui="title">${t("title")}</h1><span id="tally" ?hidden=${boot.login} class="tally off"></span>${boot.login?'':bellView(html,{t,notices:s.notices,open:s.bell.open,baseline:s.bell.baseline,collection:s.collection,icon:icon('bell','bell-icon'),onToggle:()=>bell.toggle(),onLink:(page,e)=>{e.preventDefault();const moved=navigate(page);bell.close({focus:!moved});}})}<button class="menu-btn" aria-expanded=${String(s.menu)} @click=${()=>{bell.close({focus:false});change(x=>{x.menu=!x.menu;});}} aria-controls="sheet" data-ui="menu">${menuLabel(t,s.menu)}</button></header>
+render(html`<header class="top"><h1 data-ui="title">${t("title")}</h1><span id="tally" ?hidden=${boot.login} class="tally off"></span>${boot.login?'':bellView(html,{t,notices:s.notices,open:s.bell.open,baseline:s.bell.baseline,collection:s.collection,icon:icon('bell','bell-icon'),onToggle:()=>bellHost.toggle(),onLink:(page,e)=>bellHost.link(page,e)})}<button class="menu-btn" aria-expanded=${String(s.menu)} @click=${()=>{bellHost.closeForMenu();change(x=>{x.menu=!x.menu;});}} aria-controls="sheet" data-ui="menu">${menuLabel(t,s.menu)}</button></header>
 <div id="summary" ?hidden=${boot.login} class="summary" role="status"></div>
 <p id="error" role="alert"></p><p id="app-error" role="alert"></p>
 <dialog id="sheet" class="sheet" aria-label=${t("menu")}><nav class="sheet-nav">${navItems(s)}<button type="button" data-phone data-ui="phone_open" ?hidden=${!boot.local||boot.login} @click=${openPhone}>${icon("phone","ni")}${t("phone_open")}</button></nav><button id="logout" ?hidden=${boot.login} @click=${logout} class="logout" data-ui="logout">${t("logout")}</button></dialog>
@@ -63,7 +61,7 @@ render(html`${boot.login?html`<form id="login" novalidate @submit=${login}><h2 c
 render(html`${boot.login?'':s.error}`,document.querySelector('#error'));
 phoneMenu().sync(s.menu&&!s.desktop);
 // The focus of the balloon: into it when it opened, back to the bell when it closed (not when a link moved the page).
-const place=bell.takeFocus();if(place==='panel')document.querySelector('#bell-panel')?.focus();else if(place==='button')document.querySelector('#bell-button')?.focus();
+bellHost.afterDraw();
 if(focusPage===s.page){focusPage='';focusHeading(document.querySelector(panelSelector[s.page]));}}
 window.addEventListener('keeper-draft',e=>change(s=>{s.drafts[e.detail.page]=e.detail.dirty;}));window.addEventListener('keeper-navigate',e=>navigate(e.detail));
 const safeDraw=s=>{try{draw(s);}catch(e){console.error(e);}};store.subscribe(safeDraw);safeDraw(store.get());desktop.addEventListener('change',()=>change(s=>{s.desktop=desktop.matches;if(s.desktop)s.menu=false;}));

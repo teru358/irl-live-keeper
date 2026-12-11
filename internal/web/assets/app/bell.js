@@ -36,20 +36,38 @@ export function bellItems(notices,{baseline,collection,t}){
 // The state of the balloon and what is sent. getNotices(): the notices now. send(upto): POST /api/notices/seen. changed(): the state moved (the owner draws again).
 // Only the opening of the balloon moves the seen of the body (the notices that come, a new status and a language do not): it sends the biggest number shown when it
 // opens, and again when it closes if a newer one was shown meanwhile. The 「●」 are measured from the seen of the moment of opening (baseline).
+// What was sent is kept in two parts: confirmed (the biggest number that the body accepted) and pending (numbers on the way). A failure only drops its own number
+// from pending, so a failed 5 and a failed 6 can both be sent again. When the numbers of the body go back (a restart, a lost file: latest is smaller than something we sent)
+// the record is dropped and the 「●」 start again from the seen of the body. A late status can look like that too; then the same number is simply sent once more.
 export function createBell({getNotices,send,changed=()=>{}}){
- let open=false,baseline=0,sent=0,focus='';
+ let open=false,baseline=0,confirmed=0,pending=new Map(),epoch=0,serial=0,focus='';
+ const sentMax=()=>Math.max(confirmed,0,...pending.values());
+ // The body went back: forget what was sent. true when it did.
+ function rewind(){
+  const n=getNotices();
+  if(n.latest>=sentMax())return false;
+  confirmed=0;pending=new Map();epoch++;
+  if(open&&baseline>n.latest)baseline=n.seen;
+  return true;
+ }
  function flush(){
+  rewind();
   const n=getNotices(),max=maxId(n.items);
-  if(max<=n.seen||max<=sent)return;
-  const before=sent;
-  sent=max;
-  const failed=()=>{if(sent===max)sent=before;};
-  try{Promise.resolve(send(max)).catch(failed);}catch(_){failed();}
+  if(max<=n.seen||max<=sentMax())return;
+  const mine=epoch,key=++serial;
+  pending.set(key,max);
+  const done=ok=>{
+   if(mine!==epoch)return;
+   pending.delete(key);
+   if(ok)confirmed=Math.max(confirmed,max);
+  };
+  try{Promise.resolve(send(max)).then(()=>done(true),()=>done(false));}catch(_){done(false);}
  }
  function show(){
+  rewind();
   open=true;
   // what was just sent is read even when the status has not said so yet
-  baseline=Math.max(getNotices().seen,sent);
+  baseline=Math.max(getNotices().seen,sentMax());
   focus='panel';
   flush();
   changed();
@@ -65,6 +83,8 @@ export function createBell({getNotices,send,changed=()=>{}}){
   get state(){return {open,baseline};},
   toggle(){if(open)close();else show();},
   close,
+  // A status came (the owner has stored its notices): when the numbers of the body went back, the 「●」 start again; nothing opens and nothing is sent.
+  observe(){if(rewind()&&open)changed();},
   // Escape closes an open balloon; true when the key was taken.
   onKey(e){
    if(!open||e.key!=='Escape')return false;

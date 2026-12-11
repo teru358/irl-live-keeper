@@ -9,8 +9,9 @@ import {createStore} from '../assets/app/store.js';
 import {applyEvent} from '../assets/app/events.js';
 import {errorKey,visibleError,streamEndDismissal} from '../assets/app/notices.js';
 import {badgeText,noticesOf,maxId,bellLabel,bellItems,createBell,bellView,PAGE_LINKS} from '../assets/app/bell.js';
-import {THEMES,themeOf,loadTheme,saveTheme,applyTheme,themeView} from '../assets/app/display-pref.js';
-import {createRouter} from '../assets/app/navigation.js';
+import {createBellHost} from '../assets/app/bell-host.js';
+import {THEMES,themeOf,loadTheme,saveTheme,applyTheme,themeView,browserStorage} from '../assets/app/display-pref.js';
+import {createRouter,createMenu} from '../assets/app/navigation.js';
 
 const dir=new URL('../assets/',import.meta.url);
 const read=name=>readFileSync(new URL(name,dir),'utf8');
@@ -335,22 +336,213 @@ test('the shell draws the bell in the top bar: right of the sign of the stream, 
  assert.ok(!header.includes('desktop-prefs'));
  assert.match(shell,/from '\.\/bell\.js'/);
 });
-test('the shell takes the notices of every status (keeper-status), keeps them in its store, and the count does not read the operations column',()=>{
- assert.match(shell,/addEventListener\('keeper-status',e=>change\(s=>\{s\.notices=noticesOf\(e\.detail\);\}\)\)/);
- assert.ok(!shell.includes('dismissedError'));
+test('the shell makes the host of the bell (bell-host.js) and calls it: the toggle, the link, the menu button and the focus after the draw (after the menu is synced)',()=>{
+ assert.match(shell,/createBellHost\(\{doc:document,win:window,request,get:store\.get,change,navigate\}\)/);
+ assert.match(shell,/onToggle:\(\)=>bellHost\.toggle\(\),onLink:\(page,e\)=>bellHost\.link\(page,e\)/);
+ assert.match(shell,/bellHost\.closeForMenu\(\);change\(x=>\{x\.menu=!x\.menu;\}\)/);
+ assert.match(shell,/phoneMenu\(\)\.sync\(s\.menu&&!s\.desktop\);[^]*?bellHost\.afterDraw\(\);/);
+ assert.ok(!shell.includes('dismissedError'),'the count does not read the operations column');
 });
-test('the shell sends the seen with POST notices/seen {upto}, and closes the balloon with Esc and a press outside',()=>{
- assert.match(shell,/request\('notices\/seen',\{upto\}\)/);
- assert.match(shell,/document\.addEventListener\('keydown',e=>\{if\(bell\.onKey\(e\)\)/);
- assert.match(shell,/document\.addEventListener\('pointerdown',e=>bell\.onOutside\(/);
- assert.match(shell,/bell\.takeFocus\(\)/);
- assert.match(shell,/#bell-panel/);
- assert.match(shell,/#bell-button/);
+
+// ---- the host of the bell with a small fake of the DOM: events are fired and the focus, the state and the sent numbers are read ----
+function fakeDom(){
+ const listeners=new Map();
+ const add=(type,f)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(f);};
+ const doc={activeElement:null,addEventListener:add,removeEventListener(){},elements:{},querySelector(sel){return this.elements[sel]??null;}};
+ const win={addEventListener:add};
+ const element=id=>({id,inert:false,focus(){doc.activeElement=this;}});
+ doc.elements['#bell-button']=element('bell-button');
+ doc.elements['#bell-panel']=element('bell-panel');
+ const fire=(type,e={})=>{const ev={stopped:false,prevented:false,preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;},...e};for(const f of listeners.get(type)||[])f(ev);return ev;};
+ return {doc,win,fire,element};
+}
+function setup(initialStatus,{moved=true}={}){
+ const dom=fakeDom(),sent=[],moves=[],state={fail:false,moved};
+ const store=createStore({menu:false,notices:noticesOf(initialStatus),bell:{open:false,baseline:0}});
+ const request=async(path,body)=>{sent.push([path,body]);if(state.fail)throw new Error('down');return {ok:true};};
+ const host=createBellHost({doc:dom.doc,win:dom.win,request,get:store.get,change:fn=>store.update(fn),navigate:page=>{moves.push(page);return state.moved;}});
+ // the phone menu, the real controller with fakes, and the draw of the shell: the menu is synced first, then the focus of the balloon
+ const menuButton=dom.element('menu-btn'),background=dom.element('admin'),menuItem=Object.assign(dom.element('menu-item'),{hidden:false,disabled:false}),sheet={shows:0,closes:0,show(){this.shows++;},close(){this.closes++;},querySelectorAll:()=>[menuItem],querySelector:()=>null};
+ const menu=createMenu({sheet,button:menuButton,background:()=>[background],close:()=>store.update(s=>{s.menu=false;}),doc:dom.doc});
+ store.subscribe(s=>{menu.sync(s.menu);host.afterDraw();});
+ const open=()=>host.toggle();
+ return {dom,store,host,sent,moves,state,menu,menuButton,background,sheet,menuItem,open};
+}
+const inside={closest:sel=>sel==='.bell'?{}:null},outside={closest:()=>null};
+
+test('the host: opening puts the focus in the balloon and sends {upto} to notices/seen; Esc closes it and the focus is back on the bell',async()=>{
+ const t=setup(status(notices([item(5),item(4)],{seen:3})));
+ t.open();await tick();
+ assert.equal(t.store.get().bell.open,true);
+ assert.equal(t.dom.doc.activeElement.id,'bell-panel');
+ assert.deepEqual(t.sent,[['notices/seen',{upto:5}]]);
+ const other=t.dom.fire('keydown',{key:'a'});
+ assert.equal(other.stopped,false);assert.equal(t.store.get().bell.open,true);
+ const esc=t.dom.fire('keydown',{key:'Escape'});
+ await tick();
+ assert.equal(esc.prevented,true);assert.equal(esc.stopped,true);
+ assert.equal(t.store.get().bell.open,false);
+ assert.equal(t.dom.doc.activeElement.id,'bell-button');
+ assert.equal(t.sent.length,1,'nothing new: no second send');
 });
-test('a link of the balloon moves the page and closes the balloon without taking the focus from the page; the menu closes the balloon',()=>{
- assert.match(shell,/bell\.close\(\{focus:!moved\}\)/);
- assert.match(shell,/function navigate\(page\)\{return router\.go\(page\);\}/);
- assert.match(shell,/menu-btn[^]*?bell\.close\(\{focus:false\}\)/);
+test('the host: a press outside closes it (and the focus goes to the bell), a press on the bell or in the balloon does not',async()=>{
+ const t=setup(status(notices([item(2)],{seen:2})));
+ t.open();await tick();
+ t.dom.fire('pointerdown',{target:inside});await tick();
+ assert.equal(t.store.get().bell.open,true);
+ t.dom.fire('pointerdown',{target:outside});await tick();
+ assert.equal(t.store.get().bell.open,false);
+ assert.equal(t.dom.doc.activeElement.id,'bell-button');
+ t.dom.fire('pointerdown',{target:{}});await tick();
+ assert.equal(t.store.get().bell.open,false,'a target with no closest is outside, and a shut balloon stays shut');
+});
+test('the host: a status updates the notices of the store and the count only; the balloon does not open and nothing is sent',async()=>{
+ const t=setup(status(notices([item(1)],{seen:1})));
+ t.dom.fire('keeper-status',{detail:status(notices([item(3),item(2),item(1)],{seen:1}))});
+ await tick();
+ assert.equal(t.store.get().notices.unread,2);
+ assert.deepEqual(t.store.get().bell,{open:false,baseline:0});
+ assert.deepEqual(t.sent,[]);
+ assert.equal(t.dom.doc.activeElement,null);
+});
+test('the host: a link that moved the page leaves the focus to the page; a refused move puts it back on the bell; both close the balloon and send',async()=>{
+ const t=setup(status(notices([item(4,{page:'switching'})],{seen:0})));
+ t.open();await tick();
+ const e={prevented:false,preventDefault(){this.prevented=true;}};
+ t.host.link('switching',e);await tick();
+ assert.equal(e.prevented,true);assert.deepEqual(t.moves,['switching']);
+ assert.equal(t.store.get().bell.open,false);
+ assert.notEqual(t.dom.doc.activeElement?.id,'bell-button');
+ const refused=setup(status(notices([item(4,{page:'switching'})],{seen:4})),{moved:false});
+ refused.open();await tick();
+ refused.host.link('switching',{preventDefault(){}});await tick();
+ assert.equal(refused.store.get().bell.open,false);
+ assert.equal(refused.dom.doc.activeElement.id,'bell-button');
+});
+test('the menu and the balloon are one at a time, in both directions (the menu is closed with its inert and its focus when the bell opens)',async()=>{
+ const t=setup(status(notices([item(3)],{seen:0})));
+ // the menu is open
+ t.store.update(s=>{s.menu=true;});await tick();
+ assert.equal(t.menu.open,true);assert.equal(t.background.inert,true);
+ // the bell is pressed: the menu goes away (inert off, the sheet closed) and the balloon has the focus
+ t.open();await tick();
+ assert.equal(t.store.get().menu,false);
+ assert.equal(t.menu.open,false);assert.equal(t.background.inert,false);assert.equal(t.sheet.closes,1);
+ assert.equal(t.store.get().bell.open,true);
+ assert.equal(t.dom.doc.activeElement.id,'bell-panel');
+ // the menu button is pressed while the balloon is open: the balloon goes away and the menu opens (the focus is the menu's)
+ t.host.closeForMenu();
+ t.store.update(s=>{s.menu=!s.menu;});await tick();
+ assert.equal(t.store.get().bell.open,false);
+ assert.equal(t.store.get().menu,true);assert.equal(t.menu.open,true);assert.equal(t.background.inert,true);
+ assert.equal(t.dom.doc.activeElement.id,'menu-item','the menu takes the focus, not the balloon');
+ // the balloon is not drawn open any more
+ assert.equal(t.host.bell.state.open,false);
+});
+test('the numbers of the body went back (a restart): the host sends the new small number and the 「●」 start from the seen of the body',async()=>{
+ const t=setup(status(notices([item(100)],{seen:50})));
+ t.open();await tick();t.host.toggle();await tick();
+ assert.deepEqual(t.sent,[['notices/seen',{upto:100}]]);
+ t.dom.fire('keeper-status',{detail:status(notices([item(1)],{seen:0}))});await tick();
+ t.open();await tick();
+ assert.deepEqual(t.sent.at(-1),['notices/seen',{upto:1}]);
+ assert.equal(t.store.get().bell.baseline,0);
+});
+
+// ---- the controller: the numbers of the body go back, and sends that fail one after the other ----
+test('the numbers of the body go back (latest is smaller than what was sent): the record of sends and the 「●」 start again from the body, also while it is open',()=>{
+ const f=fakeBell(notices([item(100)],{seen:60}));
+ f.bell.toggle();
+ assert.deepEqual(f.log.sent,[100]);
+ f.bell.toggle();
+ f.set(notices([item(1)],{seen:0,latest:1}));
+ f.bell.toggle();
+ assert.deepEqual(f.log.sent,[100,1],'1 is sent although 100 was');
+ assert.equal(f.bell.state.baseline,0,'the 「●」 are measured from the new seen, not from 100');
+ // while it is open: the body goes back again
+ f.bell.toggle();
+ f.set(notices([item(200)],{seen:150,latest:200}));
+ f.bell.toggle();f.bell.toggle();f.bell.toggle();
+ assert.equal(f.bell.state.baseline,200);
+ f.set(notices([item(2),item(1)],{seen:0,latest:2}));
+ f.bell.observe();
+ assert.equal(f.bell.state.baseline,0);
+ assert.ok(f.log.changes>0);
+});
+test('a late status (a smaller latest) only makes the same number be sent once more; it never marks what was read as new for good',()=>{
+ const f=fakeBell(notices([item(6),item(5)],{seen:2}));
+ f.bell.toggle();f.bell.toggle();
+ assert.deepEqual(f.log.sent,[6]);
+ // a status that was made before the answer: latest 4
+ f.set(notices([item(4)],{seen:2,latest:4}));
+ f.bell.toggle();
+ f.set(notices([item(6),item(5)],{seen:6}));
+ f.bell.toggle();
+ assert.equal(f.bell.state.open,false);
+ f.bell.toggle();
+ assert.equal(f.bell.state.baseline,6);
+});
+// A bell whose sends are answered by the test (to make them fail in the order that was wanted).
+function slowBell(initial){
+ const calls=[];let current=initial;
+ const bell=createBell({getNotices:()=>current,send:upto=>new Promise((resolve,reject)=>calls.push({upto,resolve,reject})),changed:()=>{}});
+ return {bell,calls,set:n=>{current=n;}};
+}
+test('two sends that are on the way and both fail (5, then 6): the failure of 6 does not bring back 5 as sent; 5 is sent again',async()=>{
+ const f=slowBell(notices([item(5)],{seen:0}));
+ f.bell.toggle();
+ f.set(notices([item(6,{kind:'condition'}),item(5)],{seen:0}));
+ f.bell.toggle();
+ assert.deepEqual(f.calls.map(c=>c.upto),[5,6]);
+ f.calls[0].reject(new Error('x'));f.calls[1].reject(new Error('x'));
+ await tick();
+ // the condition 6 is gone: 5 is the biggest shown
+ f.set(notices([item(5)],{seen:0,latest:6}));
+ f.bell.toggle();
+ assert.deepEqual(f.calls.map(c=>c.upto),[5,6,5],'5 is sent again');
+ assert.equal(f.bell.state.baseline,0,'the body did not take 5, so it is still new there');
+ f.bell.toggle();
+});
+test('a send that succeeds is not sent again; the failure of an older one does not undo it',async()=>{
+ const f=slowBell(notices([item(5)],{seen:0}));
+ f.bell.toggle();
+ f.set(notices([item(6),item(5)],{seen:0}));
+ f.bell.toggle();
+ f.calls[1].resolve();f.calls[0].reject(new Error('x'));
+ await tick();
+ f.bell.toggle();f.bell.toggle();
+ assert.deepEqual(f.calls.map(c=>c.upto),[5,6],'6 was accepted, and it is the biggest');
+});
+test('an answer that comes after the numbers went back is ignored (it belongs to the old numbers)',async()=>{
+ const f=slowBell(notices([item(9)],{seen:0}));
+ f.bell.toggle();f.bell.toggle();
+ f.set(notices([item(1)],{seen:0,latest:1}));
+ f.bell.toggle();f.bell.toggle();
+ assert.deepEqual(f.calls.map(c=>c.upto),[9,1]);
+ f.calls[0].resolve();
+ await tick();
+ f.calls[1].reject(new Error('x'));
+ await tick();
+ f.bell.toggle();f.bell.toggle();
+ assert.deepEqual(f.calls.map(c=>c.upto),[9,1,1],'the old 9 did not count as sent for the new numbers');
+});
+
+// ---- the storage of the browser may refuse even to be asked ----
+test('storage that throws when it is asked for (forbidden): the colour is read and written without it, the page is drawn with the automatic colour',()=>{
+ const had=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('SecurityError');}});
+ try{
+  assert.equal(browserStorage(),null);
+  assert.equal(loadTheme(browserStorage()),'system');
+  assert.doesNotThrow(()=>saveTheme(browserStorage(),'dark'));
+  const root={dataset:{theme:'dark'}};
+  applyTheme(root,loadTheme(browserStorage()));
+  assert.ok(!('theme' in root.dataset));
+ }finally{
+  if(had)Object.defineProperty(globalThis,'localStorage',had);else delete globalThis.localStorage;
+ }
+ assert.equal(loadTheme(null),'system');
+ assert.doesNotThrow(()=>saveTheme(null,'light'));
 });
 test('navigate returns whether the page moved (the router answers false for a refused move)',()=>{
  const win={addEventListener(){},history:{pushState(){}},location:{hash:''}};
@@ -425,13 +617,14 @@ test('the view of the theme: a titled field with the note, three buttons with ar
 });
 test('the shell no longer has the colour setting (the menu, the bar); it only puts the saved theme on the page at the start',()=>{
  for(const word of ['theme-switch','data-theme-set','sheet-prefs','desktop-prefs','theme_auto','theme_light','theme_dark','preference("theme"'])assert.ok(!shell.includes(word),word);
- assert.match(shell,/applyTheme\(document\.documentElement,loadTheme\(localStorage\)\)/);
+ assert.match(shell,/applyTheme\(document\.documentElement,loadTheme\(browserStorage\(\)\)\)/);
+ assert.ok(!/loadTheme\(localStorage\)/.test(shell+settings),'the storage is asked for inside a try (browserStorage)');
  assert.ok(!css.includes('.sheet-prefs')&&!css.includes('.prefs '),'the rules of the old place are gone');
 });
 test('the settings page draws the theme in its own field, outside of the draft and the save bar; pressing it saves in this browser and acts at once',()=>{
  assert.match(settings,/from '\.\/display-pref\.js'/);
  assert.match(settings,/themeView\(html,/);
- assert.match(settings,/saveTheme\(localStorage,value\)/);
+ assert.match(settings,/saveTheme\(browserStorage\(\),value\)/);
  assert.match(settings,/applyTheme\(document\.documentElement,value\)/);
  // it is on the settings page only, in the group of the admin page, and it is not a value of the draft
  assert.match(settings,/page==='settings'\?themeView/);
@@ -443,10 +636,10 @@ test('the settings page draws the theme in its own field, outside of the draft a
 // ---- the small window and the docs ----
 test('the README of the admin page tells the bell and the display of the browser',()=>{
  const readme=read('app/README.md');
- for(const word of ['bell.js','display-pref.js'])assert.ok(readme.includes(word),word);
+ for(const word of ['bell.js','bell-host.js','display-pref.js'])assert.ok(readme.includes(word),word);
 });
 test('the bell and the display modules have no DOM and no lit-html of their own (the renderer and the window are handed in)',()=>{
- for(const name of ['app/bell.js','app/display-pref.js'])assert.ok(!/from '\.\.\/vendor/.test(read(name)),name);
+ for(const name of ['app/bell.js','app/bell-host.js','app/display-pref.js'])assert.ok(!/from '\.\.\/vendor/.test(read(name)),name);
 });
 test('index.js imports this file (a test that is not imported is not counted)',()=>{
  const index=readFileSync(new URL('./index.js',import.meta.url),'utf8');

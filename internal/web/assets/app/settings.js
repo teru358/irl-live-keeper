@@ -17,12 +17,12 @@ import {clearNotice,clearNetworkNotice,applyKey,reloadAfterApply} from './connec
 import {isLockedError} from './collection-gate.js';
 import {createSettingsSession} from './settings-session.js';
 import {collectionFieldMode,collectionOptions} from './collection-field.js';
-import {themeView,loadTheme,saveTheme,applyTheme} from './display-pref.js';
+import {themeView,loadTheme,saveTheme,applyTheme,browserStorage} from './display-pref.js';
 export function mountSettings(t,request,page='settings'){
 // The camera page: the common settings (the thresholds of the line) and the cards. The switching page: one group, drawn leaf by leaf in the order of switchingLeaves.
 const groups=page==='cameras'?{common:['switch'],camera:['cameras']}:page==='switching'?{switching:['switch','obs','on_stream_start']}:settingsGroups;
 
-const store=createStore({data:null,values:null,baseline:'',group:page==='cameras'?'common':page==='switching'?'switching':'admin',busy:false,notice:'',quietNotice:'',noticeNetwork:false,applyNotice:'',errors:{},visible:{},removedCameraIDs:[],removedRows:{},scenes:[],collections:[],closingNotice:'',streaming:false,obs:false,preview:null,usage:null,action:'',payload:null,updateOBS:false,carryErrors:false,theme:loadTheme(localStorage),fold:emptyFold()});
+const store=createStore({data:null,values:null,baseline:'',group:page==='cameras'?'common':page==='switching'?'switching':'admin',busy:false,notice:'',quietNotice:'',noticeNetwork:false,applyNotice:'',errors:{},visible:{},removedCameraIDs:[],removedRows:{},scenes:[],collections:[],closingNotice:'',streaming:false,obs:false,preview:null,usage:null,action:'',payload:null,updateOBS:false,carryErrors:false,theme:loadTheme(browserStorage()),fold:emptyFold()});
 const update=fn=>store.update(fn),closer=createBarCloser({get:store.get,update}),root=document.querySelector('#'+page+'-panel'),dialog=document.querySelector('#'+page+'-confirm');
 // A fold that the user opens or closes is written to the draft state (so it is kept while the pages are changed); one that is already so changes nothing.
 function toggleFold(kind,id,e){
@@ -97,7 +97,7 @@ const regenerate=page==='settings'?{'stream.read_pass':'read','admin.password':'
 return html`<div class=${'settings-field'+(number||bool?' compact':'')} ?hidden=${path==='on_stream_start.scene'&&!s.values.on_stream_start.enabled}><label for=${id} class=${quietLabel(path)?'sr-only':nothing}>${settingText(t,path,key)}<small class="settings-badge">${settingsMode(s,path)==='restart'?t('settings_restart_mark'):''}</small></label>${quietLabel(path)?'':html`<small class="settings-help">${settingText(t,path,key,'_help')}</small>`}${offline?sceneOffline:listed?sceneSelect:''}${scene?'':html`<span class=${secret?'password-control':''}>${control}${secret?passwordEye({label:t(s.visible[path]?'sender_hide':'sender_show'),pressed:s.visible[path],toggle:()=>update(x=>{x.visible[path]=!x.visible[path];})}):''}</span>`}${collectionPick?.missing?html`<small>${t('settings_collection_missing')}</small>`:''}${localOnly?html`<small>${t('settings_local')}</small>`:''}${path==='admin.lan'?html`<p class="warn">${t('settings_lan_notice_short')}</p>`:''}${offline?html`<small class="settings-help scene-offline" id=${id+'-note'}>${sceneOfflineNote(t,value)}</small>`:scene?html`<small ?hidden=${!s.scenes.length||!value||s.scenes.some(x=>x.name===value)}>${t('settings_scene_missing')}</small>`:''}<p id=${id+'-error'} class="warn field-error" role="alert">${errorText}</p></div>${regenerate?html`<button type="button" class="btn regenerate" data-regenerate=${regenerate} ?disabled=${s.busy} @click=${()=>window.dispatchEvent(new CustomEvent('keeper-regenerate',{detail:regenerate}))}>${t('settings_regenerate_'+regenerate)}</button>`:''}`;
 }
 // The colour setting of this browser (display-pref.js): it is not a value of the draft. Pressing it saves it in this browser and acts at once.
-const setTheme=value=>()=>{saveTheme(localStorage,value);applyTheme(document.documentElement,value);update(s=>{s.theme=value;});};
+const setTheme=value=>()=>{saveTheme(browserStorage(),value);applyTheme(document.documentElement,value);update(s=>{s.theme=value;});};
 // The camera page folds its common settings (spec v0.38): one fold; since v0.52 it holds the thresholds of the line only, so its one part has no small heading.
 const commonParts={switch:''};
 // The settings page draws each group by leaf (field() filters by renderGroup). The standby group has no heading over the obs block (its fields are named by themselves).
