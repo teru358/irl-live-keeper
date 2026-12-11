@@ -152,11 +152,11 @@ test('language: the config decides (ja / en), auto follows the browser; nothing 
  assert.equal(i18n.lang,'ja');assert.equal(i18n.t('a'),'あ');
  assert.equal(i18n.setLanguage,undefined);
 });
-test('language: the top bar and the menu have no 「日本語 / English」, the theme switch stays',()=>{
+test('language: the top bar and the menu have no 「日本語 / English」, the theme switch stays (on the settings page since SI-11)',()=>{
  const shell=read('app/shell.js');
  for(const word of ['language-switch','data-language','language_ja','language_en','setLanguage']){assert.ok(!shell.includes(word),word);}
  assert.ok(!read('app/main.js').includes('setLanguage'));
- assert.ok(shell.includes('id="theme-switch"'));
+ assert.ok(read('app/display-pref.js').includes('id="theme-switch"'));
  assert.ok(!read('style.css').includes('#language-switch'));
 });
 

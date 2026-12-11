@@ -158,7 +158,7 @@ test('every icon is a line drawing like the eye, and is not read',()=>{
  assert.match(icons,/fill="none" stroke="currentColor" stroke-width="2"/);assert.match(eye,/stroke="currentColor" stroke-width="2"/);
  assert.ok(!/https?:\/\//.test(icons.replace(/vendor\/[^']*/,'')));
  const names=[...icons.matchAll(/^ (\w+):svg`/gm)].map(m=>m[1]);
- assert.deepEqual(names.sort(),['cameras','links','operations','phone','scenes','settings','sources','status','switching']);
+ assert.deepEqual(names.sort(),['bell','cameras','links','operations','phone','scenes','settings','sources','status','switching']);
 });
 test('the three bottom tabs and the four menu items (in the phone menu and in the wide menu) have an icon and keep their words',()=>{
  const shell=read('app/shell.js');

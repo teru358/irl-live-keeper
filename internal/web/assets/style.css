@@ -63,7 +63,6 @@ button { font: inherit; color: inherit; }
 .tally::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 .tally.off { background: transparent; color: var(--muted); border: 2px solid var(--line); }
 .tally.off::before { background: var(--muted); }
-.prefs { display: none; gap: var(--s2); }
 .menu-btn { border: 1px solid var(--line); background: transparent; border-radius: var(--r-md); min-height: var(--h-tap); min-width: 44px; padding: var(--s2) var(--s3); cursor: pointer; }
 .sheet { display: none; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); gap: var(--s3); flex-wrap: wrap; align-items: center; }
 /* (the menu is a dialog: it is drawn while it is open) */
@@ -223,8 +222,6 @@ body.in-standby .standby-banner { display: block; }
 .sheet-nav { display: grid; }
 .sheet-nav a { display: block; min-height: var(--h-btn); padding: var(--s4) var(--s3); color: var(--ink); text-decoration: none; font-size: var(--fs-4); border-bottom: 1px solid var(--line); }
 .sheet-nav button[aria-current="page"] { font-weight: 700; box-shadow: inset var(--sel) 0 0 var(--ink); }
-.sheet-prefs { display: flex; gap: var(--s3); flex-wrap: wrap; }
-.sheet-prefs .seg button { min-height: var(--h-tap); padding: var(--s2) var(--s4); }
 .logout { min-height: var(--h-btn); border-radius: var(--r-md); border: 2px solid var(--btn-line); background: transparent; font-weight: 700; cursor: pointer; margin-top: auto; }
 
 @media (min-width: 900px) {
@@ -234,7 +231,6 @@ body.in-standby .standby-banner { display: block; }
   body[data-tab] main section:not([hidden]) { display: block !important; }
   body[data-tab="scene"] .scene { min-height: var(--h-btn-lg); font-size: inherit; }
   .layout { grid-template-columns: 180px 1fr; }
-  .prefs { display: flex; }
   .menu-btn, .sheet, .sheet[open] { display: none; }
   main { grid-template-columns: 1.2fr 1fr; align-items: start; column-gap: var(--s7); padding: var(--s6); }
 }
@@ -459,9 +455,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 }
 
 /* S2-99: what is pressed. A hover (only where a pointer hovers) and a press put a veil of the ink over the ground of every button, so a filled button and an empty one answer the same way. */
-:is(.btn, .seg button, .scene, .tabbar button, #menu button, .sheet-nav button, #settings-groups button, .menu-btn, .logout, .source-value-row):not(:disabled):active { background-image: linear-gradient(var(--veil-press), var(--veil-press)); }
+:is(.btn, .seg button, .scene, .tabbar button, #menu button, .sheet-nav button, #settings-groups button, .menu-btn, .bell-btn, .logout, .source-value-row):not(:disabled):active { background-image: linear-gradient(var(--veil-press), var(--veil-press)); }
 @media (hover: hover) {
-  :is(.btn, .seg button, .scene, .tabbar button, #menu button, .sheet-nav button, #settings-groups button, .menu-btn, .logout, .source-value-row):not(:disabled):hover { background-image: linear-gradient(var(--veil-hover), var(--veil-hover)); }
+  :is(.btn, .seg button, .scene, .tabbar button, #menu button, .sheet-nav button, #settings-groups button, .menu-btn, .bell-btn, .logout, .source-value-row):not(:disabled):hover { background-image: linear-gradient(var(--veil-hover), var(--veil-hover)); }
 }
 /* The ring of the focus is one (--focus) on everything that is pressed; in a list or a bar that is cut by its edge, it is drawn inside. */
 .tabbar button:focus-visible, #menu button:focus-visible, .sheet-nav button:focus-visible { outline-offset: -3px; }
@@ -623,3 +619,31 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .fallback-arrow { grid-row: auto; grid-column: 1; }
   .fallback-arrow::before { content: "\2193"; }
 }
+
+/* The bell (SI-11, spec v1.07 6.3): in the top bar, right of the sign of the stream. The bell has the colour of the letters; a new notice puts one coloured circle with the number (9+ from 10) on its corner.
+   The balloon fades in (0.15s) under the bell; on a phone it is as wide as the screen, under the bar. It never opens by itself and nothing shakes or sounds. */
+.bell { position: relative; display: flex; }
+.bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: var(--h-tap); min-width: 44px; padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; color: var(--ink); cursor: pointer; }
+.bell-icon { display: block; width: 24px; height: 24px; }
+.bell-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--live); color: var(--live-ink); font-size: var(--fs-1); font-weight: 700; line-height: 20px; text-align: center; pointer-events: none; }
+.bell-panel { position: absolute; top: calc(100% + var(--s2)); right: 0; width: min(400px, calc(100vw - 2 * var(--s4))); max-height: min(70vh, 520px); overflow-y: auto; padding: var(--s1) 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.bell-panel:focus { outline: none; }
+.bell-panel:not([hidden]) { animation: bell-fade 0.15s ease-out; }
+@keyframes bell-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bell-panel:not([hidden]) { animation: none; } }
+.bell-list { list-style: none; margin: 0; padding: 0; }
+.bell-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.bell-item:last-child { border-bottom: 0; }
+.bell-dot { color: var(--live); font-size: var(--fs-2); line-height: 1; }
+.bell-time { color: var(--muted); font-size: var(--fs-2); }
+.bell-text { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.bell-link { flex-basis: 100%; display: inline-flex; align-items: center; min-height: var(--h-tap); color: var(--act); font-weight: 700; text-decoration: none; }
+.bell-link:hover { text-decoration: underline; }
+.bell-empty { margin: 0; padding: var(--s4); color: var(--muted); }
+@media (max-width: 899px) {
+  .bell { position: static; }
+  .bell-panel { position: fixed; left: 0; right: 0; top: var(--top-h); width: auto; max-height: calc(100vh - var(--top-h)); border-width: 1px 0; border-radius: 0; }
+}
+/* The display of this browser (the settings page, the 「管理ページ」 group): not part of the draft, so it has its own place above the save bar. */
+.display-pref { margin: 0 0 var(--s6); }
+.display-pref h3 { margin-top: 0; }
