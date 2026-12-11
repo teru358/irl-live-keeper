@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,6 +57,19 @@ func dirtyStores(t *testing.T, scenes *core.SceneIDsStore, notices *core.Notices
 	c := core.New(deps)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	// 前提の待ちが失敗しても core と保存の処理を残さない（取消しと、上限つきの終了待ち）
+	var stopOnce sync.Once
+	stop := func() {
+		stopOnce.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Error("core の Run が終わらない")
+			}
+		})
+	}
+	t.Cleanup(stop)
 	go func() { defer close(done); c.Run(ctx) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for len(c.Snapshot().Notices.Items) == 0 || scenes.Generation() == 0 {
@@ -64,8 +78,7 @@ func dirtyStores(t *testing.T, scenes *core.SceneIDsStore, notices *core.Notices
 		}
 		time.Sleep(time.Millisecond)
 	}
-	cancel()
-	<-done
+	stop()
 	return deps
 }
 

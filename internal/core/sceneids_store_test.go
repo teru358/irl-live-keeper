@@ -510,6 +510,82 @@ func TestBWT14DiscardIgnoresResurrectedFile(t *testing.T) {
 	<-h2.runDone
 }
 
+// Discard のあとの最初の世代は、空の全量のままでも保存し、成功したら印が下りる。失敗したら印は残り、次の世代へ引き継がれる。
+func TestBWT14DiscardMarkLifetime(t *testing.T) {
+	t.Run("空の全量のまま保存が成功して印が下りる", func(t *testing.T) {
+		env := newIdsEnv(t, false)
+		env.store.Discard()
+		stale := sceneids.File{Target: idsTarget, Entries: []sceneids.Entry{{Item: sceneids.ItemStandby, Name: standby, UUID: "OLD"}}}
+		b, err := sceneids.Marshal(stale)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.MkdirAll(filepath.Dir(env.path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(env.path, b, 0o600); err != nil { // 復活した旧ファイル
+			t.Fatal(err)
+		}
+		h := newHarness(t, env.opt(t))
+		h.start()
+		h.settle()
+		env.fs.waitRename(t)
+		eventually(t, "保存が成功して印が下りる", func() bool { return !env.store.isDiscarded() })
+		if f := readIDs(t, env.path); len(f.Entries) != 0 {
+			t.Errorf("旧ファイルが空の全量で置き換わらない: %+v", f)
+		}
+		h.cancel()
+		<-h.runDone
+	})
+	t.Run("保存が失敗したら印が残り、次の世代へ引き継がれる", func(t *testing.T) {
+		env := newIdsEnv(t, true)
+		env.store.Discard()
+		env.fs.failWrite.Store(true)
+		stale := sceneids.File{Target: idsTarget, Entries: []sceneids.Entry{{Item: sceneids.ItemStandby, Name: standby, UUID: "OLD"}}}
+		b, err := sceneids.Marshal(stale)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.MkdirAll(filepath.Dir(env.path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(env.path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h := newHarness(t, env.opt(t))
+		h.start()
+		h.settle()
+		env.ft.nextOf(t, 5*time.Second, nil) // 失敗の再試行の待ち（鳴らさない）
+		if !env.store.isDiscarded() {
+			t.Errorf("保存が失敗したのに印が下りた")
+		}
+		go func() { env.ft.nextOf(t, 2*time.Second, nil).fire() }() // 終わりの保存の上限
+		h.cancel()
+		<-h.runDone
+		if !env.store.isDiscarded() {
+			t.Errorf("終わりの保存が失敗したのに印が下りた")
+		}
+		// 次の世代: 旧ファイルは採用せず、空の全量を未保存として引き継ぐ
+		ld := LoadSceneIDs(env.store, env.path, testQuietLog())
+		if !ld.InheritedDirty || len(ld.File.Entries) != 0 {
+			t.Fatalf("次の世代への引き継ぎ: %+v", ld)
+		}
+		// 回復すると、次の世代の保存で旧ファイルが置き換わり、印が下りる
+		env.fs.failWrite.Store(false)
+		env2 := &idsEnv{path: env.path, fs: env.fs, store: env.store} // 同じ入れ物・ディスク、実時間
+		h2 := newHarness(t, env2.opt(t))
+		h2.start()
+		h2.settle()
+		env.fs.waitRename(t)
+		eventually(t, "次の世代の保存で印が下りる", func() bool { return !env.store.isDiscarded() })
+		if f := readIDs(t, env.path); len(f.Entries) != 0 {
+			t.Errorf("旧ファイルが置き換わらない: %+v", f)
+		}
+		h2.cancel()
+		<-h2.runDone
+	})
+}
+
 // 表 v0.3: 旧世代の Rename が止まったままでも、新世代の loop・設定・地図・停止は待たされない（保存の完了だけは待ちうる）。
 func TestBWT14StuckOldRenameDoesNotBlockNewGeneration(t *testing.T) {
 	t.Run("記録", func(t *testing.T) {
