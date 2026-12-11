@@ -426,7 +426,7 @@ func (c *Core) startSceneIDs() {
 	if st.store == nil || st.path == "" {
 		return
 	}
-	dirty := st.inherited || st.rev > 0
+	dirty := st.inherited || st.rev > 0 || st.store.isDiscarded()
 	g := st.store.register(st.file, st.rev, dirty)
 	st.pers = newSceneIDsPersister(st.store, st.path, g, c.log, st.timing, c.onSceneIDsWritten)
 	st.sent = st.rev

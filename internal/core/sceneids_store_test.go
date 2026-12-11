@@ -440,10 +440,74 @@ func TestBWT14DiscardOnRestore(t *testing.T) {
 	h2.connectWith(m)
 	seen := h2.settle()
 	wantBindings(t, "復元後の引き直し", lastTable(t, seen), map[string]string{standby: "fresh"})
-	env.fs.waitRename(t)
-	if e, _ := entryOf(readIDs(t, env.path), sceneids.ItemStandby); e.UUID != "fresh" {
-		t.Errorf("復元後の記録: %+v", e)
+	eventually(t, "復元後の記録が書かれる", func() bool {
+		b, err := os.ReadFile(env.path)
+		if err != nil {
+			return false
+		}
+		f, err := sceneids.Parse(b)
+		e, _ := entryOf(f, sceneids.ItemStandby)
+		return err == nil && e.UUID == "fresh"
+	})
+}
+
+// Discard のあとに、止まっていた旧い Rename が終わってファイルが戻っても、次の世代はそれを採用しない（レビュー2 の I-2）。
+func TestBWT14DiscardIgnoresResurrectedFile(t *testing.T) {
+	env := newIdsEnv(t, true)
+	gate, entered := make(chan struct{}), make(chan struct{}, 1)
+	env.fs.beforeRename = func(from, to string) {
+		if strings.Contains(from, "-g1-") {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-gate
+		}
 	}
+	h1 := newHarness(t, env.opt(t))
+	h1.start()
+	h1.settle()
+	h1.connectIn(testCollection)
+	<-entered // 旧世代の置き換えが、Rename の中で止まった
+	env.store.Discard()
+	_ = os.Remove(env.path) // settings.RestoreBackup がファイルを消す（まだ無い）
+	close(gate)             // 旧い Rename が、復元のあとで終わる
+	env.fs.waitRename(t)
+	if _, err := os.Stat(env.path); err != nil {
+		t.Fatalf("前提: 旧い Rename でファイルが戻っていない: %v", err)
+	}
+	h1.cancel()
+	<-h1.runDone // 旧い処理が全部終わった
+	if _, err := os.Stat(env.path); err != nil {
+		t.Fatalf("前提: ファイルが残っていない: %v", err)
+	}
+	ld := LoadSceneIDs(env.store, env.path, testQuietLog())
+	if !zeroFile(ld.File) || ld.InheritedDirty {
+		t.Fatalf("戻ったファイルを採用した: %+v", ld)
+	}
+	// 次の世代は空から引き直し、最初の保存で、戻ったファイルを新しい記録で置き換える
+	m := mapIn(testCollection)
+	c := m.Scenes[standby]
+	delete(m.Scenes, standby)
+	m.Scenes["fresh"] = c
+	h2 := newHarness(t, env.opt(t))
+	h2.start()
+	h2.settle()
+	h2.connectWith(m)
+	seen := h2.settle()
+	wantBindings(t, "戻ったファイルを無視した引き直し", lastTable(t, seen), map[string]string{standby: "fresh"})
+	eventually(t, "現世代が戻ったファイルを新しい記録で置き換える", func() bool {
+		b, err := os.ReadFile(env.path)
+		if err != nil {
+			return false
+		}
+		f, err := sceneids.Parse(b)
+		e, _ := entryOf(f, sceneids.ItemStandby)
+		return err == nil && e.UUID == "fresh"
+	})
+	eventually(t, "現世代の保存が成功したら、印が下りる", func() bool { return !env.store.isDiscarded() })
+	h2.cancel()
+	<-h2.runDone
 }
 
 // 表 v0.3: 旧世代の Rename が止まったままでも、新世代の loop・設定・地図・停止は待たされない（保存の完了だけは待ちうる）。

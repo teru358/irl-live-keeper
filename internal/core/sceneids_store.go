@@ -42,7 +42,10 @@ type SceneIDsStore struct {
 	dirty        bool        // latest がまだファイルに入っていない
 	committedRev uint64      // 今の世代で最後に置き換えた revision
 	failing      atomic.Bool // 最後の書き込みが失敗した
-	commitMu     sync.Mutex  // 置き換えの直列化
+	// discarded は、Discard のあと、現世代の保存が成功するまで立つ。立っている間は、ディスクにある旧記録
+	// （Discard のあとに、止まっていた旧い Rename が終わって戻ったファイル）を採用しない（spec 第5.2節）。
+	discarded bool
+	commitMu  sync.Mutex // 置き換えの直列化
 }
 
 // NewSceneIDsStore は実際のファイルを使う保存の入れ物を作る。
@@ -71,6 +74,9 @@ func LoadSceneIDs(store *SceneIDsStore, path string, log *slog.Logger) SceneIDsL
 		if f, ok := store.take(); ok {
 			return SceneIDsLoad{File: f, InheritedDirty: true}
 		}
+		if store.isDiscarded() {
+			return SceneIDsLoad{} // 捨てたあと。ディスクに戻った旧記録は採用しない（現世代が書き直すまで）
+		}
 		fs = store.fs
 	}
 	b, err := fs.ReadFile(path)
@@ -97,13 +103,21 @@ func (s *SceneIDsStore) take() (sceneids.File, bool) {
 	return sceneids.File{}, false
 }
 
+// isDiscarded は、Discard のあと、まだ現世代の保存が成功していないか。
+func (s *SceneIDsStore) isDiscarded() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.discarded
+}
+
 // register は Run の開始で世代を受け付け、最新の全量を同期的に引き渡す（ディスクを待たない）。
 func (s *SceneIDsStore) register(f sceneids.File, rev uint64, dirty bool) genRev {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gen++
 	s.committedRev = 0
-	s.latest, s.hasLatest, s.latestRev, s.dirty = cloneFile(f), true, rev, dirty
+	// 捨てたあとの最初の世代は、空でも書く（ディスクに戻った旧記録を、新しい記録で置き換える）
+	s.latest, s.hasLatest, s.latestRev, s.dirty = cloneFile(f), true, rev, dirty || s.discarded
 	return genRev{gen: s.gen, rev: rev}
 }
 
@@ -119,6 +133,7 @@ func (s *SceneIDsStore) Discard() {
 	s.gen++
 	s.committedRev, s.latestRev = 0, 0
 	s.latest, s.hasLatest, s.dirty = sceneids.File{}, false, false
+	s.discarded = true
 	s.mu.Unlock()
 	s.failing.Store(false)
 }
@@ -188,6 +203,7 @@ func (s *SceneIDsStore) commit(path string, g genRev, f sceneids.File) error {
 	s.mu.Lock()
 	if g.gen == s.gen {
 		s.committedRev = g.rev
+		s.discarded = false // 現世代の保存が成功した。ディスクは現世代の記録
 		if s.latestRev == g.rev {
 			s.dirty = false
 		}
