@@ -617,7 +617,8 @@ const specStatusJSON = `{
     {"id": "cam1", "name": "メイン", "publish_srt": "srt://x/cam1", "publish_rtmp": "rtmp://x/cam1", "obs_read": "rtsp://x/cam1"},
     {"id": "cam2", "name": "サブ", "publish_srt": "srt://x/cam2", "publish_rtmp": "rtmp://x/cam2", "obs_read": "rtsp://x/cam2"}
   ],
-  "last_error": null
+  "last_error": null,
+  "notices": {"latest": 0, "seen": 0, "unread": 0, "items": []}
 }`
 
 func twoCameras(_ *switcher.Config, d *Deps) {

@@ -63,6 +63,19 @@ type Deps struct {
 	HiddenWrite func(path string, data []byte) error
 	// HiddenRetry は通常の保存に失敗したときに書き直す間隔。0 なら 5 秒。
 	HiddenRetry time.Duration
+	// NoticesPath はお知らせの記録 notices.json のパス（config.yaml のあるフォルダの state/notices.json）。
+	// 空なら記録を書かず、メモリだけで動く（store・persister・保存の goroutine を作らない）。
+	NoticesPath string
+	// NoticesStore は世代をまたぐ保存の入れ物（app が1つ作って全世代に渡す）。nil なら、この core だけの入れ物を作る。
+	NoticesStore *NoticesStore
+	// NoticesInterval・NoticesRetry・NoticesFinalLimit は保存の間隔（既定 1 秒）、失敗のときの再試行（5 秒）、
+	// 止めるときの最後の保存の合計の上限（2 秒）。noticesTimer は試験用の時計（nil なら実際の時計）。
+	NoticesInterval, NoticesRetry, NoticesFinalLimit time.Duration
+	noticesTimer                                     func(time.Duration) (<-chan time.Time, func())
+	// noticesFS は試験用のファイル操作（nil なら実物。NoticesStore があればそちらを使う）。
+	noticesFS *noticesFS
+	// sceneNotes は試験用のシーンの注意の入口（nil なら既定の未評価）。SI-16 が本物に替える。
+	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 	// StopTimeout は Stopping が待つ上限。0 なら DefaultStopTimeout（2 秒）。
 	StopTimeout time.Duration
 	// Samples は Poller の出力（全カメラの Sample の1組）。
@@ -138,6 +151,7 @@ type Core struct {
 	cmds       chan cmdReq          // Command → 中核ループ
 	stopped    chan struct{}        // Run が戻ったら閉じる
 	settingsCh chan settingsReq
+	seenCh     chan seenReq // SeenNotices → 中核ループ
 	stopCh     chan stopReq // Stopping → 中核ループ
 
 	snap     atomic.Pointer[Snapshot]
@@ -168,6 +182,18 @@ type Core struct {
 	// knownNames はシーンの UUID → 最後に分かっていた名前。切断しても消さない（切れている間の status とログに名前を出すため）。
 	knownNames map[string]string
 	unknown    map[itemKey]bool // 写しにない項目の ItemEnabledChanged の最後の値
+
+	// ---- お知らせ（SI-10。notices.go） ----
+	notices      *noticeState  // New と中核ループだけが触る
+	noticesStore *NoticesStore // nil ならメモリだけ
+	noticesPath  string
+	noticeTiming noticesTiming
+	noticePers   *noticesPersister // Run が作る
+	noticeLoad   i18n.Msg          // 読めなかったときの警告（status の warnings に出す）
+	noticeDirty  bool              // 保存の入れ物へ渡していない中身がある（New の間と、Run の登録まで）
+	noticeSent   uint64            // 最後に保存の入れ物へ渡した revision
+	// sceneNotes はシーンの設定の注意を作る入口（SI-16 までの既定は未評価。SI-16 が結び付きの評価に替える。試験で差し替える）
+	sceneNotes func(view collectionView, fallbackNames []string) (bool, []sceneNote)
 
 	// ---- 0b: 隠す・戻す ----
 	studioHide  string // Studio Mode のときの hide のカメラの動き
@@ -241,6 +267,7 @@ func New(d Deps) *Core {
 		stopped:    make(chan struct{}),
 		stopCh:     make(chan stopReq),
 		settingsCh: make(chan settingsReq),
+		seenCh:     make(chan seenReq),
 		gateOpened: make(chan struct{}, 1),
 		unknown:    map[itemKey]bool{},
 
@@ -292,6 +319,11 @@ func New(d Deps) *Core {
 	}
 	c.settings.Store(c.currentSettings(d.AutoEnabled, start))
 	c.outerState = c.collectionView().State
+	c.sceneNotes = c.sceneNotesUnevaluated
+	if d.sceneNotes != nil {
+		c.sceneNotes = d.sceneNotes
+	}
+	c.initNotices(d)
 	c.publish()
 	return c
 }
@@ -331,7 +363,16 @@ func (c *Core) Run(ctx context.Context) {
 	}
 	c.runStarted = true
 	c.subMu.Unlock()
-	defer close(c.stopped)
+	// 受け付けの終わり（stopped）は、ループが終わって未処理の要求を放したあと、最後の保存の前に閉じる。
+	// 最後の保存で、全部の入口がディスクの待ちに巻き込まれないため。
+	var release sync.Once
+	releaseAll := func() {
+		release.Do(func() {
+			c.closeSubscriptions()
+			close(c.stopped)
+		})
+	}
+	defer releaseAll()
 	tick := c.tick
 	if tick == nil {
 		t := time.NewTicker(time.Second)
@@ -346,10 +387,12 @@ func (c *Core) Run(ctx context.Context) {
 	if c.pers != nil {
 		wg.Go(func() { c.pers.run(ctx) })
 	}
-	defer c.closeSubscriptions()
+	c.startNotices()
 	defer wg.Wait()
 	defer c.waitSyncWrites()
 	c.loop(ctx, tick)
+	releaseAll()
+	c.flushNotices()
 }
 
 // loop は中核ループ。どのチャネルへの送信でも止まらない。
@@ -388,9 +431,16 @@ func (c *Core) loop(ctx context.Context, tick <-chan time.Time) {
 				req.reply <- c.handle(switcher.Command{At: c.now(), Kind: req.kind})
 			}
 		case req := <-c.settingsCh:
+			if c.stop.started { // 止め始めたあとは受け付けない（状態も番号も変えない）
+				req.reply <- ErrStopped
+				continue
+			}
 			c.applySettings(req.change)
 			c.publish()
 			req.reply <- nil
+			continue
+		case req := <-c.seenCh:
+			c.onSeen(req)
 			continue
 		case req := <-c.stopCh:
 			c.beginStop(req)

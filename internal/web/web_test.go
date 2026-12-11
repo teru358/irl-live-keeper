@@ -365,7 +365,7 @@ func TestStatusShapeFull(t *testing.T) {
 		t.Fatalf("code = %d", w.Code)
 	}
 	m := decodeBody(t, w)
-	eqKeys(t, "top", m, "cameras", "obs", "mediamtx", "urls", "last_error")
+	eqKeys(t, "top", m, "cameras", "obs", "mediamtx", "urls", "last_error", "notices")
 	cams := m["cameras"].([]any)
 	if len(cams) != 2 {
 		t.Fatalf("cameras = %v", cams)
@@ -381,7 +381,8 @@ func TestStatusShapeFull(t *testing.T) {
 		t.Fatalf("urls = %v", urls)
 	}
 	eqKeys(t, "urls[0]", urls[0], "id", "name", "publish_srt", "publish_rtmp", "obs_read")
-	eqKeys(t, "last_error", m["last_error"], "at", "source", "message")
+	eqKeys(t, "last_error", m["last_error"], "at", "source", "message", "notice_id")
+	eqKeys(t, "notices", m["notices"], "latest", "seen", "unread", "items")
 
 	if cam["id"] != "cam1" || cam["name"] != "メイン" || cam["on_bad"] != "standby" ||
 		cam["state"] != "OK" || cam["kbps"] != 4200.5 || cam["online"] != true || cam["protocol"] != "srt" {
@@ -418,9 +419,13 @@ func TestStatusShapeNulls(t *testing.T) {
 		t.Fatalf("code = %d", w.Code)
 	}
 	m := decodeBody(t, w)
-	eqKeys(t, "top", m, "cameras", "obs", "mediamtx", "urls", "last_error")
+	eqKeys(t, "top", m, "cameras", "obs", "mediamtx", "urls", "last_error", "notices")
 	if v, ok := m["last_error"]; !ok || v != nil {
 		t.Fatalf("last_error = %#v, want null", v)
+	}
+	// items は空でも null でなく []
+	if v, ok := m["notices"].(map[string]any)["items"].([]any); !ok || len(v) != 0 {
+		t.Fatalf("notices.items = %#v, want []（null にしない）", m["notices"])
 	}
 	cam := m["cameras"].([]any)[0].(map[string]any)
 	if v, ok := cam["srt"]; !ok || v != nil {
