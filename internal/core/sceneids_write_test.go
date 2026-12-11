@@ -1343,9 +1343,22 @@ func TestRWT13AllResolveNotes(t *testing.T) {
 		if !sameSet(statusSceneMsgs(s), bellSceneMsgs(s)) {
 			t.Errorf("status とベルの文が違う:\n status %v\n bell   %v", statusSceneMsgs(s), bellSceneMsgs(s))
 		}
-		// 行ごとの Machine の警告（その行の影響を示す別の文）は、名前単位の注意と重ならない別のコードで残る
-		if !hasCode(s, "fallback.target") {
-			t.Errorf("行ごとの警告が消えた: %v", codes(s))
+		// 行ごとの Machine の警告は、その行への影響だけを言い、理由（OBS にない・引けない）は言わない。理由は名前単位の注意だけが言う
+		rowWarn := 0
+		for _, w := range s.OBS.Warnings {
+			if w.Code != "fallback.target" && w.Code != "fallback.scene" {
+				continue
+			}
+			rowWarn++
+			for _, lang := range []i18n.Lang{i18n.JA, i18n.EN} {
+				txt := i18n.Render(lang, w)
+				if strings.Contains(txt, "OBS にない") || strings.Contains(txt, "not in OBS") || !strings.Contains(txt, "Gone") {
+					t.Errorf("%s: 行の警告が理由を言うか、名前を出さない: %q", lang, txt)
+				}
+			}
+		}
+		if rowWarn != 2 {
+			t.Errorf("行ごとの警告 = %d件, want 2（行ごと）: %v", rowWarn, codes(s))
 		}
 	})
 	t.Run("RW-T13 同じ名前を複数の役割・行で使っても、欠落は名前ごと1件（status もベルも）", func(t *testing.T) {
@@ -1779,6 +1792,25 @@ func TestRWT10RequestCarriesSaveSeq(t *testing.T) {
 		h.sendMap(standbyRenamed("Standby2"))
 		if req := e.take(t); req.SaveSeq != 7 {
 			t.Errorf("SaveSeq = %d, want 7", req.SaveSeq)
+		}
+	})
+	t.Run("RW-T10 取り消し済みの ctx の保存も列へ入り、番号が追いつき、次の依頼が通る", func(t *testing.T) {
+		e := newRenameEnv(t, false)
+		h := e.newHarness(t, func(_ *switcher.Config, d *Deps) { d.SaveSeq = 3 })
+		h.start()
+		h.settle()
+		h.connectIn(testCollection)
+		e.durable(h)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // 投入の前に期限が切れている
+		sc := h.core.Settings().Scenes
+		if err := h.core.ApplySettings(ctx, SettingsChange{Scenes: &sc, SaveSeq: 4}); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.sendMap(standbyRenamed("Standby2"))
+		if req := e.take(t); req.SaveSeq != 4 {
+			t.Errorf("SaveSeq = %d, want 4（入力は core に届く）", req.SaveSeq)
 		}
 	})
 	t.Run("RW-T10 起動の番号をそのまま持ち、古い番号の保存では戻らない", func(t *testing.T) {

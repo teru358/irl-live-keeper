@@ -153,12 +153,11 @@ func (c *Core) closeInputs() {
 }
 
 // ApplySettings は設定の列へ入れ、差し替えと Snapshot の公開を待つ（実行役の完了は待たない）。
-// 受理の前に ctx が終わっていたか停止していれば入れない。受理のあとに ctx が終わっても、要求は取り消さない
-// （停止で未処理を放す場合を除き、core があとで反映する）。
+// 停止していれば入れない。ctx が終わっていても、入力は必ず列へ入れる（投入は待たない。入力を失うと、app が付けた
+// 通常の保存の番号が core に届かず、改名の依頼が回復しない: SI-17）。ctx の期限は、投入のあとの応答待ちにだけ使う。
+// 受理のあとに ctx が終わっても、要求は取り消さない（停止で未処理を放す場合を除き、core があとで反映する）。
 func (c *Core) ApplySettings(ctx context.Context, change SettingsChange) error {
 	select {
-	case <-ctx.Done():
-		return ctx.Err()
 	case <-c.stopped:
 		return ErrStopped
 	default:

@@ -145,19 +145,17 @@ func TestBWT04QueueCancelStop(t *testing.T) {
 			return h.core.Settings().Scenes.Standby == "S2"
 		})
 	})
-	t.Run("受理前に停止・取消しなら入れない。停止後の投入は ErrStopped", func(t *testing.T) {
+	t.Run("受理前に取消し済みでも列へ入れて core が反映する（応答待ちだけ期限を見る）。停止後の投入は ErrStopped", func(t *testing.T) {
 		h := newHarness(t)
 		h.start()
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if err := h.core.ApplySettings(ctx, standbyChange("X")); !errors.Is(err, context.Canceled) {
+		if err := h.core.ApplySettings(ctx, standbyChange("X")); err != nil && !errors.Is(err, context.Canceled) {
 			t.Errorf("取消し済みの ctx = %v", err)
 		}
-		h.core.settingsMu.Lock()
-		n := len(h.core.settingsQ)
-		h.core.settingsMu.Unlock()
-		if n != 0 {
-			t.Errorf("取消し済みの要求が列に入った")
+		h.settle()
+		if got := h.core.Settings().Scenes.Standby; got != "X" {
+			t.Errorf("取消し済みでも入れるはずの入力が反映されない: %q", got)
 		}
 		sctx, scancel := context.WithTimeout(context.Background(), wait)
 		defer scancel()
@@ -168,7 +166,7 @@ func TestBWT04QueueCancelStop(t *testing.T) {
 		if err := h.core.EnqueueRenameResult(RenameResult{ID: 1, Outcome: RenameWritten}); !errors.Is(err, ErrStopped) {
 			t.Errorf("停止後の改名結果の投入 = %v, want ErrStopped", err)
 		}
-		if got := h.core.Settings().Scenes.Standby; got != standby {
+		if got := h.core.Settings().Scenes.Standby; got != "X" {
 			t.Errorf("止め始めたあとの要求が状態を変えた: %q", got)
 		}
 	})

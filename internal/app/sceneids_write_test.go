@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,8 +17,13 @@ import (
 
 	"github.com/teru358/irl-live-keeper/internal/config"
 	"github.com/teru358/irl-live-keeper/internal/core"
+	"github.com/teru358/irl-live-keeper/internal/ingest"
 	"github.com/teru358/irl-live-keeper/internal/obs"
+	"github.com/teru358/irl-live-keeper/internal/sceneids"
+	"github.com/teru358/irl-live-keeper/internal/scenemap"
 	"github.com/teru358/irl-live-keeper/internal/settings"
+	"github.com/teru358/irl-live-keeper/internal/supervisor"
+	"github.com/teru358/irl-live-keeper/internal/switcher"
 	"github.com/teru358/irl-live-keeper/internal/web"
 )
 
@@ -1117,89 +1123,165 @@ func TestRWT10StaleRequestAcrossHumanSaves(t *testing.T) {
 	})
 }
 
-// holdCore は ApplySettings を受け取ったあと、呼び出し側が取り消すまで返さない（応答待ちの期限切れ。core はあとで反映する）。
-type holdCore struct {
-	*renameCore
-	entered chan struct{}
-	applied []core.SettingsChange
+// rcClient は実 core に渡す偽の OBS クライアント。イベントはテストが流す。
+type rcClient struct {
+	events chan switcher.Event
+	done   chan struct{}
 }
 
-func (c *holdCore) ApplySettings(ctx context.Context, v core.SettingsChange) error {
-	c.applied = append(c.applied, v)
-	close(c.entered)
-	<-ctx.Done()
-	return ctx.Err()
+func (c *rcClient) Events() <-chan switcher.Event { return c.events }
+func (*rcClient) StartStream() error              { return nil }
+func (*rcClient) StopStream() error               { return nil }
+func (*rcClient) SetSceneUUID(string) error       { return nil }
+func (*rcClient) SceneTransitionOverrideUUID(string) (*int, bool, error) {
+	return nil, false, nil
+}
+func (*rcClient) RestartMediaInputs([]string) error           { return nil }
+func (*rcClient) SetSceneItemEnabled(string, int, bool) error { return nil }
+func (c *rcClient) emit(t *testing.T, ev switcher.Event) {
+	t.Helper()
+	select {
+	case c.events <- ev:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OBS のイベントを core が受けない")
+	}
 }
 
-func TestRWT07ApplyFailedWithRealSave(t *testing.T) {
+// rcMap はシーンの UUID を名前と同じにした地図。ren は UUID → 新しい名前（OBS での改名）。
+func rcMap(ren map[string]string, names ...string) *scenemap.Map {
+	scenes := map[string]scenemap.Container{}
+	for _, n := range names {
+		name := n
+		if r, ok := ren[n]; ok {
+			name = r
+		}
+		scenes[n] = scenemap.Container{Name: name}
+	}
+	return &scenemap.Map{Collection: "Coll", Scenes: scenes, Groups: map[string]scenemap.Container{}, Inputs: map[string]scenemap.Input{}}
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("待ちきれない: %s", what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// 実 core・実際の通常の保存・応答待ちの期限切れ・core の遅れた反映・実際の依頼と結果を、すべてつなぐ（RW-T07）。
+func TestRWT07ApplyFailedWithRealCore(t *testing.T) {
 	for _, mode := range []string{"行を足す保存", "行を消す保存"} {
-		t.Run("RW-T07 "+mode+"の応答待ちが切れて ApplyFailed のあとの改名は、落ちず、ファイル・liveConfig・core の名前が一致する", func(t *testing.T) {
+		t.Run("RW-T07 "+mode+"の応答待ちが切れ、core が遅れて反映し、改名がファイル・liveConfig・core・UUID に届く", func(t *testing.T) {
 			rows := [][2]string{{"Camera", "Talk"}}
 			saved := [][2]string{{"Camera", "Talk"}, {"Camera2", "Talk"}}
 			if mode == "行を消す保存" {
 				rows, saved = saved, [][2]string{{"Camera", "Talk"}}
 			}
-			f := newDirectFx(t, renameConfigSrc(t, "Standby", "", false, rows...))
+			raw := bytes.Replace(renameConfigSrc(t, "Standby", "", false, rows...), []byte(`scene_collection: ""`), []byte(`scene_collection: "Coll"`), 1)
+			f := newDirectFx(t, raw)
+			cfg := f.a.liveConfig
+			// 実 core。Run はあとで始める（入力処理を止めておく）
+			cl := &rcClient{events: make(chan switcher.Event), done: make(chan struct{})}
+			deps := coreDeps(cfg, buildCameraURLs(cfg, ""))
+			deps.OBS, deps.Samples = cl, make(chan ingest.SampleSet)
+			deps.Machine = switcher.New(switcher.Config{RestartWait: 10 * time.Millisecond})
+			deps.MediaMTX = func() supervisor.Status { return supervisor.Status{State: supervisor.StateRunning} }
+			deps.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
+			deps.SceneIDsPath = sceneIDsPath(f.a.opts.BaseDir)
+			deps.RenameRequests, deps.RenameWake, deps.SaveSeq = f.g.rename, f.g.renameWake, f.a.saveSeq
+			c := core.New(deps)
+			f.g.core = c
+			f.a.current = f.g
+			ctx, cancel := context.WithCancel(context.Background())
+			runDone := make(chan struct{})
+			t.Cleanup(func() {
+				cancel()
+				select {
+				case <-runDone:
+				case <-time.After(10 * time.Second):
+					t.Error("core の Run が戻らない")
+				}
+			})
+			f.a.wgRenameWorker(f.g)
+			f.g.openRename()
+
+			// 実際の通常の保存。core の Run が止まっているので、応答待ちが切れる
 			pending := f.humanSave(t, withRows(t, f.file(t), saved...))
-			// 応答待ちが切れる（別の ctx で applyLive を呼ぶ。世代は生きたまま）
-			cctx, cancel := context.WithCancel(context.Background())
-			hold := &holdCore{renameCore: f.c, entered: make(chan struct{})}
-			ga := &generation{ctx: cctx, core: hold, obs: f.o, logger: f.g.logger, target: pending.Next.OBS.SceneCollection}
-			done := make(chan struct{})
-			go func() { f.a.applyLive(ga, pending); close(done) }()
-			<-hold.entered
-			cancel()
-			<-done
+			cctx, ccancel := context.WithCancel(context.Background())
+			ccancel() // 期限切れ（投入の前から）
+			ga := &generation{ctx: cctx, core: c, obs: f.o, logger: f.g.logger, target: pending.Next.OBS.SceneCollection}
+			f.a.applyLive(ga, pending)
 			if st := f.a.Apply(); st.State != ApplyFailed {
 				t.Fatalf("状態 = %+v", st)
 			}
 			if got := len(f.a.liveConfig.OBS.SceneFallbacks); got != len(rows) {
 				t.Fatalf("反映に失敗したので liveConfig は旧い行のまま: %d", got)
 			}
-			// core はあとで反映した（受け取った変更の名前と番号で、次の依頼を作る）
-			applied := hold.applied[0]
-			before := settings.SceneNamesOf(mustParse(t, f.file(t)))
-			after := before
-			after.Fallbacks = slices.Clone(before.Fallbacks)
-			after.Standby = "Standby2"
-			after.Fallbacks[0].Scene = "CameraX"
-			req := core.RenameRequest{ID: 1, SaveSeq: applied.SaveSeq, Target: targetOf(mustParse(t, f.file(t))), Before: before, After: after}
-			f.a.handleRename(f.g, req)
-			if r := f.one(t); r.Outcome != core.RenameWritten {
-				t.Fatalf("結果 = %+v", r)
-			}
+			// 処理を再開する。core は列に入っていた保存を、あとで反映する
+			go func() { c.Run(ctx); close(runDone) }()
+			eventually(t, "core が遅れて保存を反映する", func() bool { return len(c.Settings().Scenes.SceneFallbacks) == len(saved) })
+			// OBS につながり、そのあとシーンが改名される（待機と、1行目の scene）
+			names := []string{"Standby", "Camera", "Camera2", "Talk"}
+			cl.emit(t, switcher.OBSConnected{At: time.Now(), Scene: "Camera", SceneUUID: "Camera", Map: rcMap(nil, names...)})
+			eventually(t, "つながって一致する", func() bool { return c.Snapshot().OBS.CollectionState == "match" })
+			cl.emit(t, switcher.SceneMapChanged{At: time.Now(), Map: rcMap(map[string]string{"Standby": "Standby2", "Camera": "CameraX"}, names...)})
+			eventually(t, "改名の結果が core まで届く", func() bool {
+				return c.Settings().Scenes.Standby == "Standby2" && len(eventNotices(c.Snapshot().Notices)) >= 2
+			})
+			// ファイル・liveConfig・core の名前が全部そろう
 			want := f.fileNames(t)
-			if !want.Equal(after) {
-				t.Errorf("ファイル %+v, want %+v", want, after)
+			if want.Standby != "Standby2" || want.Fallbacks[0].Scene != "CameraX" || len(want.Fallbacks) != len(saved) {
+				t.Fatalf("ファイル = %+v", want)
 			}
 			if got := settings.SceneNamesOf(f.a.liveConfig); !got.Equal(want) {
 				t.Errorf("liveConfig %+v がファイル %+v と違う", got, want)
 			}
-			if got := len(applied.Scenes.SceneFallbacks); got != len(saved) {
-				t.Errorf("core が持つ行 = %d, want %d", got, len(saved))
+			sc := c.Settings().Scenes
+			if sc.Standby != want.Standby || len(sc.SceneFallbacks) != len(want.Fallbacks) {
+				t.Errorf("core の名前 %+v がファイル %+v と違う", sc, want)
 			}
-			// 実際の保存のときに捕まえた旧い cfg（pending.Next）は、改名の前の名前のまま残っている
-			if pending.Next.OBS.StandbyScene != "Standby" {
-				t.Errorf("保存のときの cfg が書き換わった")
+			for i, r := range sc.SceneFallbacks {
+				if r.Scene != want.Fallbacks[i].Scene || r.Fallback != want.Fallbacks[i].Fallback {
+					t.Errorf("core の行%d = %+v, ファイル %+v", i, r, want.Fallbacks[i])
+				}
 			}
-			// 次の通常の保存はファイルから作り、反映が成功すると、liveConfig・core の名前がファイルと一致する
-			f.a.apply = Apply{State: ApplyApplying, Kind: "live"}
-			raw, err := settings.Rewrite(f.file(t), []settings.Change{{Path: "log.keep_days", Value: 9}})
-			if err != nil {
-				t.Fatal(err)
+			// UUID は同じシーンのまま（名前だけが新しい）。記録は scene-ids.json に残る
+			det := c.Snapshot().SceneDetails
+			if det["Standby"].Name != "Standby2" || det["Camera"].Name != "CameraX" {
+				t.Errorf("シーンの表示 = %+v", det)
 			}
-			p2 := f.humanSave(t, raw)
-			f.a.applyLive(f.g, p2)
-			if st := f.a.Apply(); st.State != ApplyApplied {
-				t.Fatalf("状態 = %+v", st)
-			}
-			if got := settings.SceneNamesOf(f.a.liveConfig); !got.Equal(f.fileNames(t)) {
-				t.Errorf("次の保存のあと、liveConfig %+v がファイル %+v と違う", got, f.fileNames(t))
-			}
-			last := f.c.settings[len(f.c.settings)-1]
-			if last.Scenes.Standby != "Standby2" || len(last.Scenes.SceneFallbacks) != len(saved) || last.Scenes.SceneFallbacks[0].Scene != "CameraX" {
-				t.Errorf("core へ運んだ名前 = %+v", last.Scenes)
+			eventually(t, "記録が書かれる", func() bool {
+				b, err := os.ReadFile(sceneIDsPath(f.a.opts.BaseDir))
+				if err != nil {
+					return false
+				}
+				file, err := sceneids.Parse(b)
+				if err != nil || file.Writing != nil {
+					return false
+				}
+				got := map[string]string{}
+				for _, e := range file.Entries {
+					got[string(e.Item)+"|"+e.Row+"|"+e.UUID] = e.Name
+				}
+				return got["standby||Standby"] == "Standby2" && got["fallback.scene|CameraX|Camera"] == "CameraX"
+			})
+			if f.a.apply.State != ApplyFailed {
+				t.Errorf("反映の状態を改名が変えた: %+v", f.a.apply)
 			}
 		})
 	}
+}
+
+// eventNotices はお知らせのうちできごと（成功の通知）。
+func eventNotices(n core.Notices) []core.Notice {
+	var out []core.Notice
+	for _, it := range n.Items {
+		if it.Message.Code == "notice.scene_renamed" {
+			out = append(out, it)
+		}
+	}
+	return out
 }
