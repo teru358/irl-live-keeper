@@ -4,6 +4,7 @@ import {createStore} from './store.js';
 import {passwordEye} from './eye.js';
 import {icon} from './icons.js';
 import {setupProblem,typed} from './login-state.js';
+import {compositionStart,compositionEnd} from './ime-guard.js';
 import {pageFromHash,panelSelector,createRouter,createMenu,focusHeading,menuLabel} from './navigation.js';
 import {createGate,pageLocked,navReason} from './collection-gate.js';
 import {noticesOf,bellView} from './bell.js';
@@ -13,7 +14,7 @@ export function mountShell(boot,{lang,t},request){
 const saved=k=>{try{return localStorage.getItem(k);}catch(_){return null;}};
 const desktop=matchMedia('(min-width:900px)');
 const initialPage=pageFromHash(location.hash);
-const store=createStore({menu:false,drafts:{},page:initialPage,collection:null,notices:noticesOf(null),bell:{open:false,baseline:0},tab:saved('tab')||'line',desktop:desktop.matches,password:'',confirmation:'',visible:{},error:''});
+const store=createStore({menu:false,drafts:{},page:initialPage,collection:null,notices:noticesOf(null),bell:{open:false,baseline:0},tab:saved('tab')||'line',desktop:desktop.matches,password:'',confirmation:'',visible:{},error:'',note:''});
 const change=fn=>store.update(fn);
 // The colour setting lives on the settings page now (display-pref.js); the saved one is put on the page here, before the first draw.
 applyTheme(document.documentElement,loadTheme(browserStorage()));
@@ -37,6 +38,9 @@ async function login(e){e.preventDefault();const s=store.get();
  try{await request(boot.setup?'setup':'login',{password:s.password});location.replace('/');}catch(e){change(s=>{s.error=e.message;});}}
 async function logout(){try{await request('logout',{});location.replace('/?login');}catch(e){change(s=>{s.error=e.message;});}}
 function openPhone(){window.dispatchEvent(new Event('keeper-phone'));}
+// A password that is shown is an ordinary text field, so an IME can write in it: what it wrote is looked at when the composition ends (ime-guard.js).
+const type=(key,value)=>change(x=>{x.note='';typed(x,key,value,boot.setup,t);});
+const imeEnd=key=>e=>compositionEnd(e,{set:value=>type(key,value),blocked:()=>change(x=>{x.note=t('password_ime');})});
 const eye=key=>passwordEye({label:t(store.get().visible[key]?'sender_hide':'sender_show'),pressed:store.get().visible[key],toggle:()=>change(s=>{s.visible[key]=!s.visible[key];})});
 // The pages of the menu, in this order (spec v0.52): status, cameras, scene switching, sources, settings. A page that keeps a draft says 「未保存」.
 function navItems(s){
@@ -56,7 +60,7 @@ render(html`<header class="top"><h1 data-ui="title">${t("title")}</h1><span id="
 <section id="sources-panel" ?hidden=${s.page!=="sources"}></section><section id="settings-panel" ?hidden=${s.page!=="settings"}></section><dialog id="settings-confirm" class="confirm-dialog" aria-labelledby="settings-confirm-title"></dialog><dialog id="cameras-confirm" class="confirm-dialog" aria-labelledby="cameras-confirm-title"></dialog><dialog id="switching-confirm" class="confirm-dialog" aria-labelledby="switching-confirm-title"></dialog><section id="cameras-panel" ?hidden=${s.page!=="cameras"}></section><section id="switching-panel" ?hidden=${s.page!=="switching"}></section><p id="app-version" class="app-version">IRL Live Keeper ${boot.version||"dev"}</p></main></div>
 <dialog id="phone-dialog"></dialog><nav id="tabs" ?hidden=${boot.login}  class="tabbar"><button type="button" data-tab-set="line" aria-pressed=${String(s.tab==="line")} @click=${()=>preference("tab","line")} data-ui="links" class="">${icon("links","ti")}${t("links")}</button><button type="button" data-tab-set="scene" aria-pressed=${String(s.tab==="scene")} @click=${()=>preference("tab","scene")} data-ui="scenes" class="">${icon("scenes","ti")}${t("scenes")}</button><button type="button" data-tab-set="ops" aria-pressed=${String(s.tab==="ops")} @click=${()=>preference("tab","ops")} data-ui="operations" class="">${icon("operations","ti")}${t("operations")}</button></nav>`,document.querySelector('#shell'));
 const out=document.querySelector('#logout'),parent=document.querySelector(s.desktop?'#menu':'#sheet');if(out.parentElement!==parent)parent.append(out);
-render(html`${boot.login?html`<form id="login" novalidate @submit=${login}><h2 class="login-title">${t(boot.setup?'setup_title':'login')}</h2><label for="password">${t('password')}</label><span class="password-control"><input id="password" name="password" required autocomplete=${boot.setup?'new-password':'current-password'} type=${s.visible.password?'text':'password'} aria-describedby="login-error" aria-invalid=${s.error?'true':nothing} .value=${live(s.password)} @input=${e=>change(x=>typed(x,'password',e.target.value,boot.setup,t))}>${eye('password')}</span>${boot.setup?html`<span id="setup-fields"><label for="password-confirm">${t('setup_confirm')}</label><span class="password-control"><input id="password-confirm" required autocomplete="new-password" type=${s.visible.confirmation?'text':'password'} aria-describedby="login-error" aria-invalid=${s.error?'true':nothing} .value=${live(s.confirmation)} @input=${e=>change(x=>typed(x,'confirmation',e.target.value,boot.setup,t))}>${eye('confirmation')}</span></span>`:''}<p id="login-error" class="warn" role="alert">${s.error}</p><button id="login-submit" class="btn primary">${t(boot.setup?'setup_title':'login')}</button></form>`:''}`,document.querySelector('#login-root'));
+render(html`${boot.login?html`<form id="login" novalidate @submit=${login}><h2 class="login-title">${t(boot.setup?'setup_title':'login')}</h2><label for="password">${t('password')}</label><span class="password-control"><input id="password" name="password" required autocomplete=${boot.setup?'new-password':'current-password'} type=${s.visible.password?'text':'password'} autocapitalize="none" spellcheck="false" aria-describedby="password-note login-error" aria-invalid=${s.error?'true':nothing} .value=${live(s.password)} @compositionstart=${compositionStart} @compositionend=${imeEnd('password')} @input=${e=>type('password',e.target.value)}>${eye('password')}</span>${boot.setup?html`<span id="setup-fields"><label for="password-confirm">${t('setup_confirm')}</label><span class="password-control"><input id="password-confirm" required autocomplete="new-password" type=${s.visible.confirmation?'text':'password'} autocapitalize="none" spellcheck="false" aria-describedby="password-note login-error" aria-invalid=${s.error?'true':nothing} .value=${live(s.confirmation)} @compositionstart=${compositionStart} @compositionend=${imeEnd('confirmation')} @input=${e=>type('confirmation',e.target.value)}>${eye('confirmation')}</span></span>`:''}<p id="password-note" class="warn" role="status">${s.note}</p><p id="login-error" class="warn" role="alert">${s.error}</p><button id="login-submit" class="btn primary">${t(boot.setup?'setup_title':'login')}</button></form>`:''}`,document.querySelector('#login-root'));
 // The error of the login is in the card, above the button (login-error); the other one (a failed logout) is at the top.
 render(html`${boot.login?'':s.error}`,document.querySelector('#error'));
 phoneMenu().sync(s.menu&&!s.desktop);

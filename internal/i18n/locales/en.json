@@ -296,6 +296,7 @@
     "restart_help": "Applying may have failed. Check the app window or logs.",
     "login": "Log in",
     "password": "Password",
+    "password_ime": "Japanese and other IME input cannot be used here. Enter half-width letters, numbers, and symbols.",
     "offline": "Not connected",
     "streaming": "Streaming",
     "not_streaming": "Not streaming",

@@ -296,6 +296,7 @@
     "restart_help": "反映に失敗したかもしれません。小さな窓かログを見てください。",
     "login": "ログイン",
     "password": "パスワード",
+    "password_ime": "日本語入力は使えません。半角の英字・数字・記号で入力してください。",
     "offline": "未接続",
     "streaming": "配信中",
     "not_streaming": "配信停止中",

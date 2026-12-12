@@ -245,8 +245,8 @@ test('the form of the first password has no validation of the browser, and the a
  assert.match(shell,/<form id="login" novalidate @submit=\$\{login\}>/);
  assert.ok(!shell.includes('minlength'),'the bubble of minlength is the browser\'s, and comes and goes with the keys');
  assert.match(shell,/<p id="login-error" class="warn" role="alert">\$\{s\.error\}<\/p>/);
- assert.match(shell,/typed\(x,'password',e\.target\.value,boot\.setup,t\)/);
- assert.match(shell,/typed\(x,'confirmation',e\.target\.value,boot\.setup,t\)/);
+ assert.match(shell,/typed\(x,key,value,boot\.setup,t\)/);assert.match(shell,/@input=\$\{e=>type\('password',e\.target\.value\)\}/);
+ assert.match(shell,/@input=\$\{e=>type\('confirmation',e\.target\.value\)\}/);
  // the check is made on the press (login()), before the request; the field that is wrong takes the focus
  assert.match(shell,/if\(boot\.setup\)\{const problem=setupProblem\(s\);if\(problem\)\{change\(x=>\{x\.error=t\(problem\);\}\);/);
  assert.match(shell,/problem==='setup_short'\?'#password':'#password-confirm'/);
