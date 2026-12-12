@@ -29,7 +29,7 @@
    - コレクションを変えても、本体が隠したカメラ映像は隠したまま残ります。OBS で戻すか、元のコレクションに戻してください（DETAILS の「シーンコレクションと改名への追従」）
 2. **OBS でシーンの名前を変えても、設定が追従します。** 待機シーン、シーンごとの待機先、配信開始時のシーンの名前を、本体が自動で書き直します（シーンの UUID で追います。記録は `state/scene-ids.json`）。本体が止まっている間の改名にも追従します。直せないときや、設定ファイルに書けないときは、注意で知らせます
 3. **お知らせ（ベル）:** 管理ページの右上のベルで、改名に追従したことや、作り直したシーンにつなぎ直したこと、本体のエラー、コレクションとシーンの注意を知らせます。新しいお知らせには「●」が付き、開くと既読になります（`state/notices.json`）。小さな窓には、新しいお知らせの数が出ます
-4. 表示の色（自動、ライト、ダーク）の切り替えを、画面の上から、「設定」の「このブラウザの表示」へ移しました
+4. 表示の色（自動、ライト、ダーク）の切り替えを、画面の上から、「設定」の「管理ページ」にある「このブラウザの表示」へ移しました
 
 ### 修正点
 
@@ -61,7 +61,7 @@
    - Even if you change collections, camera video the app hid stays hidden. Show it in OBS, or switch back to the original collection (DETAILS, "The scene collection and following renames")
 2. **The settings now follow scene renames in OBS.** The names of the standby scene, the fallback scenes per scene, and the scene at stream start are rewritten automatically (the app follows scenes by UUID; the record is `state/scene-ids.json`). Renames made while the app is stopped are followed too. If a rename cannot be fixed, or cannot be written to the settings file, a warning tells you
 3. **Notices (the bell):** The bell at the top right of the admin page tells you about a rename that was followed, a recreated scene that was linked again, app errors, and collection and scene warnings. New notices have a "●", and opening the bell marks them read (`state/notices.json`). The small window shows the number of new notices
-4. The theme color switch (auto, light, dark) moved from the top of the page to "Display in this browser" in "Settings"
+4. The theme color switch (auto, light, dark) moved from the top of the page to "Display in this browser", in the "Admin page" group of "Settings"
 
 ### Fixes
 
