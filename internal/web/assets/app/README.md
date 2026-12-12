@@ -79,7 +79,6 @@ network の知らせは、つながり直したとき（keeper-reconnected）に
 元の状態が終わったとき（例: OBS のテストの解除の知らせは配信が止まったとき）に消す。
 カメラの送り先は main.js が状態を持ち、settings.js の空の安定した入れ物を root として描く。
 パスワードの目のボタンは eye.js の passwordEye が1つだけ持つ（shell.js、settings.js、main.js が使う）。
-パスワードを見せている間は普通の文字の欄になり、日本語入力（IME）を切る標準の方法がない。管理ページのパスワードの欄（ログイン、初回、設定の `admin.password`）は、ime-guard.js が変換の確定（compositionend）を見て、全角の英数字と記号は半角に直し、かなや漢字は取り消して `password_ime` の文を出す。貼り付けは見ない（`config.yaml` に書いたほかの文字のパスワードでも入れるように）。OBS のパスワードは OBS で決めるものなので、対象にしない。
 
 ## 確認の窓と配信のボタン
 

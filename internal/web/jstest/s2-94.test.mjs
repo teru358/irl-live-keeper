@@ -188,7 +188,7 @@ test('the error of the login is in the card above the button, tied to the fields
  const shell=read('app/shell.js');
  assert.ok(shell.indexOf('<h2 class="login-title">')<shell.indexOf('id="password"'));
  assert.ok(shell.indexOf('id="login-error"')<shell.indexOf('id="login-submit"'));
- assert.equal((shell.match(/aria-describedby="password-note login-error" aria-invalid=\$\{s\.error\?'true':nothing\}/g)||[]).length,2);
+ assert.equal((shell.match(/aria-describedby="login-error" aria-invalid=\$\{s\.error\?'true':nothing\}/g)||[]).length,2);
  assert.match(shell,/<p id="login-error" class="warn" role="alert">\$\{s\.error\}<\/p>/);
  assert.match(shell,/render\(html`\$\{boot\.login\?'':s\.error\}`,document\.querySelector\('#error'\)\)/);
  const sources=read('app/sources.js');
