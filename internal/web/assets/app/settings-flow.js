@@ -125,17 +125,20 @@ export const validRev=rev=>!!rev&&typeof rev==='object'&&typeof rev.boot==='stri
 const revKey=rev=>JSON.stringify([rev.boot,rev.n]);
 // The version of the status is newer than the version the page holds: the same boot with a bigger n, or another boot. Nothing to say when either is missing.
 export const revNewer=(status,held)=>validRev(status)&&validRev(held)&&(status.boot!==held.boot||status.n>held.n);
-// An answer of a read is older than what the page holds (the same boot, a smaller n): it was overtaken, and a read in the background drops it.
-export const revStale=(answer,held)=>validRev(answer)&&validRev(held)&&answer.boot===held.boot&&answer.n<held.n;
-// What the page remembers of the status: the newest version it was told, and how many reads were started for that version. At most two for one version
-// (the read, and one more when the answer was still older, e.g. a rename came while the read was on its way), so that a version that is never reached
-// (another boot that the read does not see) is not read again and again by every status.
+// An answer of a read is older than what the page holds. The same boot with a smaller n is older. Another boot cannot be compared by n: the answer of a request that was
+// made before the one whose answer the page holds (asked < heldAsk, the numbers are the order of the requests) is older. An answer or a page without a version is not judged.
+export const revStale=(answer,held,asked=0,heldAsk=0)=>validRev(answer)&&validRev(held)&&(answer.boot===held.boot?answer.n<held.n:asked<heldAsk);
+// What the page remembers of the status: the newest version it was told, and how many answers did not reach it. An answer that arrived and still did not reach the version
+// counts, twice at most for one version (a rename that came while the read was on its way is one such answer; a version that the answers never reach, e.g. another boot that the
+// read does not see, is not read again and again). A read that failed counts nothing: the next status reads again (one read for each status).
 export const MAX_REV_READS=2;
 export function createRevWatcher(max=MAX_REV_READS){
- let latest=null,key='',reads=0;
+ let latest=null,key='',misses=0;
  return {
-  note(rev){if(!validRev(rev))return;const k=revKey(rev);if(k!==key){key=k;reads=0;}latest=rev;},
-  // True (and counted) when a read in the background should start now, for the version held in data (data.settings_rev).
-  wantRead(held){if(!revNewer(latest,held)||reads>=max)return false;reads++;return true;},
+  note(rev){if(!validRev(rev))return;const k=revKey(rev);if(k!==key){key=k;misses=0;}latest=rev;},
+  // True when a read in the background should start now, for the version held in data (data.settings_rev). Asking counts nothing.
+  wantRead(held){return revNewer(latest,held)&&misses<max;},
+  // An answer arrived (it was put in, or it was dropped as older): when the page still holds an older version than the status, it is counted.
+  answered(held){if(revNewer(latest,held))misses++;},
  };
 }

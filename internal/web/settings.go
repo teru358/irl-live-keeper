@@ -17,8 +17,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SettingsStore is used only during SettingsTransaction. Implementations serialize
-// the entire callback with password setup and generation state changes.
 // SettingsRev は設定ファイルの版（SI-19）。Boot はプロセスごとに違う短い文字列（App を作るときに1回決める。設定の中身・
 // パスワード・時刻から作らない）、N は通常の保存と改名が書けたときだけ進む番号。/api/status と GET /api/settings に同じ値で出る。
 type SettingsRev struct {
@@ -26,6 +24,8 @@ type SettingsRev struct {
 	N    uint64 `json:"n"`
 }
 
+// SettingsStore is used only during SettingsTransaction. Implementations serialize
+// the entire callback with password setup and generation state changes.
 type SettingsStore struct {
 	// Rev は SettingsTransaction が App.mu の中で、ファイルを読むのと同じ区間で入れる版。nil なら GET の応答に settings_rev を出さない。
 	Rev      *SettingsRev

@@ -121,7 +121,7 @@ test('the scene fields are a select only while the scene list is there; no ã€Œç›
  const settings=read('app/settings.js');
  assert.ok(!settings.includes("t('settings_direct')"));
  assert.ok(!settings.includes('s.direct')&&!settings.includes('direct:{}'));
- assert.match(settings,/offline=scene&&sceneFieldMode\(s\.obs\)==='disabled',listed=scene&&!offline,missingScene=listed&&!!value&&!s\.scenes\.some\(x=>x\.name===value\)/);
+ assert.match(settings,/offline=scene&&sceneFieldMode\(s\.obs\)==='disabled',listed=scene&&!offline;/);
  // the select has the id of the field (the label, the focus of a wrong field and aria-describedby go to it); the text input is drawn only when there is no list
  assert.match(settings,/const sceneSelect=html`<select id=\$\{id\} data-setting-path=\$\{path\} aria-describedby=\$\{id\+'-error'\} aria-invalid=/);
  assert.match(settings,/\$\{offline\?sceneOffline:listed\?sceneSelect:''\}\$\{scene\?'':html`<span class=/);

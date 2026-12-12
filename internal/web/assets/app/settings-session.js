@@ -8,31 +8,48 @@ import {initFold} from './camera-fold.js';
 import {clearNotice} from './connection.js';
 
 export function createSettingsSession({page,t,request,get,update,dialog,showConfirm,specOf,failure,afterLoad=()=>{},closeDialog=()=>dialog.close(),done=()=>{},dispatch=()=>{},go=()=>{},afterSave=()=>{}}){
- let epoch=0,shownIn=-1,reading=0;
+ let epoch=0,shownIn=-1,reading=0,asks=0,heldAsk=0;
  const lock=busy=>update(s=>{s.busy=busy;});
  // SI-19: the version of the settings file that the status tells (settings_rev). When it is newer than the version of the settings the page holds, the page reads them
- // again in the background (the draft is put on the new values). A read that is on its way is waited for: when it is done, the version is looked at once more.
+ // again in the background (the draft is put on the new values). A read that is on its way is waited for. When a read is done and the page still holds an older version,
+ // it is read once more (at most twice for one version, createRevWatcher). A read that failed is not read again at once: the next status reads again.
  const revs=createRevWatcher();
  function checkRev(){
   if(reading>0)return;
   const held=get().data;
   if(held&&revs.wantRead(held.settings_rev))load(true);
  }
- async function load(background=false){
-  const mine=epoch;
-  reading++;
+ // One request of the settings: 'put' (the answer is in the page), 'stale' (it is older than what the page holds, so it is not put in), 'failed', or 'dropped'
+ // (the page was closed meanwhile; the answer is of no use). The number of the request (ask) is the order, for an answer of another boot that cannot be compared by n.
+ async function attempt(background,mine){
+  const ask=++asks;
   try{
    const data=await request('settings');
    let scenes=[];
    if(get().obs)try{scenes=await request('obs/scenes');}catch(_){}
-   if(mine!==epoch)return false;
-   // An answer that is older than the settings the page holds (a read that another read overtook) is dropped; a read that the person asked for is not.
-   if(background&&revStale(data.settings_rev,get().data?.settings_rev))return false;
+   if(mine!==epoch)return 'dropped';
+   if(revStale(data.settings_rev,get().data?.settings_rev,ask,heldAsk))return 'stale';
+   heldAsk=ask;
    update(s=>{applyLoaded(s,{data,scenes,page,background,t,normalize});initFold(s);});
    afterLoad();
-   return true;
-  }catch(e){if(mine===epoch&&!background)failure(e,false);return false;}
-  finally{reading--;checkRev();}
+   return 'put';
+  }catch(e){if(mine===epoch&&!background)failure(e,false);return 'failed';}
+ }
+ // A read in the background drops an answer that is older than the settings the page holds. A read that the person asked for (it replaces the draft: reload, the read
+ // after a save) is made once more and that answer is used; when that one is older too the page is left as it is and false comes back. Only an answer that arrived is
+ // counted for the version of the status (revs.answered): not a failure, not a read that the close dropped.
+ async function load(background=false){
+  const mine=epoch;
+  let result='failed';
+  reading++;
+  try{
+   result=await attempt(background,mine);
+   if(result==='stale'&&!background)result=await attempt(false,mine);
+  }finally{
+   reading--;
+   if(result==='put'||result==='stale'){revs.answered(get().data?.settings_rev);checkRev();}
+  }
+  return result==='put';
  }
  async function preview(action,payload,opener){
   if(get().busy)return;
