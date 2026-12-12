@@ -341,7 +341,8 @@ func (b *pageBackend) SettingsTransaction(fn func(*web.SettingsStore)) error {
 		snap = b.Backend.Snapshot()
 	}
 	collection, known := obsCollectionKnown(snap)
-	fn(&web.SettingsStore{Raw: raw, Current: current, Applying: a.apply.State == ApplyApplying,
+	rev := a.settingsRevLocked()
+	fn(&web.SettingsStore{Rev: &rev, Raw: raw, Current: current, Applying: a.apply.State == ApplyApplying,
 		OBSCollectionState: snap.OBS.CollectionState, OBSCollection: collection, OBSCollectionKnown: known,
 		Owned: ownedSettingsPorts(current), Backup: func() error {
 			if sha256.Sum256(raw) != a.hash {

@@ -59,6 +59,7 @@ settings-pages.js の rebaseDraft は新しい保存済み値へ差分を当て�
 その下書きを新しい値へ当て直す（settings-flow.js の applyLoaded）。
 keeper-settings-refresh で、保存したページでないほかのページがハッシュを更新する（すぐ反映のときだけ。保存したページは自分で読む）。
 再起動して反映のときは読みに行かず、status の apply が applied か reverted になったとき（connection.js の reloadAfterApply）に、両ページの設定と送り先を読み直す。
+設定ファイルの版 `settings_rev`（`{boot, n}`）は、`/api/status`（SSE の status も同じ）と `GET /api/settings` の両方に同じ値で出る。n は通常の保存と、シーンの改名が config.yaml に書けたときだけ進み、boot は本体のプロセスごとに違う短い文字列。OBS でシーンの名前を変えても `keeper-settings-refresh` も apply の変化も起きないので、3ページ（cameras / switching / settings）は status のたびに（settings-session.js の `noteRev`。settings.js の `keeper-status` の最後で呼ぶ）、ページの持つ設定の版と比べる。状態の版が新しい（boot が同じで n が大きい、または boot が違う）ときだけ `load(true)` で裏の読み直しをし、下書きは `rebaseDraft` で当て直す（同じ欄を触っていたら今の「ほかの保存で変わった項目の下書きを取り消しました」が出る）。設定がまだなければ何もしない（開いたときに読む）。読み直しの途中は重ねず、読み終わりにもう一度比べ、まだ古ければもう一度だけ読む。同じ版のための読み直しは2回までで、本体が見せない boot などで読み続けない（settings-flow.js の `createRevWatcher`）。裏の読み直しの応答が、いま持つ設定より古い（同じ boot で n が小さい）ときは捨てる（`revStale`。自分の保存のあとの読み直しを追い越した古い応答を戻さない）。`settings_rev` のない本体・応答では何も変わらない。確かめの窓を開いている間の改名は窓の中身（payload のハッシュ）を変えないので、保存は今どおり 409 `settings.hash_conflict` で止まる。シーンの選ぶ欄の `option` は名前で `repeat` する（同じ位置で名前だけ替わった option を使い回すと、`select` の値が空になる）。
 status の OBS の接続（store の obs）は、設定のシーンの選ぶ欄に要る。OBS がつながったら、ページに設定があればシーンを読み直す（applyStatus、sceneReadNeeded）。
 keeper-draft はメニューの印だけに使う。「直前の保存を取り消す」はない（窓の「元に戻して再起動」と --cli restore-backup だけ）。
 「本体を再起動する」は、そのページに下書きがあれば断り、知らせを出す（restartBlocked。パスワードの作り直しと同じ形）。再起動だけの確かめの窓は「設定は変わりません」と出し、保存済みの基準は変えない。

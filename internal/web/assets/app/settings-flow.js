@@ -118,3 +118,24 @@ export function discardDraft(s){
  s.removedCameraIDs=[];s.removedRows={};s.errors={};s.carryErrors=false;s.busy=false;s.applyNotice='';s.closingNotice='';
  clearNotice(s);
 }
+
+// The version of the settings file (SI-19): {boot, n}. The status and GET /api/settings carry the same value. n goes up when a save or a rename of a scene writes
+// config.yaml; boot is a short text that is different for every process of the body. A body that sends none (an older one) leaves the page as it was.
+export const validRev=rev=>!!rev&&typeof rev==='object'&&typeof rev.boot==='string'&&Number.isFinite(rev.n);
+const revKey=rev=>JSON.stringify([rev.boot,rev.n]);
+// The version of the status is newer than the version the page holds: the same boot with a bigger n, or another boot. Nothing to say when either is missing.
+export const revNewer=(status,held)=>validRev(status)&&validRev(held)&&(status.boot!==held.boot||status.n>held.n);
+// An answer of a read is older than what the page holds (the same boot, a smaller n): it was overtaken, and a read in the background drops it.
+export const revStale=(answer,held)=>validRev(answer)&&validRev(held)&&answer.boot===held.boot&&answer.n<held.n;
+// What the page remembers of the status: the newest version it was told, and how many reads were started for that version. At most two for one version
+// (the read, and one more when the answer was still older, e.g. a rename came while the read was on its way), so that a version that is never reached
+// (another boot that the read does not see) is not read again and again by every status.
+export const MAX_REV_READS=2;
+export function createRevWatcher(max=MAX_REV_READS){
+ let latest=null,key='',reads=0;
+ return {
+  note(rev){if(!validRev(rev))return;const k=revKey(rev);if(k!==key){key=k;reads=0;}latest=rev;},
+  // True (and counted) when a read in the background should start now, for the version held in data (data.settings_rev).
+  wantRead(held){if(!revNewer(latest,held)||reads>=max)return false;reads++;return true;},
+ };
+}

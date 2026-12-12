@@ -512,3 +512,27 @@ func TestBWT03SaveWhileApplyingIs409(t *testing.T) {
 		t.Errorf("反映中に設定ファイルを書いた: %d", b.writes)
 	}
 }
+
+// SI-19: GET /api/settings carries settings_rev when the backend gives one, and leaves it out otherwise (an older body).
+func TestGetSettingsCarriesSettingsRev(t *testing.T) {
+	b := settingsFixture(t)
+	w := settingsCall(b, "GET", "/api/settings", "", "127.0.0.1:42", true)
+	var plain map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &plain); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := plain["settings_rev"]; ok {
+		t.Fatalf("a store without a rev still sent one: %s", plain["settings_rev"])
+	}
+	b.store.Rev = &SettingsRev{Boot: "abc123", N: 7}
+	w = settingsCall(b, "GET", "/api/settings", "", "127.0.0.1:42", true)
+	var got struct {
+		Rev *SettingsRev `json:"settings_rev"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Rev == nil || *got.Rev != (SettingsRev{Boot: "abc123", N: 7}) {
+		t.Fatalf("settings_rev = %+v: %s", got.Rev, w.Body.String())
+	}
+}

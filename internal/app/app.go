@@ -3,7 +3,9 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/teru358/irl-live-keeper/internal/i18n"
@@ -200,6 +202,9 @@ type App struct {
 	liveConfig       *config.Config
 	// settingsVersion は設定ファイルを書くたびに App.mu の中で1つ進める版（SI-16。obs の UpdateScenes だけが使う。core には渡さない）。
 	settingsVersion uint64
+	// boot は App を作るときに1回だけ決めるプロセスごとの短い文字列（SI-19。設定の版 settings_rev の boot）。
+	// 設定の中身・パスワード・時刻から作らない。読み取り専用（App.mu なしで読んでよい）。
+	boot string
 	// saveSeq は通常の保存（人の保存。SettingsTransaction の Write）が設定ファイルを書くたびに App.mu の中で1つ進める番号。
 	// 改名の依頼が持つ番号と比べ、送信済みの依頼が人の保存をまたいで書かないようにする（SI-17 A01b。改名の書き込みでは進めない）。
 	saveSeq                uint64
@@ -291,7 +296,7 @@ func newApp(opts Options, deps appDeps) *App {
 			return &http.Server{Handler: web.NewWithAuth(c, p, app.adminPort, auth, lang), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 		}
 	}
-	app = &App{noticesStore: core.NewNoticesStore(), sceneIDsStore: core.NewSceneIDsStore(), auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1)}
+	app = &App{noticesStore: core.NewNoticesStore(), sceneIDsStore: core.NewSceneIDsStore(), auth: auth, opts: opts, initErr: deps.initJob(), deps: deps, apply: Apply{State: ApplyIdle}, restarts: make(chan struct{}, 1), settingsReady: make(chan struct{}, 1), boot: newBootID()}
 	return app
 }
 
@@ -897,6 +902,18 @@ type pageBackend struct {
 	lan                   bool
 }
 
+// newBootID はプロセスごとに違う短い16進の文字列（crypto/rand の8バイト）。
+func newBootID() string {
+	var raw [8]byte
+	_, _ = rand.Read(raw[:]) // Go 1.24 以降、読めないときは回復できない異常として止まる（誤りを返さない）
+	return hex.EncodeToString(raw[:])
+}
+
+// settingsRevLocked は今の設定の版（SI-19）。App.mu を持って呼ぶ。
+func (a *App) settingsRevLocked() web.SettingsRev {
+	return web.SettingsRev{Boot: a.boot, N: a.settingsVersion}
+}
+
 func (b *pageBackend) DisplayStatus() map[string]any {
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
@@ -908,7 +925,7 @@ func (b *pageBackend) DisplayStatus() map[string]any {
 		obsPassword = b.app.liveConfig.OBS.Password != ""
 	}
 	// obs.password_set: OBS の接続の案内を出すかどうかを決める真偽（パスワードそのものは出さない）。
-	return map[string]any{"obs": map[string]any{"password_set": obsPassword}, "apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "version": version.Version, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
+	return map[string]any{"obs": map[string]any{"password_set": obsPassword}, "apply": map[string]any{"state": v.State, "kind": v.Kind, "reason": v.Reason}, "generation": b.id, "settings_rev": b.app.settingsRevLocked(), "version": version.Version, "language": b.language, "gui": map[string]any{"close_action": closeAction}, "admin": map[string]any{"lan": b.lan}}
 }
 func (b *pageBackend) PageLanguage() string                  { return b.language }
 func (b *pageBackend) SourceFilesStore() *sources.FilesStore { return b.app.SourceFilesStore() }

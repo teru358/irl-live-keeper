@@ -264,7 +264,7 @@ body.in-standby .standby-banner { display: block; }
 #login input{background:var(--surface);color:var(--ink);border:1px solid var(--field-line);border-radius:var(--r-sm);padding:var(--s2)}
 .confirm-dialog{max-width:560px;width:calc(100% - 48px);max-height:80vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s6)}.confirm-dialog::backdrop{background:#0008}
 .confirm-dialog h2{position:static;margin:0 0 var(--s4);font-size:var(--fs-5);line-height:1.4;color:var(--ink)}
-.confirm-lines{margin-bottom:var(--s6)}.confirm-lines p{margin:var(--s2) 0}.confirm-lines p:first-child{margin-top:0}.confirm-lines:empty{display:none}
+.confirm-lines{margin-bottom:var(--s6)}.confirm-lines p{margin:var(--s2) 0;overflow-wrap:anywhere}.confirm-lines p:first-child{margin-top:0}.confirm-lines:empty{display:none}
 .confirm-actions{margin-top:var(--s6)}
 .confirm-yes.stop{background:var(--down);border-color:var(--down);color:var(--down-ink)}
 .confirm-yes.primary{border-color:var(--act)}
@@ -577,12 +577,13 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .obs-guide .btn { flex: none; }
 /* SI-8 (scene-identity spec v1.04, 4.4-4.6 and 7): the notice of the scene collection on top of the status page, the grey pages of the menu, the two steps of the first guide */
 .obs-guide.collection-notice { display: grid; gap: var(--s3); align-items: start; }
-.obs-guide.collection-notice p { margin: 0; }
+.obs-guide.collection-notice p { margin: 0; overflow-wrap: anywhere; }
 .obs-guide.collection-notice.strong { border-left-width: 10px; }
 .obs-guide.collection-notice.strong .collection-notice-text { font-weight: 700; font-size: var(--fs-4); }
-.collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-.collection-actions select { min-height: var(--h-tap); max-width: 100%; }
-.collection-actions .btn { min-width: 0; text-align: left; }
+.collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; max-width: 100%; }
+.collection-actions select { min-height: var(--h-tap); max-width: 100%; min-width: 0; }
+/* SI-19: `.obs-guide .btn { flex: none }` is as strong as this rule, so the flex is written here (after it): a long name wraps inside the button, never past the page */
+.collection-actions .btn { flex: 0 1 auto; min-width: 0; max-width: 100%; text-align: left; }
 .collection-closed { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
 .nav-locked, #menu button.nav-locked, .sheet-nav button.nav-locked { color: var(--muted); cursor: not-allowed; }
 .nav-locked .ni { opacity: .6; }

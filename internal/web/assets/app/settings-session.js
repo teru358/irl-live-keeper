@@ -1,26 +1,38 @@
 // The reads and the save of one settings page, with a generation (epoch): when the gate of the scene collection closes the page, the draft and the window of the save
 // are thrown away and the epoch moves on, so an answer that was asked before (a read, a preview) is dropped when it arrives, and a 「はい」 of a window of the old
 // epoch sends nothing. No DOM: the window (dialog), showConfirm, the request and the store are handed in, so Node can run it with fakes.
-import {applyLoaded,nothingToSave,noChangesNotice,restartBlocked,restartDirtyNotice,finishAccept,discardDraft} from './settings-flow.js';
+import {applyLoaded,nothingToSave,noChangesNotice,restartBlocked,restartDirtyNotice,finishAccept,discardDraft,createRevWatcher,revStale} from './settings-flow.js';
 import {removedCameraIDs,cameraUsage} from './settings-state.js';
 import {normalize} from './settings-pages.js';
 import {initFold} from './camera-fold.js';
 import {clearNotice} from './connection.js';
 
 export function createSettingsSession({page,t,request,get,update,dialog,showConfirm,specOf,failure,afterLoad=()=>{},closeDialog=()=>dialog.close(),done=()=>{},dispatch=()=>{},go=()=>{},afterSave=()=>{}}){
- let epoch=0,shownIn=-1;
+ let epoch=0,shownIn=-1,reading=0;
  const lock=busy=>update(s=>{s.busy=busy;});
+ // SI-19: the version of the settings file that the status tells (settings_rev). When it is newer than the version of the settings the page holds, the page reads them
+ // again in the background (the draft is put on the new values). A read that is on its way is waited for: when it is done, the version is looked at once more.
+ const revs=createRevWatcher();
+ function checkRev(){
+  if(reading>0)return;
+  const held=get().data;
+  if(held&&revs.wantRead(held.settings_rev))load(true);
+ }
  async function load(background=false){
   const mine=epoch;
+  reading++;
   try{
    const data=await request('settings');
    let scenes=[];
    if(get().obs)try{scenes=await request('obs/scenes');}catch(_){}
    if(mine!==epoch)return false;
+   // An answer that is older than the settings the page holds (a read that another read overtook) is dropped; a read that the person asked for is not.
+   if(background&&revStale(data.settings_rev,get().data?.settings_rev))return false;
    update(s=>{applyLoaded(s,{data,scenes,page,background,t,normalize});initFold(s);});
    afterLoad();
    return true;
   }catch(e){if(mine===epoch&&!background)failure(e,false);return false;}
+  finally{reading--;checkRev();}
  }
  async function preview(action,payload,opener){
   if(get().busy)return;
@@ -71,5 +83,5 @@ export function createSettingsSession({page,t,request,get,update,dialog,showConf
   update(discardDraft);
   return load();
  }
- return {load,preview,accept,discard,get epoch(){return epoch;}};
+ return {load,preview,accept,discard,noteRev(rev){revs.note(rev);checkRev();},get epoch(){return epoch;}};
 }
