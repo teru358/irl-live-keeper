@@ -151,7 +151,8 @@ When you rename a scene in OBS, the name in the settings (`config.yaml`) is fixe
 - OBS cannot create two scenes with the same name in one collection (confirmed with OBS 33.0.2), so looking up by name finds the right scene
 - **A scene that was deleted and recreated:** Its UUID changes, so a rename is not followed. If the remembered UUID is gone and another scene has the same name, the app links to that scene (notice: "The scene "A" was recreated, so it was linked to the new scene."). If there is no scene with that name either, the usual warning "The scene "A" is missing in OBS." appears
 - **When it cannot be fixed:** If applying the renames would make the settings invalid (two names become the same, a fallback loop appears, and so on), the app applies none of them that time. The settings keep the old names, and the app keeps using the right scenes. "Status" and the bell show "The scene "A" was renamed, but the settings could not be fixed to match. Check the name in the settings." (when names overlap, the other name is shown too). Fix it on "Scene switching"
-- Because the rename rewrites the settings file, saving a draft in an open "Scene switching" screen stops with "The settings were changed elsewhere. Reload the page and try again." After you reopen the page, the changed names are in it (the draft list of fallback scenes becomes the server's list)
+- Even while "Scene switching" is open, its fields change to the new names within a few seconds. Changes you have not saved are kept. However, if you were editing the same field (for fallback scenes, anywhere in the list), that change is discarded and a message tells you
+- If a name changes while the save confirmation window is open, the save stops with "The settings were changed elsewhere." and writes nothing. The fields already show the new names, so check them and save again
 
 ### When the rename cannot be written to the settings
 
