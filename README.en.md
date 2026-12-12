@@ -6,7 +6,7 @@ A tool for outdoor live streaming (IRL). When the connection becomes unstable, i
 
 It combines receiving video from phones and other devices (RTMP / SRT), feeding it into OBS, and automatic scene switching in one program. Extract the zip and run it. MediaMTX is included.
 
-> **This is an alpha release (v0.1.0-alpha.2).** Reception, automatic switching, the admin page, and the small window (Windows) all work, but this is a test stage. Settings in the configuration files (`config.yaml`, `sources.yaml`), the admin page screens, and the API may change in later versions. Before a real stream, try it in your own environment first. Stream history (looking back at the connection record afterwards) does not exist yet.
+> **This is an alpha release (v0.1.0-alpha.3).** Reception, automatic switching, the admin page, and the small window (Windows) all work, but this is a test stage. Settings in the configuration files (`config.yaml`, `sources.yaml`), the admin page screens, and the API may change in later versions. Before a real stream, try it in your own environment first. Stream history (looking back at the connection record afterwards) does not exist yet.
 
 This file covers what the tool does and the first setup. Details of the behavior, `config.yaml` settings, troubleshooting connections, and cautions are in [Details (DETAILS.en.md)](DETAILS.en.md).
 

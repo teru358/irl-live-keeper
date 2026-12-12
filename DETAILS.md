@@ -445,4 +445,4 @@ go test -race ./...
 
 設計は `docs/superpowers/specs/`、作業の一覧は `docs/superpowers/plans/` にあります。
 
-配布物（zip と tar.gz）は `scripts/release.sh <版>`（例: `scripts/release.sh v0.1.0-alpha.2`）で `dist/` に作ります。版の番号は、ビルドのときに `-ldflags "-X github.com/teru358/irl-live-keeper/internal/version.Version=<版>"` で埋めます（埋めない `go build` では `dev`）。同梱する MediaMTX の公式の配布物は、SHA-256 を `THIRD_PARTY_NOTICES.md` の値と照らしてから入れます。MediaMTX と本体の依存のライセンスは、`go run ./tools/mediamtx-licenses`（MediaMTX 側）と `go run ./tools/mediamtx-licenses -self`（本体側）で `licenses/` に集めます。配布物では、`licenses/` の全文を `THIRD_PARTY_LICENSES.txt` の1つにまとめます。
+配布物（zip と tar.gz）は `scripts/release.sh <版>`（例: `scripts/release.sh v0.1.0-alpha.3`）で `dist/` に作ります。版の番号は、ビルドのときに `-ldflags "-X github.com/teru358/irl-live-keeper/internal/version.Version=<版>"` で埋めます（埋めない `go build` では `dev`）。同梱する MediaMTX の公式の配布物は、SHA-256 を `THIRD_PARTY_NOTICES.md` の値と照らしてから入れます。MediaMTX と本体の依存のライセンスは、`go run ./tools/mediamtx-licenses`（MediaMTX 側）と `go run ./tools/mediamtx-licenses -self`（本体側）で `licenses/` に集めます。配布物では、`licenses/` の全文を `THIRD_PARTY_LICENSES.txt` の1つにまとめます。
