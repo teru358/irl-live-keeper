@@ -174,7 +174,7 @@ test('a failure while reading the settings does not say "not saved"',()=>{
  assert.equal(reading.notice,'x');
  const saving={data:null,errors:{},notice:''};failureState(saving,e,t,'settings');
  assert.equal(saving.notice,'T:settings_not_saved x');
- assert.match(read('settings-session.js'),/async function load\(background=false\)\{[^]*?failure\(e,false\)/);
+ assert.match(read('settings-session.js'),/async function attempt\(background,mine\)\{[^]*?failure\(e,false\)/);
 });
 
 // ---- Minor 7: a field error of the other page goes to that page ----

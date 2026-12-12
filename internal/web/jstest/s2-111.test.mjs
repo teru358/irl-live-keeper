@@ -34,7 +34,7 @@ test('exactly one place draws the button for each state of a status',()=>{
 });
 
 test('the select of a scene field shows "シーンを選んでください" while the value is empty, and the offline note has no parentheses',()=>{
- assert.match(settings,/\$\{value\?'':html`<option value="" disabled selected>\$\{t\('settings_scene_choose'\)\}<\/option>`\}/);
+ assert.match(settings,/o\.kind==='choose'\?html`<option value="" disabled selected>\$\{t\('settings_scene_choose'\)\}<\/option>`/);
  assert.equal(ui.ja.settings_scene_choose,'シーンを選んでください');
  assert.equal(ui.en.settings_scene_choose,'Choose a scene');
  assert.equal(sceneFieldMode(true),'select');

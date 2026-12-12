@@ -1,3 +1,4 @@
+import {optionKeys} from './scene-field.js';
 // The collection field of the settings page and the lines of its confirmation window (scene-identity spec v1.04, sections 4.6 and 7). No DOM.
 
 // While OBS is connected and its list is read, the name is chosen from the list; otherwise it is typed.
@@ -8,6 +9,11 @@ export const collectionFieldMode=(connected,list)=>connected&&list.length>0?'sel
 export function collectionOptions(value,list,t){
  const missing=!!value&&!list.includes(value),names=missing?[...list,value]:list;
  return {options:[{value:'',label:t('settings_collection_unset'),selected:!value},...names.map(name=>({value:name,label:name,selected:name===value}))],missing};
+}
+
+// The options (collectionOptions) with a key each, for a `repeat` (see optionKeys in scene-field.js): 未指定, the collections of OBS, and the missing name (the last one) are three kinds.
+export function keyedCollectionOptions({options,missing}){
+ return optionKeys(options.map((o,i)=>({...o,kind:o.value===''?'unset':missing&&i===options.length-1?'missing':'collection',name:o.value})));
 }
 
 // The lines of the window when a save changes the target (obs.scene_collection): what the change means (4.6), then the result that the server worked out

@@ -17,9 +17,18 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// SettingsRev は設定ファイルの版（SI-19）。Boot はプロセスごとに違う短い文字列（App を作るときに1回決める。設定の中身・
+// パスワード・時刻から作らない）、N は通常の保存と改名が書けたときだけ進む番号。/api/status と GET /api/settings に同じ値で出る。
+type SettingsRev struct {
+	Boot string `json:"boot"`
+	N    uint64 `json:"n"`
+}
+
 // SettingsStore is used only during SettingsTransaction. Implementations serialize
 // the entire callback with password setup and generation state changes.
 type SettingsStore struct {
+	// Rev は SettingsTransaction が App.mu の中で、ファイルを読むのと同じ区間で入れる版。nil なら GET の応答に settings_rev を出さない。
+	Rev      *SettingsRev
 	Raw      []byte
 	Current  *config.Config
 	Applying bool
@@ -84,7 +93,11 @@ func serveSettings(w http.ResponseWriter, r *http.Request, b Backend, lang i18n.
 			raw, _ := yaml.Marshal(cfg)
 			values := map[string]any{}
 			_ = yaml.Unmarshal(raw, &values)
-			res = reply{200, map[string]any{"values": values, "local": local, "apply_modes": settings.ConfigFieldModes(), "field_locations": settings.ConfigFieldLocations(), "page_hashes": map[string]string{"cameras": settings.PageHash(cfg, "cameras"), "switching": settings.PageHash(cfg, "switching"), "settings": settings.PageHash(cfg, "settings")}}}
+			body := map[string]any{"values": values, "local": local, "apply_modes": settings.ConfigFieldModes(), "field_locations": settings.ConfigFieldLocations(), "page_hashes": map[string]string{"cameras": settings.PageHash(cfg, "cameras"), "switching": settings.PageHash(cfg, "switching"), "settings": settings.PageHash(cfg, "settings")}}
+			if s.Rev != nil {
+				body["settings_rev"] = *s.Rev
+			}
+			res = reply{200, body}
 			return
 		}
 		save := r.Method == http.MethodPut
