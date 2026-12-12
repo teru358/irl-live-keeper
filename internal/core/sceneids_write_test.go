@@ -1807,6 +1807,12 @@ func TestRWT10RequestCarriesSaveSeq(t *testing.T) {
 		if err := h.core.ApplySettings(ctx, SettingsChange{Scenes: &sc, SaveSeq: 4}); err != nil && !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
+		// 応答を待っていないので、ループが入力を取り出すのを待つ（settle の Tick は別の口で、先に処理されうる）
+		eventually(t, "入力を取り出す", func() bool {
+			h.core.settingsMu.Lock()
+			defer h.core.settingsMu.Unlock()
+			return len(h.core.settingsQ) == 0
+		})
 		h.settle()
 		h.sendMap(standbyRenamed("Standby2"))
 		if req := e.take(t); req.SaveSeq != 4 {
