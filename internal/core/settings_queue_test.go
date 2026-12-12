@@ -153,10 +153,10 @@ func TestBWT04QueueCancelStop(t *testing.T) {
 		if err := h.core.ApplySettings(ctx, standbyChange("X")); err != nil && !errors.Is(err, context.Canceled) {
 			t.Errorf("取消し済みの ctx = %v", err)
 		}
-		h.settle()
-		if got := h.core.Settings().Scenes.Standby; got != "X" {
-			t.Errorf("取消し済みでも入れるはずの入力が反映されない: %q", got)
-		}
+		// Tick と設定の入力は別の口なので、settle（Tick の処理）は設定の反映を待つことにならない
+		eventually(t, "取消し済みでも入れた入力が反映される", func() bool {
+			return h.core.Settings().Scenes.Standby == "X"
+		})
 		sctx, scancel := context.WithTimeout(context.Background(), wait)
 		defer scancel()
 		h.core.Stopping(sctx)
