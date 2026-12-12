@@ -747,6 +747,8 @@ func TestRWT10WorkerAndGeneration(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Error("core への起床がない")
 		}
+		// OBS の層へ渡すのは、結果を返したあと（A08 → A09）なので、呼ばれるまで待つ
+		eventually(t, "OBS の層への反映", func() bool { return len(fx.obs.snapshot()) > 0 })
 		if calls := fx.obs.snapshot(); len(calls) != 1 || !calls[0].Free || calls[0].Version != 1 {
 			t.Errorf("OBS の層 = %+v", calls)
 		}
